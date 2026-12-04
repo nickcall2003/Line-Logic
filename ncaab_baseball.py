@@ -29,9 +29,15 @@ _DAY_TTL = 300        # 5 min: long enough to protect ESPN, short enough that
 _LIVE_TTL = 30
 
 
+_HDRS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+         "Accept": "application/json, text/plain, */*", "Referer": "https://www.espn.com/"}
+
+
 def _get(url, params=None):
     import httpx
-    r = httpx.get(url, params=params or {}, timeout=8.0)
+    r = httpx.get(url, params=params or {}, timeout=8.0, headers=_HDRS,
+                  follow_redirects=True)
     r.raise_for_status()
     return r.json()
 

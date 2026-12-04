@@ -180,9 +180,15 @@ _DAY_TTL = 6 * 3600
 _LIVE_TTL = 25         # seconds for the day's score refresh
 
 
+_HDRS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+         "Accept": "application/json, text/plain, */*", "Referer": "https://www.espn.com/"}
+
+
 def _get(url, params=None):
     import httpx
-    r = httpx.get(url, params=params or {}, timeout=20.0)
+    r = httpx.get(url, params=params or {}, timeout=20.0, headers=_HDRS,
+                  follow_redirects=True)
     r.raise_for_status()
     return r.json()
 
