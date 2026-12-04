@@ -1,0 +1,29 @@
+name: Deploy to Railway
+
+# The GitHub->Railway webhook has repeatedly stopped firing (notably after the
+# repo was renamed), silently leaving the site on old code. This deploys on
+# every push to main via the Railway CLI, which does NOT depend on that webhook.
+# Requires one repo secret: RAILWAY_TOKEN (a Railway *project* token scoped to
+# the production environment). Bot data-refresh commits carry [skip ci] and are
+# skipped automatically.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: {}   # also runnable by hand from the Actions tab
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Railway CLI
+        run: npm i -g @railway/cli
+      - name: Deploy current code to Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          SERVICE_ID: de1bb28d-b7f2-4ecf-bf40-c545d5ef95b7
+        run: railway up --service "$SERVICE_ID" --detach
