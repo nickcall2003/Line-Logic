@@ -1,8 +1,7 @@
 name: Remote check
 
 # Fetch pages from the live site from outside (GitHub's runner) and print them,
-# so diagnostics like /api/probe/sources can be read without digging through
-# Railway logs. Manual trigger only.
+# plus DNS / WHOIS diagnostics for the domain. Manual trigger only.
 
 on:
   workflow_dispatch:
@@ -16,13 +15,26 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      - name: DNS and WHOIS
+        run: |
+          sudo apt-get install -y -qq whois dnsutils >/dev/null 2>&1 || true
+          for d in thelinelogic.com www.thelinelogic.com; do
+            echo "===== $d ====="
+            echo "-- A @8.8.8.8:";   dig +short A "$d" @8.8.8.8
+            echo "-- A @1.1.1.1:";   dig +short A "$d" @1.1.1.1
+            echo "-- CNAME:";        dig +short CNAME "$d" @8.8.8.8
+          done
+          echo "-- NS:"; dig +short NS thelinelogic.com @8.8.8.8
+          echo "-- SOA status:"; dig SOA thelinelogic.com @8.8.8.8 | grep -E "status:|SOA" | head -3
+          echo "===== WHOIS ====="
+          whois thelinelogic.com | grep -iE "registrar:|expir|status:|name server|updated date|creation date|no match|not found" | head -25
       - name: Fetch
         env:
           PATHS: ${{ inputs.paths }}
         run: |
           for p in $PATHS; do
-            echo "===== GET $p ====="
-            curl -sS -m 170 -w "\n[http=%{http_code} bytes=%{size_download} t=%{time_total}s]\n" \
-              "https://thelinelogic.com$p" | head -c 8000
+            case "$p" in http*) u="$p" ;; *) u="https://thelinelogic.com$p" ;; esac
+            echo "===== GET $u ====="
+            curl -sS -m 170 -w "\n[http=%{http_code} bytes=%{size_download} t=%{time_total}s]\n" "$u" | head -c 8000
             echo
           done
