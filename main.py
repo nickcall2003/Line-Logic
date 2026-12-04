@@ -945,6 +945,24 @@ async def lifespan(app: FastAPI):
             print("[injprobe] ===== done =====")
         _thr.Thread(target=_injury_probe, daemon=True).start()
 
+        # SOURCE PROBE (default ON): ESPN is firewall-blocking site.api.espn.com
+        # from Railway, emptying every board. Test every candidate game-data
+        # source FROM THIS SERVER and log which ones return data. [srcprobe]
+        def _source_probe():
+            import time as _t
+            _t.sleep(25)
+            if os.environ.get("SOURCE_PROBE", "1") != "1":
+                return
+            try:
+                import source_probe
+                print("[srcprobe] ===== start =====")
+                for line in source_probe.run():
+                    print("[srcprobe] " + line)
+                print("[srcprobe] ===== done =====")
+            except Exception as e:
+                print(f"[srcprobe] failed: {e}")
+        _thr.Thread(target=_source_probe, daemon=True).start()
+
 
     # Results backfill — fills the 30-day accuracy by replaying past finished
     # games into PickResults. Own daemon thread, delayed so the app is healthy
@@ -6796,6 +6814,13 @@ def _f(v):
         return float(v)
     except Exception:
         return None
+
+
+@app.get("/api/probe/sources")
+def probe_sources():
+    """Which game-data sources can this server reach right now? Plain text."""
+    import source_probe
+    return Response(content="\n".join(source_probe.run()), media_type="text/plain")
 
 
 @app.get("/api/probe/injuries")
