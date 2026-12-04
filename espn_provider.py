@@ -68,9 +68,18 @@ _HDRS = {
 
 
 def _get(url, params=None):
-    import httpx
-    r = httpx.get(url, params=params or {}, timeout=20.0, headers=_HDRS,
-                  follow_redirects=True)
+    # ESPN soft-rate-limits by IP under load: a burst of scoreboard/team calls
+    # gets intermittent 403/429s even with a browser UA. Back off and retry a
+    # couple of times so a momentary throttle doesn't blank the board.
+    import httpx, time
+    for attempt in range(3):
+        r = httpx.get(url, params=params or {}, timeout=20.0, headers=_HDRS,
+                      follow_redirects=True)
+        if r.status_code in (403, 429) and attempt < 2:
+            time.sleep(1.5 * (attempt + 1))
+            continue
+        r.raise_for_status()
+        return r.json()
     r.raise_for_status()
     return r.json()
 

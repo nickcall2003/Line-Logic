@@ -26,9 +26,15 @@ _HDRS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53
 
 
 def _get(url, params=None):
-    import httpx
-    r = httpx.get(url, params=params or {}, timeout=8.0, headers=_HDRS,
-                  follow_redirects=True)
+    import httpx, time
+    for attempt in range(3):
+        r = httpx.get(url, params=params or {}, timeout=8.0, headers=_HDRS,
+                      follow_redirects=True)
+        if r.status_code in (403, 429) and attempt < 2:
+            time.sleep(1.5 * (attempt + 1))
+            continue
+        r.raise_for_status()
+        return r.json()
     r.raise_for_status()
     return r.json()
 
