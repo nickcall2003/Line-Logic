@@ -32,7 +32,7 @@ STD_JUICE = -110
 
 def _scoreboard_url(sport):
     lg = LEAGUES.get(sport)
-    return ("https://site.api.espn.com/apis/site/v2/sports/%s/scoreboard" % lg) if lg else None
+    return ("https://site.web.api.espn.com/apis/site/v2/sports/%s/scoreboard" % lg) if lg else None
 
 
 def _num(v):

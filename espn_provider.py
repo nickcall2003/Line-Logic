@@ -21,20 +21,20 @@ import time
 from team_model import predict
 
 SCOREBOARD = {
-    "nba": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
-    "nfl": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
-    "ncaaf": "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard",
-    "ncaab": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard",
-    "wncaab": "https://site.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/scoreboard",
-    "wnba": "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard",
+    "nba": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
+    "nfl": "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
+    "ncaaf": "https://site.web.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard",
+    "ncaab": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard",
+    "wncaab": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/scoreboard",
+    "wnba": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard",
 }
 SUMMARY = {
-    "nba": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary",
-    "nfl": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary",
-    "ncaaf": "https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary",
-    "ncaab": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary",
-    "wncaab": "https://site.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/summary",
-    "wnba": "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/summary",
+    "nba": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/summary",
+    "nfl": "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/summary",
+    "ncaaf": "https://site.web.api.espn.com/apis/site/v2/sports/football/college-football/summary",
+    "ncaab": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary",
+    "wncaab": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/summary",
+    "wnba": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/wnba/summary",
 }
 
 _cache = {}          # (sport,date) -> (ts, [games])
@@ -67,20 +67,29 @@ _HDRS = {
 }
 
 
-# ESPN is firewall-blocking site.api.espn.com from Railway's IP range (hard
-# 403, not a rate limit - retries fail identically, so no sleeping). On a 403,
-# immediately try the same path on ESPN's alternate API hostname once.
-_ALT_HOSTS = ("site.web.api.espn.com",)
+# Dec 2026: ESPN firewall-blocks site.api.espn.com from Railway's IP range
+# (hard 403 for every path, with or without a browser UA), but serves the same
+# paths on site.web.api.espn.com - so all URLs now use the web host. If ESPN
+# ever flips which host it blocks, a 403 swaps to the other host once.
+_WEB_HOST, _API_HOST = "site.web.api.espn.com", "site.api.espn.com"
+
+
+def _alt_host(url):
+    if _WEB_HOST in url:
+        return url.replace(_WEB_HOST, _API_HOST)
+    if _API_HOST in url:
+        return url.replace(_API_HOST, _WEB_HOST)
+    return None
 
 
 def _get(url, params=None):
     import httpx
     r = httpx.get(url, params=params or {}, timeout=12.0, headers=_HDRS,
                   follow_redirects=True)
-    if r.status_code in (403, 429) and "site.api.espn.com" in url:
-        for host in _ALT_HOSTS:
-            r2 = httpx.get(url.replace("site.api.espn.com", host),
-                           params=params or {}, timeout=12.0, headers=_HDRS,
+    if r.status_code in (403, 429):
+        alt = _alt_host(url)
+        if alt:
+            r2 = httpx.get(alt, params=params or {}, timeout=12.0, headers=_HDRS,
                            follow_redirects=True)
             if r2.status_code == 200:
                 return r2.json()
@@ -1010,11 +1019,11 @@ def _team_roster_ids(sport, team_id):
 
 
 _ROSTER_URL = {
-    "nfl": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team}/roster",
-    "nhl": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams/{team}/roster",
-    "nba": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team}/roster",
-    "wnba": "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/teams/{team}/roster",
-    "mlb": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/teams/{team}/roster",
+    "nfl": "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team}/roster",
+    "nhl": "https://site.web.api.espn.com/apis/site/v2/sports/hockey/nhl/teams/{team}/roster",
+    "nba": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/teams/{team}/roster",
+    "wnba": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/wnba/teams/{team}/roster",
+    "mlb": "https://site.web.api.espn.com/apis/site/v2/sports/baseball/mlb/teams/{team}/roster",
 }
 _roster_names_cache = {}
 
@@ -1331,7 +1340,7 @@ def get_news(league: str, limit: int = 25):
     if c and _t.time() - c[0] < _NEWS_TTL:
         return c[1]
     sport, lg = _SPORT_LEAGUE[league]
-    url = f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{lg}/news"
+    url = f"https://site.web.api.espn.com/apis/site/v2/sports/{sport}/{lg}/news"
     try:
         data = _get(url, {"limit": limit})
     except Exception:
@@ -1379,7 +1388,7 @@ def get_injuries(league: str, date=None):
     out = []
     for tid in team_ids:
         try:
-            inj = _get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{lg}/teams/{tid}",
+            inj = _get(f"https://site.web.api.espn.com/apis/site/v2/sports/{sport}/{lg}/teams/{tid}",
                        {"enable": "injuries"})
             team_obj = inj.get("team", {}) or {}
             tname = team_obj.get("displayName", "")

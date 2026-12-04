@@ -267,7 +267,7 @@ def _dst_ctx(d):
 
 
 def _espn_teams(cx, group, league):
-    r = cx.get(f"https://site.api.espn.com/apis/site/v2/sports/{group}/{league}/teams")
+    r = cx.get(f"https://site.web.api.espn.com/apis/site/v2/sports/{group}/{league}/teams")
     r.raise_for_status()
     rows = r.json()["sports"][0]["leagues"][0]["teams"]
     out = []

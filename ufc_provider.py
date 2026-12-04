@@ -18,8 +18,8 @@ import time
 
 import espn_provider as E
 
-_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard"
-_SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/summary"
+_SCOREBOARD = "https://site.web.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard"
+_SUMMARY = "https://site.web.api.espn.com/apis/site/v2/sports/mma/ufc/summary"
 
 _DAY_TTL = 300
 _LIVE_TTL = 8

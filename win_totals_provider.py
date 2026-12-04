@@ -43,12 +43,12 @@ _MIN_SCHED = {"nfl": 12, "ncaaf": 8, "nba": 40, "ncaab": 15, "nhl": 40, "mlb": 3
 
 # ESPN scoreboard bases, borrowed from espn_provider's registry when available.
 _BASE = {
-    "nfl":   "https://site.api.espn.com/apis/site/v2/sports/football/nfl",
-    "ncaaf": "https://site.api.espn.com/apis/site/v2/sports/football/college-football",
-    "nba":   "https://site.api.espn.com/apis/site/v2/sports/basketball/nba",
-    "ncaab": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball",
-    "nhl":   "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl",
-    "mlb":   "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb",
+    "nfl":   "https://site.web.api.espn.com/apis/site/v2/sports/football/nfl",
+    "ncaaf": "https://site.web.api.espn.com/apis/site/v2/sports/football/college-football",
+    "nba":   "https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba",
+    "ncaab": "https://site.web.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball",
+    "nhl":   "https://site.web.api.espn.com/apis/site/v2/sports/hockey/nhl",
+    "mlb":   "https://site.web.api.espn.com/apis/site/v2/sports/baseball/mlb",
 }
 
 

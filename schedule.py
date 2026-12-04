@@ -112,7 +112,7 @@ def _espn_completed_dates(sport, team_id):
         return hit[1]
     dates = []
     try:
-        base = f"https://site.api.espn.com/apis/site/v2/sports/{path}"
+        base = f"https://site.web.api.espn.com/apis/site/v2/sports/{path}"
         with _client() as c:
             r = c.get(f"{base}/teams/{team_id}/schedule")
             if r.status_code != 200:
@@ -207,7 +207,7 @@ def rest_table(sport, target_date):
     team_ids = []
     try:
         if cfg.get("kind") == "espn":
-            base = f"https://site.api.espn.com/apis/site/v2/sports/{cfg['path']}"
+            base = f"https://site.web.api.espn.com/apis/site/v2/sports/{cfg['path']}"
             ymd = target_date.strftime("%Y%m%d")
             with _client() as c:
                 r = c.get(f"{base}/scoreboard", params={"dates": ymd, "limit": 400})

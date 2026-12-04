@@ -19,9 +19,9 @@ from __future__ import annotations
 import datetime as dt
 import time
 
-SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/baseball/college-baseball/scoreboard"
-SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/baseball/college-baseball/summary"
-RANKINGS = "https://site.api.espn.com/apis/site/v2/sports/baseball/college-baseball/rankings"
+SCOREBOARD = "https://site.web.api.espn.com/apis/site/v2/sports/baseball/college-baseball/scoreboard"
+SUMMARY = "https://site.web.api.espn.com/apis/site/v2/sports/baseball/college-baseball/summary"
+RANKINGS = "https://site.web.api.espn.com/apis/site/v2/sports/baseball/college-baseball/rankings"
 
 _cache = {}          # date -> (ts, [games])
 _DAY_TTL = 300        # 5 min: long enough to protect ESPN, short enough that

@@ -17,7 +17,7 @@ import os
 import re
 import time
 
-BASE = "https://site.api.espn.com/apis/site/v2/sports/golf"
+BASE = "https://site.web.api.espn.com/apis/site/v2/sports/golf"
 _TTL_LIVE = int(os.environ.get("GOLF_TTL", "30"))      # leaderboard refresh
 _TTL_SCHED = 3600
 _UA = "Mozilla/5.0"

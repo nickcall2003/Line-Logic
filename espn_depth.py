@@ -173,7 +173,7 @@ def _schedule_scoring(sport, team_id):
     sp = _PATH.get(sport)
     if not sp:
         return None
-    data = _get(f"https://site.api.espn.com/apis/site/v2/sports/{sp[0]}/{sp[1]}/teams/{team_id}/schedule")
+    data = _get(f"https://site.web.api.espn.com/apis/site/v2/sports/{sp[0]}/{sp[1]}/teams/{team_id}/schedule")
     out = None
     if data:
         pf = pa = g = w = 0
@@ -226,7 +226,7 @@ def _standings(sport, league=None):
     if sport == "soccer":
         if not league:
             return {}
-        url = f"https://site.api.espn.com/apis/v2/sports/soccer/{league}/standings"
+        url = f"https://site.web.api.espn.com/apis/v2/sports/soccer/{league}/standings"
     elif sport in _CORE_FEED:
         sp = _PATH.get(sport)
         if not sp:
@@ -236,7 +236,7 @@ def _standings(sport, league=None):
         sp = _PATH.get(sport)
         if not sp:
             return {}
-        url = f"https://site.api.espn.com/apis/v2/sports/{sp[0]}/{sp[1]}/standings"
+        url = f"https://site.web.api.espn.com/apis/v2/sports/{sp[0]}/{sp[1]}/standings"
     data = _get(url)
     table = {}
     if data:

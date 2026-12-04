@@ -45,8 +45,8 @@ _POS = {
 
 # ESPN injuries endpoints for sports NOT in espn_provider.SCOREBOARD
 _EXTRA_URL = {
-    "nhl": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries",
-    "mlb": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/injuries",
+    "nhl": "https://site.web.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries",
+    "mlb": "https://site.web.api.espn.com/apis/site/v2/sports/baseball/mlb/injuries",
 }
 
 # --- how likely the player is to actually miss, by ESPN status ----------------

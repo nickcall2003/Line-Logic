@@ -47,8 +47,8 @@ except Exception:  # pragma: no cover - defensive
         return n or "Tennis"
 
 _LEAGUES = {"ATP": "atp", "WTA": "wta"}
-_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/tennis/{lg}/scoreboard?dates={d}&limit=900"
-_SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/tennis/{lg}/summary?event={eid}"
+_SCOREBOARD = "https://site.web.api.espn.com/apis/site/v2/sports/tennis/{lg}/scoreboard?dates={d}&limit=900"
+_SUMMARY = "https://site.web.api.espn.com/apis/site/v2/sports/tennis/{lg}/summary?event={eid}"
 
 # Slam names -> best-of-5 for the men's draw. Women are best-of-3 everywhere.
 _SLAMS = ("australian open", "roland garros", "french open", "wimbledon", "us open")

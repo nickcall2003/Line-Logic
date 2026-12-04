@@ -45,8 +45,8 @@ _SLUG = {k: slug for (k, slug, _l) in LEAGUES}
 _LABEL = {k: lab for (k, _s, lab) in LEAGUES}
 DEFAULT_LEAGUE = "epl"
 
-_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
-_SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary"
+_SCOREBOARD = "https://site.web.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
+_SUMMARY = "https://site.web.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary"
 
 _cache = {}        # (league, date) -> (ts, [games])
 _DAY_TTL = 6 * 3600

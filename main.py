@@ -693,7 +693,7 @@ async def lifespan(app: FastAPI):
 
             def _dump_teamstats(tag, sportword, league):
                 # team list -> pick a sample id -> per-team statistics (the stat sheet)
-                st, body = _grab(f"https://site.api.espn.com/apis/site/v2/sports/{sportword}/{league}/teams")
+                st, body = _grab(f"https://site.web.api.espn.com/apis/site/v2/sports/{sportword}/{league}/teams")
                 tid = None; tnm = None
                 try:
                     data = _json.loads(body)
@@ -706,7 +706,7 @@ async def lifespan(app: FastAPI):
                     print(f"[depthprobe] {tag} teams-list status={st} parse-fail {e}")
                 if not tid:
                     return
-                st2, body2 = _grab(f"https://site.api.espn.com/apis/site/v2/sports/{sportword}/{league}/teams/{tid}/statistics")
+                st2, body2 = _grab(f"https://site.web.api.espn.com/apis/site/v2/sports/{sportword}/{league}/teams/{tid}/statistics")
                 if st2 != 200 or not body2.startswith("{"):
                     print(f"[depthprobe] {tag} teamstats status={st2} bytes={len(body2) if body2 else 0} head={str(body2)[:120]}")
                     return
@@ -735,7 +735,7 @@ async def lifespan(app: FastAPI):
                 if not tid:
                     print(f"[depthprobe] {tag} sched: '{name_substr}' not found in standings")
                     return
-                st, body = _grab(f"https://site.api.espn.com/apis/site/v2/sports/{sw}/{lg}/teams/{tid}/schedule")
+                st, body = _grab(f"https://site.web.api.espn.com/apis/site/v2/sports/{sw}/{lg}/teams/{tid}/schedule")
                 if st != 200 or not body.startswith("{"):
                     print(f"[depthprobe] {tag} sched status={st} head={str(body)[:120]}")
                     return
@@ -777,7 +777,7 @@ async def lifespan(app: FastAPI):
                 ]
                 for sp, sw, lg, team in probes:
                     print(f"[depthprobe] ===== {sp} =====")
-                    acc = _dump_standings(f"{sp}/site.api.v2", f"https://site.api.espn.com/apis/v2/sports/{sw}/{lg}/standings")
+                    acc = _dump_standings(f"{sp}/site.api.v2", f"https://site.web.api.espn.com/apis/v2/sports/{sw}/{lg}/standings")
                     _dump_standings(f"{sp}/cdn.core", f"https://cdn.espn.com/core/{lg}/standings?xhr=1")
                     _dump_sched(f"{sp}", sw, lg, acc, team)
                     _t.sleep(1)
@@ -945,13 +945,13 @@ async def lifespan(app: FastAPI):
             print("[injprobe] ===== done =====")
         _thr.Thread(target=_injury_probe, daemon=True).start()
 
-        # SOURCE PROBE (default ON): ESPN is firewall-blocking site.api.espn.com
-        # from Railway, emptying every board. Test every candidate game-data
-        # source FROM THIS SERVER and log which ones return data. [srcprobe]
+        # SOURCE PROBE (opt-in, SOURCE_PROBE=1): tests every candidate game-data
+        # source FROM THIS SERVER and logs which return data. [srcprobe]
+        # On demand any time at /api/probe/sources.
         def _source_probe():
             import time as _t
             _t.sleep(25)
-            if os.environ.get("SOURCE_PROBE", "1") != "1":
+            if os.environ.get("SOURCE_PROBE", "0") != "1":
                 return
             try:
                 import source_probe
@@ -5493,7 +5493,7 @@ def ncaabb_ping():
 
     def _espn():
         import httpx
-        url = ("https://site.api.espn.com/apis/site/v2/sports/baseball/"
+        url = ("https://site.web.api.espn.com/apis/site/v2/sports/baseball/"
                "college-baseball/scoreboard")
         r = httpx.get(url, params={"limit": 5}, timeout=3.0)
         j = r.json()
@@ -5586,7 +5586,7 @@ def ncaabb_debug(date: str | None = None):
     ds = target.strftime("%Y%m%d")
     nxt = (target + dt.timedelta(days=1)).strftime("%Y%m%d")
     prv = (target - dt.timedelta(days=1)).strftime("%Y%m%d")
-    SB = "https://site.api.espn.com/apis/site/v2/sports/baseball/college-baseball/scoreboard"
+    SB = "https://site.web.api.espn.com/apis/site/v2/sports/baseball/college-baseball/scoreboard"
     variants = {
         "single": {"dates": ds, "limit": 400},
         "range": {"dates": f"{prv}-{nxt}", "limit": 400},

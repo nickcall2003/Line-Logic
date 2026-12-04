@@ -12,8 +12,8 @@ from __future__ import annotations
 import datetime as dt
 import time
 
-SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard"
-SUMMARY = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/summary"
+SCOREBOARD = "https://site.web.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard"
+SUMMARY = "https://site.web.api.espn.com/apis/site/v2/sports/hockey/nhl/summary"
 
 _cache = {}          # date -> (ts, [games])
 _DAY_TTL = 300        # 5 min
@@ -29,12 +29,14 @@ def _get(url, params=None):
     import httpx
     r = httpx.get(url, params=params or {}, timeout=8.0, headers=_HDRS,
                   follow_redirects=True)
-    if r.status_code in (403, 429) and "site.api.espn.com" in url:
-        r2 = httpx.get(url.replace("site.api.espn.com", "site.web.api.espn.com"),
-                       params=params or {}, timeout=8.0, headers=_HDRS,
-                       follow_redirects=True)
-        if r2.status_code == 200:
-            return r2.json()
+    if r.status_code in (403, 429):
+        import espn_provider as _E          # same two-host swap as the main fetcher
+        alt = _E._alt_host(url)
+        if alt:
+            r2 = httpx.get(alt, params=params or {}, timeout=8.0, headers=_HDRS,
+                           follow_redirects=True)
+            if r2.status_code == 200:
+                return r2.json()
     r.raise_for_status()
     return r.json()
 
