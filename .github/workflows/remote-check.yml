@@ -1,0 +1,28 @@
+name: Remote check
+
+# Fetch pages from the live site from outside (GitHub's runner) and print them,
+# so diagnostics like /api/probe/sources can be read without digging through
+# Railway logs. Manual trigger only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: "Space-separated paths on thelinelogic.com to fetch"
+        required: false
+        default: "/healthz /api/probe/sources"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch
+        env:
+          PATHS: ${{ inputs.paths }}
+        run: |
+          for p in $PATHS; do
+            echo "===== GET $p ====="
+            curl -sS -m 170 -w "\n[http=%{http_code} bytes=%{size_download} t=%{time_total}s]\n" \
+              "https://thelinelogic.com$p" | head -c 8000
+            echo
+          done
