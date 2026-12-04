@@ -2906,10 +2906,17 @@ def _attach_odds(sport, games):
                                    spread=(g.get("odds") or {}).get("spread_home"))
                 except Exception:
                     pass
+    _attach_ats_picks(sport, games)
     return games
 
 
 def _attach_odds_one(sport, g):
+    _attach_odds_one_inner(sport, g)
+    _attach_ats_picks(sport, [g])
+    return g
+
+
+def _attach_odds_one_inner(sport, g):
     """Attach market odds to a single detail game so the live edge can render.
     Odds API first, then SportsGameOdds (free) fallback. Pure read (no CLV
     snapshot); no-op when nothing matches."""
@@ -3001,6 +3008,200 @@ def _snapshot_odds(sport, ref, side, odds, prob=None, subcat=None, gate=None,
             db.commit()
     except Exception:
         pass
+
+
+# ---- ATS-led recommendations (team sports) ---------------------------------
+# Team sports are recommended and graded against the SPREAD; their moneyline
+# record is kept but no longer the headline. UFC/MLB/tennis/soccer stay on the
+# moneyline (no meaningful spread market). The ats_pick below is the exact play
+# the ATS record grades: the model's side vs the OPENING spread.
+ATS_SPORTS = ("nba", "nfl", "ncaab", "ncaaf", "nhl", "wnba")
+_ATS_SIGMA = {"nba": 11.5, "wnba": 11.0, "ncaab": 12.0, "nfl": 13.0,
+              "ncaaf": 16.0, "nhl": 1.9}
+ATS_BREAKEVEN = 0.5238          # -110 juice
+# Free/Best pick logs on or after this date are graded ATS for team sports;
+# earlier logs keep their original straight-up grading (no retroactive rewrite).
+ATS_PICKS_CUTOVER = dt.datetime(2026, 12, 5)
+
+
+def _fmt_spread(x):
+    if x is None:
+        return ""
+    x = round(float(x) * 2) / 2
+    if x == 0:
+        return "PK"
+    return f"+{x:g}" if x > 0 else f"{x:g}"
+
+
+def _ats_pick_for(sport, g, open_spread=None, graded=None):
+    """Build the ATS play for one game. `graded` = (result, side, open) from
+    ats_results when the game has already been graded. Never raises."""
+    import math
+    try:
+        odds = g.get("odds") or {}
+        cur = odds.get("spread_home")
+        if graded:
+            result, side, op = graded
+        else:
+            result, side, op = None, None, None
+        op = op if op is not None else (open_spread if open_spread is not None else cur)
+        em = g.get("exp_margin")
+        if op is None or em is None:
+            return None
+        if side is None:
+            import ats
+            side = ats.pick_side(float(em), float(op))
+            if side is None:
+                return None
+        sig = _ATS_SIGMA.get(sport, 12.0)
+        p_home = 0.5 * (1 + math.erf(((float(em) + float(op)) / sig) / math.sqrt(2)))
+        cp = p_home if side == "home" else 1 - p_home
+        team = g.get("home") if side == "home" else g.get("away")
+        team = team or {}
+        line = float(op) if side == "home" else -float(op)
+        out = {"side": side, "team": team.get("name"), "abbr": team.get("abbr"),
+               "line": round(line, 1), "line_str": _fmt_spread(line),
+               "cover_prob": round(cp, 3),
+               "edge_pct": round((cp - ATS_BREAKEVEN) * 100, 1),
+               "edge_pts": round(abs(float(em) + float(op)), 1),
+               "result": result}
+        if cur is not None:
+            cl = float(cur) if side == "home" else -float(cur)
+            out["cur_line"] = round(cl, 1)
+            out["cur_line_str"] = _fmt_spread(cl)
+            ph2 = 0.5 * (1 + math.erf(((float(em) + float(cur)) / sig) / math.sqrt(2)))
+            out["cur_cover_prob"] = round(ph2 if side == "home" else 1 - ph2, 3)
+        return out
+    except Exception:
+        return None
+
+
+def _attach_ats_picks(sport, games):
+    """Attach g['ats_pick'] to every game of an ATS sport (one batched read of
+    the frozen openers and any graded results). Best-effort; never raises."""
+    if sport not in ATS_SPORTS or not games:
+        return games
+    opens, graded = {}, {}
+    try:
+        from models import OddsSnapshot, ATSResult
+        refs = [str(g.get("id")) for g in games if g.get("id") is not None]
+        with SessionLocal() as db:
+            for i in range(0, len(refs), 400):
+                chunk = refs[i:i + 400]
+                for ref, osp in (db.query(OddsSnapshot.ref, OddsSnapshot.open_spread)
+                                 .filter(OddsSnapshot.sport == sport,
+                                         OddsSnapshot.ref.in_(chunk)).all()):
+                    if osp is not None:
+                        opens[str(ref)] = osp
+                for ref, res, side, osp in (db.query(ATSResult.ref, ATSResult.result,
+                                                     ATSResult.pick_side, ATSResult.open_spread)
+                                            .filter(ATSResult.sport == sport,
+                                                    ATSResult.ref.in_(chunk)).all()):
+                    graded[str(ref)] = (res, side, osp)
+    except Exception as e:
+        print(f"[ats] attach lookup {sport} failed: {e}")
+    for g in games:
+        try:
+            ref = str(g.get("id"))
+            ap = _ats_pick_for(sport, g, opens.get(ref), graded.get(ref))
+            if ap:
+                g["ats_pick"] = ap
+        except Exception:
+            pass
+    return games
+
+
+def _ats_for_unpriced(sport, games):
+    """{ref: ats_pick} for raw provider games (the picks gatherer reads games
+    without going through the board's odds attach). Uses the frozen opener and
+    the last seen spread from the odds snapshot, anchored exactly like the board,
+    so the pick matches what the board shows and what the ATS record grades."""
+    out = {}
+    if sport not in ATS_SPORTS or not games:
+        return out
+    need = [g for g in games if not g.get("ats_pick")]
+    for g in games:
+        if g.get("ats_pick"):
+            out[str(g.get("id"))] = g["ats_pick"]
+    if not need:
+        return out
+    snaps, graded = {}, {}
+    try:
+        from models import OddsSnapshot, ATSResult
+        refs = [str(g.get("id")) for g in need]
+        with SessionLocal() as db:
+            for i in range(0, len(refs), 400):
+                chunk = refs[i:i + 400]
+                for ref, osp, lsp in (db.query(OddsSnapshot.ref, OddsSnapshot.open_spread,
+                                               OddsSnapshot.last_spread)
+                                      .filter(OddsSnapshot.sport == sport,
+                                              OddsSnapshot.ref.in_(chunk)).all()):
+                    snaps[str(ref)] = (osp, lsp)
+                for ref, res, side, osp in (db.query(ATSResult.ref, ATSResult.result,
+                                                     ATSResult.pick_side, ATSResult.open_spread)
+                                            .filter(ATSResult.sport == sport,
+                                                    ATSResult.ref.in_(chunk)).all()):
+                    graded[str(ref)] = (res, side, osp)
+    except Exception as e:
+        print(f"[ats] unpriced lookup {sport} failed: {e}")
+        return out
+    for g in need:
+        ref = str(g.get("id"))
+        osp, lsp = snaps.get(ref, (None, None))
+        if osp is None and lsp is None and ref not in graded:
+            continue
+        c = dict(g)
+        if not c.get("odds") and lsp is not None:
+            c["odds"] = {"spread_home": lsp}
+            try:
+                import market_anchor
+                market_anchor.anchor_game(sport, c)
+            except Exception:
+                pass
+        ap = _ats_pick_for(sport, c, osp, graded.get(ref))
+        if ap:
+            out[ref] = ap
+    return out
+
+
+def _ats_result_status(sport, ref):
+    """'win'/'loss'/'push'/None for a spread pick, from ats_results."""
+    from models import ATSResult
+    try:
+        with SessionLocal() as db:
+            r = db.query(ATSResult).filter_by(sport=sport, ref=str(ref)).first()
+            if r is None:
+                return None
+            return {"cover": "win", "no": "loss", "push": "push"}.get(r.result)
+    except Exception:
+        return None
+
+
+def _as_spread_play(p):
+    """Turn a team-sport play into its spread version (in place). Returns False
+    when the game has no spread to play, so callers can drop it."""
+    if p.get("sport") not in ATS_SPORTS:
+        return True
+    ap = p.get("ats")
+    if not ap or ap.get("cover_prob") is None:
+        return False
+    cp = float(ap["cover_prob"])
+    p["kind"] = "spread"
+    p["win_prob"] = p.get("prob")
+    p["win_pick"] = p.get("pick")
+    p["pick"] = f"{ap.get('team')} {ap.get('line_str')}"
+    p["prob"] = round(cp, 3)
+    conf = ("high" if cp >= 0.60 else "medium" if cp >= 0.555 else "low")
+    p["confidence"] = conf
+    # Rank spread plays on a scale comparable to moneyline favourites: 52.4%
+    # cover (break-even) ~ 0.62, 56% ~ 0.73, 60% ~ 0.85 (capped).
+    p["score_key"] = min(0.95, 0.62 + 3 * (cp - ATS_BREAKEVEN)) + 0.05 * _confidence_rank(conf)
+    if cp > 0.72:
+        # A projection this far off the number is almost always a stale or
+        # mismatched line, not a real 70%+ cover — never let it top the board.
+        p["score_key"] -= 0.35
+        p["suspect_line"] = True
+    return True
 
 
 def _grade_ats(db, sport, g):
@@ -3814,7 +4015,9 @@ def _gather_plays_uncached(target: dt.date):
     for _key in sports.GENERIC_TEAM_KEYS:
         _sp = sports.get(_key)
         try:
-            for g in _sp.games(target):
+            _gl = _sp.games(target)
+            _atsmap = _ats_for_unpriced(_key, [x for x in _gl if x.get("status") != "finished"])
+            for g in _gl:
                 if g.get("status") == "finished":
                     continue
                 prob = max(g["prob_home"], 1 - g["prob_home"])
@@ -3832,6 +4035,7 @@ def _gather_plays_uncached(target: dt.date):
                             "exp_margin": g.get("exp_margin"), "fav_name": fav.get("name"),
                             "dog_name": dog.get("name"), "factors": g.get("factors"),
                             "avg_total": g.get("avg_total")},
+                    "ats": _atsmap.get(str(g["id"])),
                     "score_key": prob + 0.05 * _confidence_rank(g["confidence"]),
                 })
         except Exception as e:
@@ -3889,6 +4093,15 @@ def _enrich_odds(p):
     from clv import american_to_prob
     from calibrate import calibrate as _calib
     prob = p.get("prob")
+    if p.get("kind") == "spread" and prob:
+        # Spread play: priced at the standard -110 (the ATS record's assumption).
+        # The ML calibration curve doesn't apply to cover probabilities.
+        p["cal_prob"] = round(prob, 3)
+        p["fair_odds"] = (-round(100 * prob / (1 - prob)) if prob >= 0.5
+                          else round(100 * (1 - prob) / prob))
+        p["market_odds"] = -110
+        p["edge_pct"] = round((prob - ATS_BREAKEVEN) * 100, 1)
+        return p
     cprob = _calib(p["sport"], prob) if prob else None   # honest, overconfidence-corrected
     if cprob is not None:
         p["cal_prob"] = round(cprob, 3)
@@ -4391,8 +4604,34 @@ def _short_reason(p):
     return f"{name}, {pct}% to win, {p['confidence']} confidence."
 
 
+def _spread_reason(p):
+    ap = p.get("ats") or {}
+    ctx = p.get("ctx") or {}
+    pct = round(p["prob"] * 100)
+    s = [f"The model takes {p['pick']} against the spread, projecting a cover {pct}% of "
+         f"the time versus the 52.4% break-even at standard -110."]
+    mg = ctx.get("exp_margin")
+    if mg is not None and ctx.get("fav_name"):
+        s.append(f"Its projected margin is {ctx['fav_name']} by {abs(mg):.1f}, a "
+                 f"{ap.get('edge_pts', 0):.1f}-point gap to the opening number.")
+    cl = ap.get("cur_line_str")
+    if cl and cl != ap.get("line_str"):
+        s.append(f"The line has moved to {ap.get('team')} {cl} since it opened; the "
+                 f"record grades this pick at the opener.")
+    if ctx.get("fav_record") and ctx.get("dog_record"):
+        s.append(f"Records: {ctx.get('fav_name','the favorite')} {ctx['fav_record']}, "
+                 f"{ctx.get('dog_name','the opponent')} {ctx['dog_record']}.")
+    if p.get("win_prob") is not None and p.get("win_pick"):
+        s.append(f"Straight up, the model has {p['win_pick'].replace(' to win', '')} at "
+                 f"{round(p['win_prob'] * 100)}% to win.")
+    s.append(f"Confidence: {p['confidence']}. Confirm late injury news before you bet.")
+    return " ".join(s)
+
+
 def _long_reason(p):
     """In-depth, premium-grade rationale for Best Bets, from gathered context."""
+    if p.get("kind") == "spread":
+        return _spread_reason(p)
     pct = round(p["prob"] * 100)
     name = p["pick"].replace(" to win", "")
     ctx = p.get("ctx") or {}
@@ -4587,7 +4826,7 @@ def free_picks(date: str | None = None):
         print(f"[free] lock load failed: {e}")
 
     if locked is None:
-        plays = _gather_plays(target)
+        plays = [p for p in _gather_plays(target) if _as_spread_play(p)]
         ranked = sorted(plays, key=lambda p: -(p.get("score_key", p["prob"])))
         strong = ranked[:4]
         import narrate
@@ -4616,7 +4855,10 @@ def free_picks(date: str | None = None):
     # each load: settle any finished locked games + refresh win/loss badges
     for p in locked:
         _settle_locked_pick(p, target)
-        p["result"] = _pick_result_status(p["sport"], str(p["id"]))
+        if p.get("kind") == "spread":
+            p["result"] = _ats_result_status(p["sport"], str(p["id"]))
+        else:
+            p["result"] = _pick_result_status(p["sport"], str(p["id"]))
     return {"date": target.isoformat(), "picks": locked, "locked": True}
 
 
@@ -4624,6 +4866,9 @@ def _settle_locked_pick(p, target):
     """Best-effort settle of a locked pick's game so its W/L shows even if that
     sport's board was never opened. No-op once a result already exists."""
     sport, ref = p.get("sport"), str(p.get("id"))
+    if p.get("kind") == "spread":
+        _settle_spread_pick(p, target)
+        return
     side = p.get("pick_side")
     if not sport or not side or sport == "tennis":
         return
@@ -4659,6 +4904,25 @@ def _settle_locked_pick(p, target):
             db.commit()
     except Exception as e:
         print(f"[free] settle {sport}:{ref} failed: {e}")
+
+
+def _settle_spread_pick(p, target):
+    """Grade a locked spread pick ATS once its game is final (no-op after)."""
+    sport, ref = p.get("sport"), str(p.get("id"))
+    if _ats_result_status(sport, ref) is not None:
+        return
+    try:
+        sp = sports.get(sport)
+        g = sp.game(target, ref) if (sp and sp.game) else None
+    except Exception:
+        g = None
+    if not g or g.get("status") != "finished":
+        return
+    try:
+        with SessionLocal() as db:
+            _grade_ats(db, sport, g)
+    except Exception as e:
+        print(f"[free] ats settle {sport}:{ref} failed: {e}")
 
 
 def _pick_result_status(sport, ref):
@@ -4728,7 +4992,7 @@ def hot_pick(date: str | None = None):
         _hot_attach_result(pick)
         return {"date": iso, "pick": pick, "locked": True}
     _ensure_day(target)
-    plays = _gather_plays(target)
+    plays = [p for p in _gather_plays(target) if _as_spread_play(p)]
     best = None
     for p in plays:
         try:
@@ -4739,6 +5003,8 @@ def hot_pick(date: str | None = None):
         prob = p.get("prob") or 0
         if edge is None or edge <= 0 or prob < 0.5:
             continue
+        if p.get("kind") == "spread" and (p.get("suspect_line") or edge > 12):
+            continue
         mo = p.get("market_odds")
         cand = {
             "sport": p["sport"], "pick": p.get("pick"), "match": p.get("match"),
@@ -4747,6 +5013,7 @@ def hot_pick(date: str | None = None):
             "kelly_units": _kelly_units(prob, mo) if mo is not None else None,
             "line_move": p.get("line_move"),
             "id": p.get("id"), "confidence": p.get("confidence"),
+            "kind": p.get("kind"),
         }
         if best is None or edge > best["edge_pct"]:
             best = cand
@@ -4765,6 +5032,12 @@ def _hot_attach_result(pick):
     """Look up the locked pick's settled outcome (if its game has finished) and
     tag it win/loss so the card can show the result and fire confetti."""
     if not pick or pick.get("id") is None:
+        return
+    if pick.get("kind") == "spread":
+        r = _ats_result_status(pick["sport"], str(pick["id"]))
+        if r in ("win", "loss", "push"):
+            pick["result"] = r
+            pick["settled"] = True
         return
     try:
         from models import PickResult
@@ -4918,7 +5191,8 @@ def best_bets(date: str | None = None, sport: str | None = None,
     of which work for every sport including tennis."""
     target = dt.date.fromisoformat(date) if date else dt.date.today()
     _ensure_day(target)
-    plays = _gather_plays(target)
+    plays = [p for p in _gather_plays(target) if _as_spread_play(p)]
+    plays.sort(key=lambda p: -p.get("score_key", p["prob"]))
     import premium, narrate
     slate = [dict(p) for p in plays]        # stable snapshot for slate ranking
     budget = {"left": int(os.environ.get("AI_MAX_PER_REQUEST", "10"))}
@@ -6768,6 +7042,48 @@ def ats_log(sport: str | None = None, days: int = 0, limit: int = 200,
             return {"count": len(rows), "rows": rows}
     except Exception as e:
         return {"error": str(e), "count": 0, "rows": []}
+
+
+@app.get("/api/ats/calibration")
+def ats_calibration(days: int = 0):
+    """How the ATS cover rate actually moves with the model's edge vs the opener,
+    per sport: graded games bucketed by |model margin + opening spread| (points),
+    with the realised cover %, the model's claimed cover % (normal-CDF) and flat
+    -110 units. This is what calibrates the displayed cover probability."""
+    import math
+    from models import ATSResult
+    try:
+        with SessionLocal() as db:
+            q = db.query(ATSResult)
+            if days:
+                q = q.filter(ATSResult.settled_date >= dt.datetime.utcnow() - dt.timedelta(days=days))
+            rows = q.all()
+    except Exception as e:
+        return {"error": str(e)}
+    edges = [0, 1, 2, 3, 4, 6, 9, 1e9]
+    out = {}
+    for r in rows:
+        if r.result not in ("cover", "no"):
+            continue
+        e = abs(r.model_margin + r.open_spread)
+        sig = _ATS_SIGMA.get(r.sport, 12.0)
+        claim = 0.5 * (1 + math.erf((e / sig) / math.sqrt(2)))
+        sp = out.setdefault(r.sport, {})
+        for i in range(len(edges) - 1):
+            if edges[i] <= e < edges[i + 1]:
+                lab = f"{edges[i]:g}-{edges[i+1]:g}" if edges[i + 1] < 1e8 else f"{edges[i]:g}+"
+                b = sp.setdefault(lab, {"n": 0, "cov": 0, "claim": 0.0})
+                b["n"] += 1
+                b["cov"] += 1 if r.result == "cover" else 0
+                b["claim"] += claim
+                break
+    res = {}
+    for sp, bs in out.items():
+        res[sp] = {lab: {"n": b["n"], "cover_pct": round(100 * b["cov"] / b["n"], 1),
+                         "claimed_pct": round(100 * b["claim"] / b["n"], 1),
+                         "units": round(b["cov"] * 0.909 - (b["n"] - b["cov"]), 2)}
+                   for lab, b in bs.items()}
+    return {"buckets": res}
 
 
 @app.get("/api/clv")

@@ -810,21 +810,41 @@ def picks_record(view: str = "free", date: str | None = None):
             logged = db.query(PickLog).filter(PickLog.view == view,
                                               PickLog.shown_date >= since_dt,
                                               PickLog.shown_date <= until_dt).all()
-            keys = {(l.sport, l.ref) for l in logged}
+            keys = {}
+            for l in logged:
+                keys.setdefault((l.sport, l.ref), l.shown_date)
             if not keys:
                 return 0, 0, []
             results = {(r.sport, r.ref): r for r in
                        db.query(PickResult).filter(PickResult.settled_date >= since_dt,
                                                    PickResult.settled_date <= until_dt + dt.timedelta(days=2)).all()}
-            for k in keys:
-                r = results.get(k)
-                if not r:
-                    continue
-                if r.correct:
+            # Team sports are recommended against the spread from the cutover on,
+            # so those picks are graded ATS (cover/no; pushes don't count).
+            import main as _m
+            ats_res = {}
+            try:
+                from models import ATSResult
+                ats_res = {(r.sport, r.ref): r.result for r in
+                           db.query(ATSResult).filter(ATSResult.settled_date >= since_dt,
+                                                      ATSResult.settled_date <= until_dt + dt.timedelta(days=2)).all()}
+            except Exception:
+                ats_res = {}
+            for k, shown in keys.items():
+                if k[0] in _m.ATS_SPORTS and shown and shown >= _m.ATS_PICKS_CUTOVER:
+                    res = ats_res.get(k)
+                    if res not in ("cover", "no"):
+                        continue
+                    won = res == "cover"
+                else:
+                    r = results.get(k)
+                    if not r:
+                        continue
+                    won = bool(r.correct)
+                if won:
                     wins += 1
                 else:
                     losses += 1
-                items.append({"sport": k[0], "ref": k[1], "won": bool(r.correct)})
+                items.append({"sport": k[0], "ref": k[1], "won": won})
         return wins, losses, items
 
     # today (the picks shown for `target`)
