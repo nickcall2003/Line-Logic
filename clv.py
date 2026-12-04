@@ -18,6 +18,9 @@ def american_to_decimal(odds):
     if odds is None:
         return None
     odds = float(odds)
+    if odds == 0:
+        return None          # 0 isn't valid American odds -> missing/bad data,
+                             # was crashing /api/clv with ZeroDivisionError
     if odds > 0:
         return 1 + odds / 100.0
     return 1 + 100.0 / abs(odds)
