@@ -30,6 +30,8 @@ async def main():
                 print("load retry", attempt, str(e)[:100], errs[:3],
                       await page.evaluate("() => [typeof setSport, typeof openPlays, document.title]"))
                 await page.wait_for_timeout(15000)
+        print("api check", await page.evaluate("""async () => { try { const d = await getJSON('/api/ufc/games?date='+ymd(new Date()));
+            return [d.games.length, ymd(new Date())]; } catch (e) { return 'ERR ' + e; } }"""))
         await page.evaluate("setSport('ufc')")
         await page.wait_for_timeout(12000)
         await page.screenshot(path="shots/ufc_board.png", full_page=True)
