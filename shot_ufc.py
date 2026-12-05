@@ -21,8 +21,15 @@ async def main():
         page = await ctx.new_page()
         errs = []
         page.on("pageerror", lambda e: errs.append(str(e)[:200]))
-        await page.goto(BASE, wait_until="networkidle", timeout=90000)
-        await page.wait_for_function("() => typeof setSport === 'function'", timeout=45000)
+        for attempt in range(5):
+            try:
+                await page.goto(BASE, wait_until="networkidle", timeout=90000)
+                await page.wait_for_function("() => typeof setSport === 'function'", timeout=30000)
+                break
+            except Exception as e:
+                print("load retry", attempt, str(e)[:100], errs[:3],
+                      await page.evaluate("() => [typeof setSport, typeof openPlays, document.title]"))
+                await page.wait_for_timeout(15000)
         await page.evaluate("setSport('ufc')")
         await page.wait_for_timeout(12000)
         await page.screenshot(path="shots/ufc_board.png", full_page=True)
