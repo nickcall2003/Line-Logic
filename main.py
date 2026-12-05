@@ -3746,21 +3746,45 @@ ATS_CAL_K = 0.35
 ATS_CAL_CAP = 0.60
 # Per-sport shrink, from how much each model's disagreement with the opener has
 # actually predicted the result (fit on graded games, pulled toward 0.35). The
-# NBA model has shown no edge over the market yet, so its cover % stays near
-# 50% and it rarely produces a play until it earns one.
+# NBA uses its own gap curve (ATS_GAP_CURVE, below) instead of a shrink.
 ATS_CAL_K_SPORT = {"nba": 0.15, "wnba": 0.15, "ncaab": 0.30, "ncaaf": 0.30,
                    "nfl": 0.45, "nhl": 0.45}
 # Beyond these model-vs-opener gaps (points; goals for NHL) the model has been
 # WRONG more than right: NBA games with 9+ points of disagreement covered 36%
 # (-17.8u). A gap that big usually means news the model can't see (injuries,
 # rest, lineup) or a bad line. Such games are flagged, never recommended.
-ATS_MAX_EDGE = {"nba": 8.0, "wnba": 8.0, "nfl": 7.0, "ncaab": 9.0,
+ATS_MAX_EDGE = {"nba": 14.0, "wnba": 8.0, "nfl": 7.0, "ncaab": 9.0,
                 "ncaaf": 14.0, "nhl": 2.0}
+# NBA, rebuilt Dec 5 on three walk-forward seasons (2,959 games vs ESPN BET's
+# opener, power ratings): gaps under 5 points covered ~50%, 5-7 51%, 7-9 54%,
+# 9-12 69%, 12+ 78%. So the cover % is a ramp on the size of the gap (no edge
+# below 5 points, ~60% by 11) and a play needs ~7.5+ points. The 9+ point gaps
+# that went 20-36 live this fall came from the frozen June ratings file, and
+# were the model on the market FAVORITE; 69 of 72 winning historical big gaps
+# had the model on the underdog — so a big gap on the favorite is flagged.
+ATS_GAP_CURVE = {"nba": (5.0, 6.0, 0.10)}     # (no-edge gap, ramp width, max lift)
+ATS_FAV_SUSPECT = {"nba": 7.0}
 
 
 def _ats_cal(p_raw, sport=None):
+    gc = ATS_GAP_CURVE.get(sport)
+    if gc:
+        from statistics import NormalDist
+        pr = min(0.9999, max(0.0001, float(p_raw)))
+        gap = _ATS_SIGMA.get(sport, 12.0) * NormalDist().inv_cdf(pr)
+        lift = gc[2] * min(1.0, max(0.0, (abs(gap) - gc[0]) / gc[1]))
+        return 0.5 + (lift if gap >= 0 else -lift)
     k = ATS_CAL_K_SPORT.get(sport, ATS_CAL_K)
     return min(ATS_CAL_CAP, max(1 - ATS_CAL_CAP, 0.5 + k * (p_raw - 0.5)))
+
+
+def _ats_fav_suspect(sport, side, line_home, gap):
+    """A big model-vs-line gap with the model on the market FAVORITE (NBA)."""
+    lim = ATS_FAV_SUSPECT.get(sport)
+    if lim is None or line_home is None or gap < lim:
+        return False
+    fav = "home" if float(line_home) < 0 else ("away" if float(line_home) > 0 else None)
+    return fav is not None and side == fav
 # Free/Best pick logs on or after this date are graded ATS for team sports;
 # earlier logs keep their original straight-up grading (no retroactive rewrite).
 ATS_PICKS_CUTOVER = dt.datetime(2026, 12, 5)
@@ -3811,7 +3835,8 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                # judged on the model's RAW margin: the market anchor shrinks a
                # 19-point disagreement to 8.5, but that size of gap is exactly
                # the "news the model can't see" case the flag exists for
-               "suspect": abs(_rawm + float(op)) > ATS_MAX_EDGE.get(sport, 9.0),
+               "suspect": (abs(_rawm + float(op)) > ATS_MAX_EDGE.get(sport, 9.0)
+                           or _ats_fav_suspect(sport, side, op, abs(float(em) + float(op)))),
                "model_margin": round(float(em), 1),
                "result": result}
         if cur is not None:
@@ -3840,7 +3865,8 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                                   "cover_prob": round(ncp, 3), "cover_prob_raw": round(ncr, 3),
                                   "edge_pct": round((ncp - ATS_BREAKEVEN) * 100, 1),
                                   "edge_pts": round(abs(float(em) + curr), 1),
-                                  "suspect": abs(_rawm + curr) > ATS_MAX_EDGE.get(sport, 9.0)}
+                                  "suspect": (abs(_rawm + curr) > ATS_MAX_EDGE.get(sport, 9.0)
+                                              or _ats_fav_suspect(sport, ns, curr, abs(float(em) + curr)))}
         return out
     except Exception:
         return None

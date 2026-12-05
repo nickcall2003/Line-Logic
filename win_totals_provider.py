@@ -69,6 +69,67 @@ _EFFICIENCY = {
 }
 
 
+# Home edge (points) each efficiency model bakes into its first argument, and the
+# margin SD it converts with — used to take the edge back out at neutral sites.
+def _eff_hfa(sport):
+    try:
+        if sport == "ncaab":
+            import ncaab_provider as m
+            return float(m.HOME_COURT), float(m.MARGIN_SD)
+        if sport == "ncaaf":
+            import ncaaf_provider as m
+            return float(m.HOME_FIELD), float(getattr(m, "MARGIN_SD", 16.0))
+        if sport == "nfl":
+            import nfl_provider as m
+            return float(getattr(m, "HOME_FIELD", 1.5)), float(getattr(m, "MARGIN_SD", 13.0))
+    except Exception:
+        pass
+    return 0.0, 12.0
+
+
+def _neutral_prob(sport, p_home):
+    hfa, sd = _eff_hfa(sport)
+    if not hfa:
+        return p_home
+    from statistics import NormalDist
+    p = min(0.999, max(0.001, p_home))
+    return NormalDist().cdf(NormalDist().inv_cdf(p) - hfa / sd)
+
+
+# NBA: the board's power ratings (points). Win chance from a projected margin
+# uses a slightly wider spread than one game's (12.5 vs 11.5): a full-season
+# projection also carries the uncertainty in the ratings themselves.
+_POWER_SD = {"nba": 12.5}
+
+
+def _power_prob(sport, my_id, opp_id, home, neutral):
+    if sport not in _POWER_SD:
+        return None
+    try:
+        import espn_elo
+        pm = espn_elo.power_margin(sport, my_id, opp_id)       # my_id treated as home
+    except Exception:
+        return None
+    if pm is None:
+        return None
+    m, hfa = pm
+    m -= hfa                                                   # neutral-court margin
+    if not neutral:
+        m += hfa if home else -hfa
+    from statistics import NormalDist
+    return NormalDist().cdf(m / _POWER_SD[sport])
+
+
+def _injury_window(date_iso, days=7):
+    """Current injury reports only speak to the next week of games."""
+    try:
+        import datetime as _dt
+        d = _dt.datetime.fromisoformat(str(date_iso).replace("Z", "+00:00")).date()
+        return (d - _dt.date.today()).days <= days
+    except Exception:
+        return False
+
+
 def _efficiency_prob(sport, home_name, away_name, home_abbr, away_abbr):
     """Win probability for the HOME side from the sport's efficiency model, or
     None if that model isn't available/can't match the teams. This is the same
@@ -98,7 +159,7 @@ def _efficiency_prob(sport, home_name, away_name, home_abbr, away_abbr):
     return float(pred["prob_home"])
 
 
-def _win_prob(sport, team_rating, opp_rating, home, inj_pts=0.0):
+def _win_prob(sport, team_rating, opp_rating, home, inj_pts=0.0, neutral=False):
     """Elo logistic, home edge folded in, plus an optional injury adjustment in
     Elo points (positive = favours this team). Falls back to 0.5 when a rating
     is missing so a thin projection is honest rather than invented.
@@ -111,7 +172,7 @@ def _win_prob(sport, team_rating, opp_rating, home, inj_pts=0.0):
             base = _prob_to_elo(0.5)
             return 1.0 / (1.0 + 10 ** (-((base + inj_pts) / 400.0))), True
         return 0.5, True
-    edge = _HOME_ELO.get(sport, 55)
+    edge = 0.0 if neutral else _HOME_ELO.get(sport, 55)
     diff = (team_rating - opp_rating) + (edge if home else -edge) + inj_pts
     return 1.0 / (1.0 + 10 ** (-diff / 400.0)), False
 
@@ -200,6 +261,7 @@ def _full_schedule(sport, team_id, season=None):
                         or (opp.get("team") or {}).get("abbreviation") or "Opponent",
             "opp_abbr": (opp.get("team") or {}).get("abbreviation") or "",
             "home": (me.get("homeAway") == "home"),
+            "neutral": bool(comp.get("neutralSite")),
             "date": ev.get("date"),
             "completed": completed,
             "won": (me.get("winner") is True) if completed else None,
@@ -287,7 +349,7 @@ def project_team(sport, team_id, team_name, line=None, season=None):
             opp_ratings.append(opp_rating)
         # injuries only matter for games not yet played — don't rewrite results
         inj_pts, inj_players = (0.0, None)
-        if not g["completed"]:
+        if not g["completed"] and _injury_window(g.get("date")):
             inj_pts, inj_players = _injury_pts(sport, team_id, g["opp_id"])
             if inj_pts:
                 injuries_applied += 1
@@ -304,8 +366,12 @@ def project_team(sport, team_id, team_name, line=None, season=None):
             eff_home_p = _efficiency_prob(sport, opp_key, my_name, g["opp_abbr"], my_abbr)
         eff_p = None
         if eff_home_p is not None:
+            if g.get("neutral"):
+                eff_home_p = _neutral_prob(sport, eff_home_p)
             # eff_home_p is P(home wins). Our team's prob depends on our side.
             eff_p = eff_home_p if home else (1.0 - eff_home_p)
+        if eff_p is None:
+            eff_p = _power_prob(sport, team_id, g["opp_id"], home, g.get("neutral"))
         if eff_p is not None:
             p = eff_p
             # injuries still layer on, in probability space via Elo points
@@ -315,7 +381,8 @@ def project_team(sport, team_id, team_name, line=None, season=None):
             missing = False
             eff_games += 1
         else:
-            p, missing = _win_prob(sport, my_rating, opp_rating, home, inj_pts)
+            p, missing = _win_prob(sport, my_rating, opp_rating, home, inj_pts,
+                                   neutral=bool(g.get("neutral")))
         if missing:
             missing_ratings += 1
         games.append(win_totals.Game(
@@ -343,6 +410,8 @@ def project_team(sport, team_id, team_name, line=None, season=None):
     out["eff_games"] = eff_games
     out["model_source"] = ("efficiency" if eff_games >= max(1, len(games) // 2)
                            else "elo" if eff_games == 0 else "mixed")
+    if sport in _POWER_SD and out["model_source"] == "efficiency":
+        out["model_source"] = "power"
 
     # strength of schedule: average opponent rating vs the league baseline (1500).
     # Positive = tougher-than-average slate, which contextualises the projection.

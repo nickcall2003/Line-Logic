@@ -411,6 +411,23 @@ def get_games(sport: str, date: dt.date, force_live=False):
             except Exception:
                 pass
         if sport == "nba":
+            # Power ratings (points, ridge on margins) beat the Elo on three
+            # walk-forward seasons; the Elo stays as the fallback and for the
+            # rating chips.
+            try:
+                import espn_elo
+                _pw = espn_elo.power_margin("nba", h.get("team_id"), a.get("team_id"))
+                if _pw is not None and isinstance(pred, dict):
+                    from statistics import NormalDist
+                    _m, _hfa = _pw
+                    _p = min(0.98, max(0.02, NormalDist().cdf(_m / 11.5)))
+                    pred = dict(pred, exp_margin=round(_m, 1), prob_home=round(_p, 4),
+                                model="power", home_edge=round(_hfa, 2),
+                                home_edge_pts=round(_hfa, 1),
+                                confidence=("high" if max(_p, 1 - _p) >= 0.68 else
+                                            "medium" if max(_p, 1 - _p) >= 0.58 else "low"))
+            except Exception:
+                pass
             try:
                 import nba_provider
                 _eff = nba_provider.predict(h["name"], a["name"])  # full team names
