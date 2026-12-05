@@ -141,7 +141,9 @@ def _proj_scoreline(eh, ea, top=3, maxg=7):
     for i in range(maxg):
         pi = _poisson_pmf(i, eh)
         for j in range(maxg):
-            grid.append((pi * _poisson_pmf(j, ea), i, j))
+            grid.append((pi * _poisson_pmf(j, ea) * _dc_tau(i, j, eh, ea), i, j))
+    _tot = sum(p for p, i, j in grid) or 1.0
+    grid = [(p / _tot, i, j) for p, i, j in grid]
     fav_home = eh >= ea
     grid.sort(key=lambda t: (t[0], (t[1] - t[2]) if fav_home else (t[2] - t[1])),
               reverse=True)
@@ -186,6 +188,41 @@ def _parse_odds(comp):
     return {"ml_home": ho, "ml_away": ao, "ml_draw": do} if (ho is not None or ao is not None) else None
 
 
+# ---- draw calibration -----------------------------------------------------
+# Independent Poisson UNDER-rates draws (low scores are correlated). Actual
+# draw rates by how even a match is, from 9,215 matches with closing odds
+# (EPL, La Liga, Bundesliga, Serie A, Ligue 1, Eredivisie, Championship,
+# 2022-26; see backtest_soccer.py). Used to calibrate the model's pre-match
+# draw chance when there's no market price to lean on.
+_DRAW_BY_GAP = [(0.10, 0.286), (0.20, 0.278), (0.35, 0.272), (0.60, 0.238), (9.9, 0.140)]
+_RHO = -0.12                                   # Dixon-Coles low-score dependence
+
+
+def _dc_tau(x, y, lh, la, rho=_RHO):
+    if x == 0 and y == 0:
+        return 1 - lh * la * rho
+    if x == 0 and y == 1:
+        return 1 + lh * rho
+    if x == 1 and y == 0:
+        return 1 + la * rho
+    if x == 1 and y == 1:
+        return 1 - rho
+    return 1.0
+
+
+def _calibrate_draw(ph, pd, pa):
+    """Blend the model's draw chance halfway toward the empirical draw rate for
+    a match this even, then rescale home/away to keep their ratio."""
+    gap = abs(ph - pa)
+    emp = next(r for g, r in _DRAW_BY_GAP if gap <= g)
+    nd = 0.5 * pd + 0.5 * emp
+    rest = ph + pa
+    if rest <= 0:
+        return ph, pd, pa
+    k = (1 - nd) / rest
+    return ph * k, nd, pa * k
+
+
 # ---- double-Poisson 3-way result probability ----
 def _winprob(sh, sa, ch, ca, minute, live):
     """sh/sa: home/away strength in [0,1] (win%); ch/ca: current goals;
@@ -202,7 +239,7 @@ def _winprob(sh, sa, ch, ca, minute, live):
     poa = [math.exp(-la) * la ** k / math.factorial(k) for k in range(P)]
     for x in range(P):
         for y in range(P):
-            p = poh[x] * poa[y]
+            p = poh[x] * poa[y] * _dc_tau(x, y, lh, la)
             fh, fa = ch + x, ca + y
             if fh > fa:
                 ph += p
@@ -211,7 +248,10 @@ def _winprob(sh, sa, ch, ca, minute, live):
             else:
                 pa += p
     s = ph + pd + pa or 1.0
-    return ph / s, pd / s, pa / s
+    ph, pd, pa = ph / s, pd / s, pa / s
+    if not live:
+        ph, pd, pa = _calibrate_draw(ph, pd, pa)
+    return ph, pd, pa
 
 
 def _events_from_details(comp):

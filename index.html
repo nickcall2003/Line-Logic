@@ -2954,6 +2954,15 @@ function setSoccerLeague(lg){
   document.getElementById("list").innerHTML='<div class="empty">Loading '+soccerLabel(lg)+'&hellip;</div>';
   loadSoccer().then(()=>{if(sport==="soccer"&&view==="sport"&&!detailId)renderSoccer();});
 }
+// The model's 3-way call: home, DRAW or away — whichever is likeliest. (Draws
+// count as losses for a 'to win' pick, so the model must be able to call them.
+// A 9,215-match backtest showed forcing extra draw calls in close games LOWERS
+// accuracy, so it calls a draw only when the draw is truly the likeliest result.)
+function soccerPick(g){var h=g.prob_home||0,d=g.prob_draw||0,a=g.prob_away||0;
+  if(d>h&&d>a)return "draw";return h>=a?"home":"away";}
+function soccerPickLabel(g){var p=soccerPick(g);
+  return p==="draw"?"Draw":((p==="home"?g.home:g.away)||{}).name||p;}
+function soccerDrawRisk(g){return (g.prob_draw||0)>=0.28&&soccerPick(g)!=="draw";}
 function soccerBarHTML(g,big){
   const ph=Math.round(g.prob_home*100),pd=Math.round((g.prob_draw||0)*100);let pa=100-ph-pd;if(pa<0)pa=0;
   const ha=g.home.abbr||g.home.short||"H",aa=g.away.abbr||g.away.short||"A";
@@ -2984,8 +2993,7 @@ function soccerCardHTML(g){
   else if(live)mid='<div class="mlb-vs"><div class="rs">'+sa+" - "+sh+'</div><div class="inn">'+(g.clock||(g.score&&g.score.detail)||"Live")+'</div></div>';
   else mid='<div class="mlb-vs">@<div style="font-size:11px;color:var(--muted)">'+(g.event_time||"TBD")+'</div></div>';
   let mark="";
-  if(fin&&g.winner==="draw")mark='<span class="lowconf">draw</span>';
-  else if(fin&&g.winner){const pick=g.prob_home>=g.prob_away?"home":"away";const ok=pick===g.winner;mark='<span class="mark '+(ok?"ok":"no")+'">'+(ok?"\u2713":"\u2717")+'</span>';}
+  if(fin&&g.winner){const ok=soccerPick(g)===g.winner;mark=(g.winner==="draw"?'<span class="lowconf">draw</span> ':'')+'<span class="mark '+(ok?"ok":"no")+'">'+(ok?"\u2713":"\u2717")+'</span>';}
   else if(live)mark='<span class="live-tag"><span class="pulse"></span>'+(g.clock||"Live")+'</span>';
   const winHome=fin&&g.winner==="home",winAway=fin&&g.winner==="away";
   let midTop,midBot;
@@ -2995,9 +3003,14 @@ function soccerCardHTML(g){
   const tcol=(side,winSide)=>'<div class="soc-team'+(winSide?" win":"")+'"><img src="'+(side.logo||"")+'" onerror="this.style.visibility=\'hidden\'"><div class="nm">'+(side.name||"")+'</div>'+(side.record?'<div class="rec">'+side.record+'</div>':"")+'</div>';
   return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR.soccer||"#2f9e6f")+'">'+(g.league_label||"Soccer")+'</span><span class="tourn">'+(g.venue||"")+'</span><span class="status">'+mark+'</span></div>'+
     '<div class="soc-row">'+tcol(g.away,winAway)+'<div class="soc-mid"><div class="rs">'+midTop+'</div><div class="t'+(live?" live":"")+'">'+midBot+'</div></div>'+tcol(g.home,winHome)+'</div>'+
-    soccerBarHTML(g,false)+soccerProjHTML(g)+soccerEdgeLineHTML(g)+
+    soccerBarHTML(g,false)+soccerCallHTML(g)+soccerProjHTML(g)+soccerEdgeLineHTML(g)+
     shareRowHTML(soccerCardUrl(g),soccerShareText(g));
 }
+function soccerCallHTML(g){
+  if(g.prob_home==null)return "";
+  var p=soccerPick(g),pr=Math.round(100*(p==="draw"?g.prob_draw:p==="home"?g.prob_home:g.prob_away));
+  var risk=soccerDrawRisk(g)?' <span class="ats-now" title="Draw chance of '+Math.round(100*g.prob_draw)+'%: a draw loses a \u2018to win\u2019 pick">draw risk '+Math.round(100*g.prob_draw)+'%</span>':'';
+  return '<div class="ats-line"><span class="ats-k">Model call</span><b>'+esc2(soccerPickLabel(g))+'</b><span class="ats-cp">'+pr+'%</span>'+risk+'</div>';}
 function soccerDayStats(){
   // Mirror the record: model picks the higher-probability side; a finished
   // match settles win/loss, and a draw is a LOSS for a 'to win' pick (as it is
@@ -3005,8 +3018,7 @@ function soccerDayStats(){
   let p=0,c=0;
   (soccerGames||[]).forEach(g=>{
     if(g.status==="finished"&&g.winner){
-      const pick=g.prob_home>=g.prob_away?"home":"away";
-      p++;if(pick===g.winner)c++;
+      p++;if(soccerPick(g)===g.winner)c++;
     }
   });
   return{p:p,c:c,acc:p?Math.round(c/p*100):0};
@@ -3023,7 +3035,7 @@ function renderSoccer(){
   list.innerHTML="";
   soccerGames.forEach(g=>{const el=document.createElement("div");let cls="card";
     if(g.status==="live")cls+=" live";
-    else if(g.status==="finished"&&g.winner&&g.winner!=="draw"){const pick=g.prob_home>=g.prob_away?"home":"away";cls+=pick===g.winner?" correct":" wrong";}
+    else if(g.status==="finished"&&g.winner){cls+=soccerPick(g)===g.winner?" correct":" wrong";}
     el.className=cls;el.innerHTML=soccerCardHTML(g);el.onclick=()=>openSoccerDetail(g.id,g.league);list.appendChild(el);});
 }
 async function openSoccerDetail(id,league){
