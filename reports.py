@@ -913,3 +913,86 @@ def _ratings_reset_volume(confirm: str = ""):
     except Exception as e:
         result["reload_error"] = str(e)
     return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/model/audit")
+def model_audit(sport: str = "tennis", days: int = 3650, min_edge: float = 0.03):
+    """Moneyline model audit for one sport, from every settled PRICED pick:
+    calibration (model vs market vs reality by probability bucket), the best
+    model/market blend by log-loss, and +EV wagers sliced by edge, price and
+    sub-league. Read-only diagnostics for tuning."""
+    import math
+    from models import PickResult
+    since = dt.datetime.now() - dt.timedelta(days=days)
+    with SessionLocal() as db:
+        rows = [r for r in db.query(PickResult).filter(PickResult.sport == sport,
+                                                       PickResult.settled_date >= since).all()
+                if not _is_push(r) and r.taken_odds is not None and abs(r.taken_odds) >= 100
+                and getattr(r, "prob", None) is not None]
+    recs = []
+    for r in rows:
+        imp = _implied(float(r.taken_odds))
+        recs.append({"p": float(r.prob), "pc": _calibrate(r.sport, float(r.prob)),
+                     "m": min(0.99, imp / 1.045), "imp": imp, "won": bool(r.correct),
+                     "odds": float(r.taken_odds), "close": r.close_odds,
+                     "sub": getattr(r, "subcat", None) or "-"})
+    n = len(recs)
+    out = {"sport": sport, "priced_picks": n}
+    if not n:
+        return out
+
+    def ll(ps):
+        return -sum(math.log(max(1e-6, p if x["won"] else 1 - p)) for p, x in zip(ps, recs)) / n
+
+    out["logloss_by_market_weight"] = {
+        f"{w:.1f}": round(ll([w * x["m"] + (1 - w) * x["pc"] for x in recs]), 4)
+        for w in [i / 10 for i in range(11)]}
+    out["brier_model_cal"] = round(sum((x["pc"] - x["won"]) ** 2 for x in recs) / n, 4)
+    out["brier_market"] = round(sum((x["m"] - x["won"]) ** 2 for x in recs) / n, 4)
+    cal = {}
+    for x in recs:
+        b = min(9, int(x["p"] * 10))
+        c = cal.setdefault(f"{b/10:.1f}-{(b+1)/10:.1f}", {"n": 0, "model": 0.0, "model_cal": 0.0, "market": 0.0, "won": 0})
+        c["n"] += 1; c["model"] += x["p"]; c["model_cal"] += x["pc"]; c["market"] += x["m"]; c["won"] += x["won"]
+    out["calibration"] = {k: {"n": v["n"], "model": round(v["model"] / v["n"], 3),
+                              "model_cal": round(v["model_cal"] / v["n"], 3),
+                              "market": round(v["market"] / v["n"], 3),
+                              "actual": round(v["won"] / v["n"], 3)} for k, v in sorted(cal.items())}
+
+    def summ(bs):
+        k = len(bs)
+        if not k:
+            return None
+        w = sum(1 for b in bs if b["won"])
+        u = sum(min(1 / b["imp"] - 1, _WIN_CAP) if b["won"] else -1 for b in bs)
+        cl = [b for b in bs if b["close"] is not None and abs(b["close"]) >= 100]
+        beat = sum(1 for b in cl if b["imp"] < _implied(float(b["close"])))
+        return {"n": k, "win_pct": round(100 * w / k, 1), "units": round(u, 2),
+                "roi_pct": round(100 * u / k, 1),
+                "clv_beat_pct": round(100 * beat / len(cl), 1) if cl else None}
+
+    wag = [x for x in recs if x["pc"] - x["imp"] >= min_edge]
+    out["all_priced"] = summ(recs)
+    out["wagers"] = summ(wag)
+    eb = {}
+    for x in wag:
+        e = x["pc"] - x["imp"]
+        key = "3-5%" if e < .05 else "5-8%" if e < .08 else "8-12%" if e < .12 else "12-20%" if e < .20 else "20%+"
+        eb.setdefault(key, []).append(x)
+    out["wagers_by_edge"] = {k: summ(v) for k, v in sorted(eb.items())}
+    ob = {}
+    for x in wag:
+        o = x["odds"]
+        key = ("1 <=-250" if o <= -250 else "2 -250..-120" if o <= -120 else "3 -120..+120" if o < 120
+               else "4 +120..+250" if o < 250 else "5 +250+")
+        ob.setdefault(key, []).append(x)
+    out["wagers_by_price"] = {k: summ(v) for k, v in sorted(ob.items())}
+    sb = {}
+    for x in wag:
+        sb.setdefault(x["sub"], []).append(x)
+    out["wagers_by_sub"] = {k: summ(v) for k, v in sorted(sb.items())}
+    # what if a wager also had to agree with the market's favourite / had a cap
+    out["wagers_edge_capped_8"] = summ([x for x in wag if x["pc"] - x["imp"] < .08])
+    out["wagers_fav_only"] = summ([x for x in wag if x["imp"] >= 0.5])
+    out["wagers_dog_only"] = summ([x for x in wag if x["imp"] < 0.5])
+    return out
