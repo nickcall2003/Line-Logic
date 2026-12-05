@@ -55,7 +55,16 @@ def summarize(name, recs):
 def main():
     games = pd.read_csv(io.BytesIO(httpx.get(GAMES, follow_redirects=True, timeout=120).content))
     games = games[games["season"].isin([2025, 2026]) & games["home_score"].notna()]
-    rows = httpx.get(ROWS, timeout=60).json()
+    import time
+    rows = {}
+    for _ in range(12):
+        try:
+            rows = httpx.get(ROWS, timeout=60).json()
+            if "rows" in rows:
+                break
+        except Exception:
+            pass
+        time.sleep(20)
     live = {str(r[1]): dict(zip(rows["cols"], r)) for r in rows["rows"]}
     print(f"games with results: {len(games)}, live graded rows: {len(live)}")
     pbp = {y: R.load_pbp(y) for y in (2024, 2025, 2026)}
