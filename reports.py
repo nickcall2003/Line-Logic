@@ -1102,3 +1102,69 @@ def regrade_pregame(sport: str = "ufc", confirm: str = "", undo: str = ""):
         preview["backup"] = path
         preview["undo"] = f"/api/admin/regrade-pregame?undo={_os.path.basename(path)}"
         return preview
+
+
+@router.get("/api/props/audit")
+def props_audit(sport: str = "", days: int = 3650):
+    """Graded player props sliced by how far the projection is from the line,
+    by OVER/UNDER, by stat and by price — where the prop model actually wins."""
+    from models import PropResult
+    since = dt.datetime.now() - dt.timedelta(days=days)
+    with SessionLocal() as db:
+        q = db.query(PropResult).filter(PropResult.settled_date >= since,
+                                        PropResult.correct.isnot(None))
+        if sport:
+            q = q.filter(PropResult.sport == sport)
+        rows = q.all()
+
+    def pl(r):
+        o = r.odds if (r.odds is not None and abs(r.odds) >= 100) else -110
+        if r.correct:
+            return (o / 100.0) if o > 0 else (100.0 / abs(o))
+        return -1.0
+
+    def summ(rs):
+        n = len(rs)
+        if not n:
+            return None
+        w = sum(1 for r in rs if r.correct)
+        u = sum(pl(r) for r in rs)
+        priced = sum(1 for r in rs if r.odds is not None and abs(r.odds) >= 100)
+        return {"n": n, "hit_pct": round(100 * w / n, 1), "units": round(u, 1),
+                "roi_pct": round(100 * u / n, 1), "priced": priced}
+
+    def rel(r):
+        return abs(r.projection - r.line) / max(0.5, abs(r.line))
+
+    out = {"sport": sport or "all", "graded": len(rows), "all": summ(rows)}
+    out["by_lean"] = {k: summ([r for r in rows if r.lean == k]) for k in ("OVER", "UNDER")}
+    gb = {}
+    for r in rows:
+        e = rel(r)
+        k = ("a <5%" if e < .05 else "b 5-10%" if e < .10 else "c 10-20%" if e < .20
+             else "d 20-35%" if e < .35 else "e 35%+")
+        gb.setdefault(k, []).append(r)
+    out["by_gap"] = {k: summ(v) for k, v in sorted(gb.items())}
+    out["by_gap_and_lean"] = {f"{k} {ln}": summ([r for r in v if r.lean == ln])
+                              for k, v in sorted(gb.items()) for ln in ("OVER", "UNDER")}
+    sb = {}
+    for r in rows:
+        sb.setdefault(f"{r.sport}:{r.stat}", []).append(r)
+    out["by_stat"] = {k: summ(v) for k, v in sorted(sb.items(), key=lambda kv: -len(kv[1])) if len(v) >= 30}
+    ob = {}
+    for r in rows:
+        if r.odds is None or abs(r.odds) < 100:
+            k = "unpriced"
+        else:
+            o = r.odds
+            k = ("1 <=-200" if o <= -200 else "2 -200..-130" if o <= -130 else "3 -130..+100" if o < 100
+                 else "4 plus money")
+        ob.setdefault(k, []).append(r)
+    out["by_price"] = {k: summ(v) for k, v in sorted(ob.items())}
+    # line height: stars (high lines) vs role players (low lines), per stat family
+    lb = {}
+    for r in rows:
+        k = "pts-like line>=20" if r.line >= 20 else "line 10-20" if r.line >= 10 else "line 3-10" if r.line >= 3 else "line <3"
+        lb.setdefault(k, []).append(r)
+    out["by_line_size"] = {k: summ(v) for k, v in sorted(lb.items())}
+    return out
