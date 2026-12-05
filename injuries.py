@@ -31,7 +31,7 @@ _POS = {
     # amount, and only if he is the STARTER (see _QB_SHARE). Everyone else is worth
     # roughly half a point to a point and a half, and their total is capped
     # (_OTHER_CAP) so a long injury list can't swing a game by 10 points.
-    "nfl": {"QB": 190, "RB": 14, "WR": 18, "TE": 10, "LT": 14, "RT": 10, "OT": 12,
+    "nfl": {"QB": 130, "RB": 14, "WR": 18, "TE": 10, "LT": 14, "RT": 10, "OT": 12,
             "G": 6, "OG": 6, "C": 8, "OL": 7, "DE": 14, "EDGE": 14, "DT": 10,
             "NT": 8, "LB": 8, "ILB": 8, "OLB": 10, "CB": 14, "S": 9, "FS": 9,
             "SS": 9, "DB": 9, "K": 4, "P": 2, "LS": 1, "FB": 3, "_": 7},
@@ -40,7 +40,7 @@ _POS = {
     # save %), so an injured goalie here is mostly a backup. Skaters are small:
     # even a star is a few percent of win probability.
     "nhl": {"G": 8, "C": 10, "LW": 9, "RW": 9, "D": 9, "F": 9, "_": 8},
-    "ncaaf": {"QB": 150, "RB": 10, "WR": 12, "TE": 7, "DE": 10, "EDGE": 10,
+    "ncaaf": {"QB": 110, "RB": 10, "WR": 12, "TE": 7, "DE": 10, "EDGE": 10,
               "CB": 10, "S": 7, "LB": 6, "OL": 6, "K": 3, "_": 6},
     "ncaab": {"G": 45, "F": 42, "C": 44, "_": 40},
     "wncaab": {"G": 45, "F": 42, "C": 44, "_": 40},
@@ -100,6 +100,7 @@ def load_usage(sport):
         with open(f"/data/{sport}_usage.json") as f:
             d = json.load(f)
         _USAGE[sport] = {k: float(v) for k, v in (d.get("usage") or {}).items()}
+        _load_gp(sport, d)
     except Exception:
         _USAGE[sport] = {}
     return len(_USAGE.get(sport) or {})
@@ -116,8 +117,17 @@ def _inj_url(sport):
     return _EXTRA_URL.get(sport)
 
 
-def _status_factor(s):
+# NFL "questionable" players suit up roughly three times in four; "doubtful"
+# almost never does.
+_STATUS_SPORT = {"nfl": {"questionable": 0.25, "doubtful": 0.8},
+                 "ncaaf": {"questionable": 0.3, "doubtful": 0.8}}
+
+
+def _status_factor(s, sport=None):
     s = (s or "").strip().lower()
+    ov = _STATUS_SPORT.get(sport) or {}
+    if s in ov:
+        return ov[s]
     if s in _STATUS:
         return _STATUS[s]
     for k, v in _STATUS.items():
@@ -126,11 +136,41 @@ def _status_factor(s):
     return 0.3
 
 
+_GP = {}                         # sport -> (gp by name, team by name, team games by team)
+_DAYS_PER_GAME = {"nfl": 7.0, "ncaaf": 7.0, "nba": 2.1, "wnba": 2.5, "nhl": 2.2}
+
+
+def _load_gp(sport, d):
+    """Pick up games-played info saved alongside a usage/QB map."""
+    try:
+        gp = {k: float(v) for k, v in (d.get("gp") or {}).items()}
+        tm = dict(d.get("team_of") or {})
+        tg = {k: float(v) for k, v in (d.get("team_gp") or {}).items()}
+        if gp and tm and tg:
+            old = _GP.get(sport) or ({}, {}, {})
+            _GP[sport] = ({**old[0], **gp}, {**old[1], **tm}, {**old[2], **tg})
+    except Exception:
+        pass
+
+
+def _missed_games(sport, name):
+    """Games the player's team has played without him this season (0 if unknown)."""
+    g = _GP.get(sport)
+    if not g or not name:
+        return 0.0
+    k = _norm(name)
+    if k not in g[0] or k not in g[1]:
+        return 0.0
+    return max(0.0, g[2].get(g[1][k], 0.0) - g[0][k])
+
+
 def load_qb(sport):
     import json
     try:
         with open(f"/data/{sport}_qb.json") as f:
-            _QB_SHARE[sport] = {k: float(v) for k, v in (json.load(f).get("qb") or {}).items()}
+            d = json.load(f)
+        _QB_SHARE[sport] = {k: float(v) for k, v in (d.get("qb") or {}).items()}
+        _load_gp(sport, d)
     except Exception:
         _QB_SHARE[sport] = {}
     return len(_QB_SHARE.get(sport) or {})
@@ -154,26 +194,36 @@ def build_qb(sport="nfl", season=None):
         aths = d.get("athletes") or []
         for r in aths:
             a = r.get("athlete") or {}
-            att = None
+            att, gp = None, None
             for c in (r.get("categories") or []):
+                v = c.get("values") or []
                 if c.get("name") == "passing":
-                    v = c.get("values") or []
                     att = v[1] if len(v) > 1 else None
+                elif c.get("name") == "general" and v:
+                    gp = v[0]
             team = a.get("teamShortName") or ((a.get("teams") or [{}])[0].get("abbreviation"))
             if a.get("displayName") and att is not None and team:
-                rows.append((_norm(a["displayName"]), str(team).upper(), float(att or 0)))
+                rows.append((_norm(a["displayName"]), str(team).upper(), float(att or 0),
+                             float(gp) if gp is not None else None))
         pg = d.get("pagination") or {}
         if not aths or page >= int(pg.get("pages") or 1):
             break
-    top = {}
-    for n, tm, att in rows:
+    top, tgp = {}, {}
+    for n, tm, att, gp in rows:
         top[tm] = max(top.get(tm, 0.0), att)
     qb = {n: round(max(_QB_UNKNOWN, min(1.0, att / top[tm])) if top.get(tm) else _QB_UNKNOWN, 3)
-          for n, tm, att in rows}
+          for n, tm, att, gp in rows}
+    gpm = {n: gp for n, tm, att, gp in rows if gp is not None}
+    team_of = {n: tm for n, tm, att, gp in rows}
+    for n, tm, att, gp in rows:
+        if gp is not None:
+            tgp[tm] = max(tgp.get(tm, 0.0), gp)
     if len(qb) >= 20:
+        d = {"sport": sport, "season": yr, "qb": qb, "gp": gpm, "team_of": team_of, "team_gp": tgp}
         with open(f"/data/{sport}_qb.json", "w") as f:
-            json.dump({"sport": sport, "season": yr, "qb": qb}, f)
+            json.dump(d, f)
         _QB_SHARE[sport] = qb
+        _load_gp(sport, d)
     return len(qb), yr
 
 
@@ -188,7 +238,7 @@ def _player_value(sport, pos, status, name=None):
         # Without the starter map, assume a listed QB is a backup unless he's the
         # only thing we know -- a half-weight hedge.
         share = (qm.get(_norm(name), _QB_UNKNOWN) if qm else 0.5)
-        return base * _status_factor(status) * share
+        return base * _status_factor(status, sport) * share
     mult = 1.0
     um = _USAGE.get(sport)
     if um is None:                      # lazy-load once per process
@@ -196,7 +246,7 @@ def _player_value(sport, pos, status, name=None):
         um = _USAGE.get(sport)
     if um and name:
         mult = um.get(_norm(name), _USAGE_MISSING if len(um) >= 150 else 1.0)
-    return base * _status_factor(status) * mult
+    return base * _status_factor(status, sport) * mult
 
 
 def _load_seen():
@@ -222,7 +272,7 @@ def _save_seen():
         pass
 
 
-def _age_weight(sport, name, upd, today=None):
+def _age_weight(sport, name, upd, today=None, min_days=0.0):
     """Weight in [floor, 1] for how much of this absence is NOT yet in the team
     rating. `upd` = the feed's last-update date string (absence began on or
     before it). Records first-seen so the decay survives restarts."""
@@ -246,6 +296,8 @@ def _age_weight(sport, name, upd, today=None):
     except Exception:
         first = None
     start = min(first, cand) if first else cand
+    if min_days and min_days > 0:
+        start = min(start, today - _dt.timedelta(days=int(min_days)))
     seen[key] = {"first": start.isoformat(), "last": today.isoformat()}
     days = max(0, (today - start).days - _AGE_GRACE)
     hl = _HALF_LIFE_DAYS.get(sport, 28)
@@ -299,7 +351,13 @@ def _build(sport):
             val = _player_value(sport, pos, status, ath.get("displayName"))
             if val <= 0:
                 continue
-            aw, days_out = _age_weight(sport, ath.get("displayName") or "", it.get("date"))
+            md = 0.0
+            if _status_factor(status, sport) >= 0.7:
+                # Season games the team has already played without him: the
+                # rating has seen those, whatever the feed's last-update date says.
+                md = _missed_games(sport, ath.get("displayName")) * _DAYS_PER_GAME.get(sport, 3.0)
+            aw, days_out = _age_weight(sport, ath.get("displayName") or "", it.get("date"),
+                                       min_days=md)
             val *= aw
             if sport in _OTHER_CAP and pos.upper() != "QB":
                 room = max(0.0, _OTHER_CAP[sport] - other)

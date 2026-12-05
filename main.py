@@ -1159,7 +1159,7 @@ async def lifespan(app: FastAPI):
                         _t.sleep(300)
                         continue
                     target = dt.date.today()
-                    plays = _gather_plays(target)
+                    plays = [p for p in _gather_plays(target) if p.get("kind") != "draw"]
                     slate = [dict(p) for p in plays]
                     for p in plays:
                         if _ai_paused():
@@ -2105,6 +2105,7 @@ def injuries_usage_build(sport: str = "nba", confirm: str = "", season: int = 0)
     url = (f"https://site.web.api.espn.com/apis/common/v3/sports/"
            f"{league[0]}/{league[1]}/statistics/byathlete")
     usage = {}
+    gpm, team_of, team_gp = {}, {}, {}
     got = 0
     try:
         for page in range(1, 8):
@@ -2122,12 +2123,37 @@ def injuries_usage_build(sport: str = "nba", confirm: str = "", season: int = 0)
             aths = data.get("athletes") or []
             if not aths:
                 break
+            gp_idx = 0
+            for cat in (data.get("categories") or []):
+                if (cat.get("name") or "").lower() == "general":
+                    for i, nm in enumerate(cat.get("names") or []):
+                        if str(nm).lower() in ("gamesplayed", "gp"):
+                            gp_idx = i
+                            break
             for row in aths:
-                name = ((row.get("athlete") or {}).get("displayName"))
+                ath = row.get("athlete") or {}
+                name = ath.get("displayName")
                 ppg = _extract_ppg(row, ppg_idx)
                 if name and ppg is not None and ppg >= 0:
-                    usage[injuries._norm(name)] = round(max(0.3, min(1.8, ppg / 14.0)), 3)
+                    k = injuries._norm(name)
+                    usage[k] = round(max(0.3, min(1.8, ppg / 14.0)), 3)
                     got += 1
+                    # games played + team, so an injury's age can be bootstrapped
+                    # from games already missed (the rating has seen those).
+                    try:
+                        tm = (ath.get("teamShortName")
+                              or ((ath.get("teams") or [{}])[0].get("abbreviation")))
+                        gp = None
+                        for cat in (row.get("categories") or []):
+                            if (cat.get("name") or "").lower() == "general":
+                                v = cat.get("values") or []
+                                gp = v[gp_idx] if gp_idx < len(v) else None
+                        if tm and gp is not None:
+                            gpm[k] = float(gp)
+                            team_of[k] = str(tm).upper()
+                            team_gp[team_of[k]] = max(team_gp.get(team_of[k], 0.0), float(gp))
+                    except Exception:
+                        pass
     except Exception as e:
         import traceback
         return JSONResponse({"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-700:]},
@@ -2139,12 +2165,14 @@ def injuries_usage_build(sport: str = "nba", confirm: str = "", season: int = 0)
     path = f"/data/{sport}_usage.json"
     try:
         with open(path, "w") as f:
-            _json.dump({"sport": sport, "season": yr, "usage": usage}, f)
+            _json.dump({"sport": sport, "season": yr, "usage": usage,
+                        "gp": gpm, "team_of": team_of, "team_gp": team_gp}, f)
     except Exception as e:
         return JSONResponse({"error": f"write failed: {e}"}, status_code=500)
     n = injuries.load_usage(sport)
     injuries.reload(sport)
-    return JSONResponse({"status": "done", "players": got, "loaded": n, "path": path, "season": yr})
+    return JSONResponse({"status": "done", "players": got, "loaded": n, "path": path, "season": yr,
+                         "with_games": len(gpm), "teams": len(team_gp)})
 
 
 @app.get("/api/rest/diag")
@@ -3554,6 +3582,12 @@ PLAY_MIN_EDGE = 2.0          # percentage points over the price's implied prob
 PLAY_MAX_EDGE = 15.0         # bigger "edges" are almost always a bad/stale line
 PLAY_ODDS_RANGE = (-250, 250)
 PLAY_EXCLUDE = {"tennis"}    # wagers paused: the model hasn't beaten the close
+# Soccer: in a 4-season walk-forward test against closing 1X2 prices, the goals
+# model's home/away "edges" lost money (-7% to -12% ROI) but its draw edges beat
+# the closing price ~73-77% of the time. So the only soccer value play is the
+# draw, when the model prices it well above the market.
+SOCCER_DRAW_MIN_EDGE = 4.0
+SOCCER_DRAW_MAX_ODDS = 330
 
 
 def _is_value_play(p):
@@ -3565,6 +3599,11 @@ def _is_value_play(p):
         if e is None or mo is None:
             return False
         mo = float(mo)
+        if p.get("sport") == "soccer":
+            if p.get("kind") != "draw":
+                return False
+            return (SOCCER_DRAW_MIN_EDGE <= float(e) <= PLAY_MAX_EDGE
+                    and 0 < mo <= SOCCER_DRAW_MAX_ODDS)
         if not (PLAY_MIN_EDGE <= float(e) <= PLAY_MAX_EDGE):
             return False
         if mo < 0 and mo < PLAY_ODDS_RANGE[0]:
@@ -3604,7 +3643,7 @@ def _post_plays(target, plays):
         new = []
         with SessionLocal() as db:
             for p in plays:
-                kind = "spread" if p.get("kind") == "spread" else "moneyline"
+                kind = p.get("kind") if p.get("kind") in ("spread", "draw") else "moneyline"
                 ref = str(p.get("id"))
                 if db.query(PostedPlay.id).filter_by(sport=p["sport"], ref=ref, kind=kind).first():
                     continue
@@ -3613,7 +3652,8 @@ def _post_plays(target, plays):
                     continue
                 ap = p.get("ats") or {}
                 prob = float(p.get("cal_prob") or p.get("prob") or 0)
-                side = ap.get("side") if kind == "spread" else (p.get("ctx") or {}).get("pick_side")
+                side = (ap.get("side") if kind == "spread" else
+                        "draw" if kind == "draw" else (p.get("ctx") or {}).get("pick_side"))
                 if side is None and kind == "moneyline" and " @ " in (p.get("match") or ""):
                     aw, hm = [x.strip().lower() for x in p["match"].split(" @ ", 1)]
                     pk = re.sub(r"\s+to\s+win\s*$", "", str(p.get("pick") or ""), flags=re.I).strip().lower()
@@ -4650,6 +4690,25 @@ def _gather_plays_uncached(target: dt.date):
                         "market_away": od.get("ml_away")},
                 "score_key": prob + 0.05 * _confidence_rank(conf),
             })
+            # The model can also call the DRAW as a bet: when it rates the draw
+            # well above the market's no-vig draw price. Separate entry (kind
+            # "draw") so the 3-way pick above keeps its own record.
+            try:
+                mh, md, ma = od.get("ml_home"), od.get("ml_draw"), od.get("ml_away")
+                if side != "draw" and None not in (mh, md, ma) and g.get("status") != "live":
+                    from clv import american_to_prob as _a2p
+                    ih, idr, ia = _a2p(mh), _a2p(md), _a2p(ma)
+                    tot = (ih or 0) + (idr or 0) + (ia or 0)
+                    if tot and idr and (pdw - idr / tot) * 100 >= SOCCER_DRAW_MIN_EDGE:
+                        d = dict(plays[-1])
+                        d["ctx"] = dict(d["ctx"], pick_side="draw",
+                                        opponent=f"{g['away']['name']} / {g['home']['name']}")
+                        d.update({"kind": "draw", "pick": "Draw", "prob": round(pdw, 3),
+                                  "confidence": "low", "score_key": pdw - 0.2,
+                                  "draw_value": True})
+                        plays.append(d)
+            except Exception:
+                pass
     except Exception as e:
         print(f"[picks] soccer gather failed: {e}")
     plays.sort(key=lambda p: -p["score_key"])
@@ -4672,7 +4731,10 @@ def _enrich_odds(p):
         p["market_odds"] = -110
         p["edge_pct"] = round((prob - ATS_BREAKEVEN) * 100, 1)
         return p
-    cprob = _calib(p["sport"], prob) if prob else None   # honest, overconfidence-corrected
+    if p.get("kind") == "draw":
+        cprob = prob                 # draw prob is already calibrated in soccer_provider
+    else:
+        cprob = _calib(p["sport"], prob) if prob else None   # honest, overconfidence-corrected
     if cprob is not None:
         p["cal_prob"] = round(cprob, 3)
     if prob:
@@ -4830,7 +4892,7 @@ def _build_parlays(target):
             pass
         # Legs must be bettable value: a real market price and a positive edge
         # at it (Dec 2026: legs used to include model-priced, no-market chalk).
-        if not _is_value_play(p):
+        if not _is_value_play(p) or p.get("kind") == "draw":
             continue
         prob = p.get("cal_prob") or p.get("prob")
         if prob is None or prob > 0.97:
@@ -5395,6 +5457,8 @@ def _log_shown_picks(view, target, picks):
     try:
         with SessionLocal() as db:
             for p in picks:
+                if p.get("kind") == "draw":
+                    continue          # graded on the draw in posted plays, not the pick log
                 exists = db.query(PickLog).filter_by(view=view, sport=p["sport"],
                                                      ref=str(p["id"]),
                                                      shown_date=dt.datetime.combine(target, dt.time.min)).first()
@@ -5515,7 +5579,9 @@ def free_picks(date: str | None = None):
             except Exception:
                 pass
         # value at a real price first (biggest edge), never raw win probability
-        ranked = sorted([p for p in plays if _is_value_play(p)],
+        # (Draw value plays live in Today's Plays, graded on the draw; Free
+        # Picks' record is the 3-way pick, so keep them out of here.)
+        ranked = sorted([p for p in plays if _is_value_play(p) and p.get("kind") != "draw"],
                         key=lambda p: -float(p.get("edge_pct") or 0))
         strong = ranked[:4]
         import narrate
@@ -9292,7 +9358,8 @@ def slate_counts(date: str | None = None):
     _ensure_day(target)
     plays = _gather_plays(target)
     from collections import Counter
-    counts = Counter(str(p.get("sport", "")).lower() for p in plays if p.get("sport"))
+    counts = Counter(str(p.get("sport", "")).lower() for p in plays
+                     if p.get("sport") and p.get("kind") != "draw")
     return {"date": target.isoformat(), "total": sum(counts.values()),
             "counts": dict(counts)}
 

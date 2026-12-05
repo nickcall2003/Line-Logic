@@ -825,7 +825,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v3.5";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v3.6";   // keep in step with CHANGELOG[0].v
 var _lastFetch = 0;
 function freshnessText(){
   if(!_lastFetch) return "";
@@ -3011,9 +3011,16 @@ function soccerCardHTML(g){
     soccerBarHTML(g,false)+soccerCallHTML(g)+soccerProjHTML(g)+soccerEdgeLineHTML(g)+
     shareRowHTML(soccerCardUrl(g),soccerShareText(g));
 }
+function soccerDrawEdge(g){var o=g.odds||{};if(o.ml_draw==null||o.ml_home==null||o.ml_away==null)return null;
+  var imp=function(v){return v>0?100/(v+100):Math.abs(v)/(Math.abs(v)+100);};
+  var ih=imp(o.ml_home),id=imp(o.ml_draw),ia=imp(o.ml_away),tot=ih+id+ia;
+  return tot?Math.round(((g.prob_draw||0)-id/tot)*1000)/10:null;}
 function soccerCallHTML(g){
   if(g.prob_home==null)return "";
   var p=soccerPick(g),pr=Math.round(100*(p==="draw"?g.prob_draw:p==="home"?g.prob_home:g.prob_away));
+  var de=soccerDrawEdge(g);
+  if(de!=null&&de>=4&&p!=="draw"&&g.status!=="finished"&&g.status!=="live")
+    return '<div class="ats-line"><span class="ats-k">Model call</span><b>'+esc2(soccerPickLabel(g))+'</b><span class="ats-cp">'+pr+'%</span> <span class="ats-mv ok" title="The model rates the draw '+Math.round(100*g.prob_draw)+'% vs the market\u2019s '+Math.round(100*g.prob_draw-de)+'%: posted as a Draw play in Today\u2019s Plays">Draw value +'+de+'%</span></div>';
   var risk=soccerDrawRisk(g)?' <span class="ats-now" title="Draw chance of '+Math.round(100*g.prob_draw)+'%: a draw loses a \u2018to win\u2019 pick">draw risk '+Math.round(100*g.prob_draw)+'%</span>':'';
   return '<div class="ats-line"><span class="ats-k">Model call</span><b>'+esc2(soccerPickLabel(g))+'</b><span class="ats-cp">'+pr+'%</span>'+risk+'</div>';}
 function soccerDayStats(){
@@ -4674,13 +4681,13 @@ function _plCard(p,bank){
   var stakeTxt=p.stake_u+"u"+(stake?' \u00b7 <b>'+_plMoney(stake)+'</b> to win '+_plMoney(stake*dec):'');
   return '<div class="pl-card '+cls+'">'+
     '<div class="pl-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[p.sport])||"#3f7fc4")+'">'+lab+'</span>'+
-      (p.kind==="spread"?'<span class="pick-kind">Spread</span>':'<span class="pick-kind">Moneyline</span>')+
+      (p.kind==="spread"?'<span class="pick-kind">Spread</span>':p.kind==="draw"?'<span class="pick-kind" title="3-way result market: wins only if the match ends level">Draw \u00b7 3-way</span>':'<span class="pick-kind">Moneyline</span>')+
       '<span class="pl-badge '+cls+'">'+badge+(units?' '+units:'')+'</span></div>'+
     '<div class="pl-pick">'+esc2(p.pick)+' <span class="pl-price">'+fmtOdds(p.price)+'</span></div>'+
     '<div class="pl-match">'+esc2(p.match||"")+(p.event_time?' \u00b7 '+esc2(p.event_time):'')+'</div>'+
     '<div class="pl-nums">'+
       '<span><em>Edge</em> +'+p.edge_pct+'%</span>'+
-      '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':'')+'</span>'+
+      '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':p.kind==="draw"?' draw':'')+'</span>'+
       '<span><em>Stake</em> '+stakeTxt+'</span>'+
     '</div>'+
     '<div class="pl-posted">Posted '+posted+' \u00b7 locked, graded at this price'+
@@ -4747,14 +4754,16 @@ function renderTransparency(){
   h+=sec("What counts as a play","<p>The model rates every game. Only a few become <b>posted plays</b>, and those are what our betting record is built on:</p>"+
     li(["<b>A real price.</b> A sportsbook line between \u2212250 and +250 \u2014 no \u221240000 favorites, no lottery tickets.",
         "<b>A real edge at that price.</b> 2 to 15 points of win (or cover) probability above what the price implies. Bigger \u201Cedges\u201D are almost always a stale line, so we skip them.",
-        "<b>The right market.</b> Spreads for football and basketball; moneylines for MLB, NHL, UFC and soccer. Tennis is paused until the model beats the closing line.",
+        "<b>The right market.</b> Spreads for football and basketball; moneylines for MLB, NHL and UFC. In soccer the only play is the <b>draw</b>, when the model prices it well above the market (its home/away edges lost to the closing price in a four-season test; its draw edges beat it ~3 times in 4). Tennis is paused until the model beats the closing line.",
+        "<b>The number you can bet.</b> Spread plays lock the line on the board when they\u2019re posted, not the opener \u2014 if the line has moved, the play is graded at the moved number.",
         "<b>Locked before the game.</b> Each play is stamped with the time it was posted and graded at that exact price and stake (quarter-Kelly, 1 unit = 1% of bankroll).",
         "<b>Checked against the close.</b> Every play shows whether it beat the closing line \u2014 the fastest honest signal that an edge is real."]));
   h+=sec("How the probabilities are calibrated","<p>Each sport is tuned against its own graded history, not a guess:</p>"+
     li(["<b>Spread cover %</b> is shrunk sport by sport by how much the model\u2019s disagreement with the opening line has actually predicted covers (1,000+ graded games). NBA earns the least trust right now, college football and NFL the most.",
         "<b>Moneylines</b> blend toward the market where the market has proven sharper (UFC 80%, NHL 60%).",
         "<b>Player props</b> start from the books\u2019 consensus no-vig price and let the projection tilt it \u2014 graded props showed the line itself is the strongest single predictor.",
-        "<b>Soccer draws</b> are calibrated to real draw rates by how even a match is (9,215 matches, 7 leagues). The model calls a draw when a draw is the likeliest result."]));
+        "<b>Soccer draws</b> are calibrated to real draw rates by how even a match is (9,215 matches, 7 leagues). The 3-way pick names the likeliest result; a separate <b>Draw value</b> play is posted when the model rates the draw 4+ points above the market.",
+        "<b>Injuries</b> are weighted by the player (NBA scoring, the NFL\u2019s actual starting QB), by how likely he is to sit, and by how long he\u2019s been out \u2014 an absence the team rating has already absorbed counts for less."]));
   h+=sec("How performance is tracked","<p>This is where most \u201CAI picks\u201D sites quietly cheat. We don't.</p>"+
     li(["<b>Every settled pick is logged permanently.</b> Losses are never deleted.","<b>Track Record shows all-time prediction accuracy</b> for every sport \u2014 winners and losers alike.","<b>Football and basketball are graded against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and only plays posted before tip-off from Dec 5. <b>UFC, MLB, NHL and tennis units count only recommended +EV moneyline wagers</b>, not \u201Cbet every favorite.\u201D A sport only posts an ROI once it has 25+ graded plays, so a hot streak can't masquerade as a proven edge.","<b>Closing Line Value (CLV) is tracked.</b> Beating the closing line is the honest leading indicator that a model truly beats the market \u2014 it matters more than raw win rate.","Impossible or junk odds are excluded so they can't inflate the numbers."]));
   h+=sec("Where the data comes from",li(["ESPN public feeds \u2014 scores, team stats, injuries, officials, depth charts","api-tennis \u2014 live tennis fixtures, scores and odds","Jeff Sackmann's public ATP/WTA datasets \u2014 tennis match history for ratings","The Odds API \u2014 sportsbook lines for edge and CLV","League data for probable pitchers and lineups"]));
@@ -4769,6 +4778,11 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"3.6", date:"2026-12-05", items:[
+    "Injuries are back in every projection. ESPN changed its injury feed and the model had quietly stopped reading it; it now weights each absence by the player (NBA scoring, the NFL\u2019s actual starting QB \u2014 a backup QB out costs nothing), by how likely he is to sit, and by how long he\u2019s been out, since a team\u2019s rating already reflects games played without him.",
+    "Spread plays lock the number you can bet when they\u2019re posted, not the opening line.",
+    "Soccer can now call the draw as a bet: a Draw play is posted when the model rates the draw 4+ points above the market\u2019s no-vig price. Home/away soccer edges are no longer posted as plays \u2014 they lost to the closing price in a four-season test.",
+  ]},
   {v:"3.5", date:"2026-12-05", items:[
     "The prop Logic Score now rates the BET, not the player: our fair probability (the books\u2019 consensus no-vig price, tilted by the projection) against the best price on the board. 50 = no edge after the vig. Stars with no edge no longer top the list, and unders get their fair share.",
     "Prop probabilities are calibrated: 17,600+ graded props showed raw projections leaned over far too often (overs hit 45.9%, unders 58.6%), and the book line itself was the strongest single predictor. The projection now tilts the line instead of replacing it.",
