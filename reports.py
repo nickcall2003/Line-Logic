@@ -634,6 +634,13 @@ def tennis_tours():
             "itf_included": "ITF" in tours}
 
 
+# Forward-only per-sport wager thresholds (never applied to past results).
+# MLB: 3-5% edges lost (-3.1% ROI) and beat the close only 29.5% of the time,
+# while 5%+ edges beat it 46-78% — so from Dec 5 2026 an MLB wager needs 5%.
+_WAGER_RULES_FROM = dt.datetime(2026, 12, 5, 12, 0)
+_SPORT_MIN_EDGE = {"mlb": 0.05}
+
+
 @router.get("/api/edges/wagers")
 def edges_wagers(days: int = 3650, min_edge: float = 0.03, min_sample: int = 25):
     """Per-sport performance on RECOMMENDED WAGERS only: picks where the model's
@@ -666,7 +673,10 @@ def edges_wagers(days: int = 3650, min_edge: float = 0.03, min_sample: int = 25)
         if prob is None:
             continue
         imp = _implied(float(r.taken_odds))
-        if _calibrate(r.sport, prob) - imp < min_edge:
+        need = min_edge
+        if r.settled_date and r.settled_date >= _WAGER_RULES_FROM:
+            need = max(min_edge, _SPORT_MIN_EDGE.get(r.sport, 0.0))
+        if _calibrate(r.sport, prob) - imp < need:
             continue
         won = bool(r.correct)
         pl = min(1.0 / imp - 1.0, _WIN_CAP) if won else -1.0

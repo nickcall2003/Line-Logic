@@ -53,12 +53,15 @@ NEGATIVE_EDGE = "negative_edge"
 EDGE_TOO_HIGH = "edge_above_max"
 FAV_TOO_SHORT = "fav_price_too_short"
 NO_EDGE = "no_edge_computed"
+PAUSED = "tennis_wagers_paused"
 
 REASON_TEXT = {
     NEGATIVE_EDGE: "model edge is not positive at this price",
     EDGE_TOO_HIGH: "claimed edge is in the band the audit showed is noise",
     FAV_TOO_SHORT: "favorite price is shorter than the break-even the model supports",
     NO_EDGE: "no de-vigged market edge could be computed",
+    PAUSED: "tennis wagers are paused: across 4,163 priced picks the market beat the "
+            "model (it beat the closing line only 24% of the time)",
 }
 
 # Bounded record of recent decisions, for /api/tennis/gate-diag.
@@ -93,6 +96,10 @@ def config():
         "max_edge": _num("TENNIS_MAX_EDGE", 5.0),
         "max_fav_odds": _num("TENNIS_MAX_FAV_ODDS", -250.0),
         "require_edge": _flag("TENNIS_REQUIRE_EDGE", "1"),
+        # Dec 2026 audit: model-vs-market log-loss was best at 100% market weight
+        # and wagers beat the close only 24-28% of the time at every edge size.
+        # Predictions still show; no new tracked tennis wagers until that changes.
+        "paused": _flag("TENNIS_WAGERS_PAUSED", "1"),
     }
 
 
@@ -107,10 +114,12 @@ def check(edge_pct=None, market_odds=None, ref=None, pick=None):
         if not cfg["enabled"]:
             return True, None
 
-        reason = None
+        reason = PAUSED if cfg.get("paused") else None
 
         # 1. No computable edge -> we have no honest basis for the wager.
-        if edge_pct is None:
+        if reason is not None:
+            pass
+        elif edge_pct is None:
             if cfg["require_edge"]:
                 reason = NO_EDGE
 
