@@ -2966,6 +2966,34 @@ def _odds_rec_spreads(home_name, o):
             o.get("spread_away_book"), o.get("spread_home_book"))
 
 
+# Moneyline sports whose own model is weaker than the market: the shown win
+# probability is blended toward the de-vigged price. Weights from the Dec 2026
+# audit (log-loss by market weight): UFC's record-based model was best at
+# ~90% market, so it gets 80% — edges remain possible, but only real ones.
+ML_MARKET_BLEND = {"ufc": 0.8}
+
+
+def _blend_ml_market(sport, g):
+    w = ML_MARKET_BLEND.get(sport)
+    o = g.get("odds") or {}
+    if not w or g.get("ml_blended") or o.get("ml_home") is None or o.get("ml_away") is None:
+        return
+    try:
+        from clv import american_to_prob
+        ih, ia = american_to_prob(o["ml_home"]), american_to_prob(o["ml_away"])
+        if not ih or not ia:
+            return
+        mh = ih / (ih + ia)
+        ph = float(g["prob_home"])
+        g["prob_home_model"] = round(ph, 4)
+        g["prob_home"] = round(w * mh + (1 - w) * ph, 4)
+        if "prob_away" in g:
+            g["prob_away"] = round(1 - g["prob_home"], 4)
+        g["ml_blended"] = w
+    except Exception:
+        pass
+
+
 def _attach_odds(sport, games):
     """Attach real market odds to each game and snapshot the pick's line.
 
@@ -3034,6 +3062,7 @@ def _attach_odds(sport, games):
                 market_anchor.anchor_game(sport, g)
             except Exception:
                 pass
+            _blend_ml_market(sport, g)
             # snapshot the side we pick (CLV)
             side = "home" if g["prob_home"] >= 0.5 else "away"
             taken = g["odds"]["ml_home"] if side == "home" else g["odds"]["ml_away"]
@@ -3105,6 +3134,7 @@ def _attach_odds_one_inner(sport, g):
             market_anchor.anchor_game(sport, g)
         except Exception:
             pass
+        _blend_ml_market(sport, g)
     return g
 
 
