@@ -142,19 +142,30 @@ def evaluate(proj, line, stat=None, over_odds=None, under_odds=None,
     io = implied(over_best if over_best is not None else over_odds) or nvo * 1.045
     iu = implied(under_best if under_best is not None else under_odds) or nvu * 1.045
     eo, eu = po - io, (1 - po) - iu
+    # a "best price" 6+ points better than consensus is a different line or a
+    # stale quote: price at the consensus instead (mirrors the site's JS)
+    ob, ub = (over_best if over_best is not None else over_odds), (under_best if under_best is not None else under_odds)
+    eoc = po - (implied(over_odds) or nvo * 1.045)
+    euc = (1 - po) - (implied(under_odds) or nvu * 1.045)
+    if eo - eoc > 0.06:
+        eo, ob = eoc, over_odds
+    if eu - euc > 0.06:
+        eu, ub = euc, under_odds
     side = "OVER" if eo >= eu else "UNDER"
     edge = eo if side == "OVER" else eu
     return {"side": side, "p": round(po if side == "OVER" else 1 - po, 3),
             "p_over": round(po, 3), "edge_pp": round(100 * edge, 1),
-            "mean": round(mean, 2),
-            "odds": (over_best if over_best is not None else over_odds) if side == "OVER"
-            else (under_best if under_best is not None else under_odds)}
+            "mean": round(mean, 2), "suspect": edge > 0.15,
+            "odds": ob if side == "OVER" else ub}
 
 
 def value_score(edge_pp, matchup=None):
     """0-100 bet quality at the best price. 50 = break-even after the vig;
     each point of edge ~ 5 score points; a small matchup tilt breaks ties."""
-    s = 50.0 + 5.0 * float(edge_pp)
+    e = float(edge_pp)
+    if e > 15:
+        e = 0.0                    # an "edge" that big is a bad line, not value
+    s = 50.0 + 5.0 * min(e, 10.0)
     if matchup is not None:
         s += 0.08 * (float(matchup) - 50.0)
     return round(max(1.0, min(99.0, s)), 1)

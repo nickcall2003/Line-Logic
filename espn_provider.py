@@ -311,6 +311,39 @@ def _to_int(v):
         return None
 
 
+_NEUTRAL_SD = {"nba": 12.0, "wnba": 11.0, "nfl": 13.0, "ncaaf": 16.5, "ncaab": 11.0, "wncaab": 11.0}
+
+
+def _neutralize(sport, pred):
+    """Remove the home-advantage points the producing model added."""
+    if pred.get("home_edge_pts") is not None and "model" not in pred:
+        hfa = float(pred["home_edge_pts"])                       # team_model (Elo)
+    elif pred.get("home_edge") is not None:
+        hfa = float(pred["home_edge"])                           # nba_provider
+    elif sport == "ncaab":
+        import ncaab_provider
+        hfa = 0.0 if pred.get("mismatch") else float(ncaab_provider.HOME_COURT)
+    elif sport == "ncaaf":
+        import ncaaf_provider
+        hfa = float(ncaaf_provider.HOME_FIELD)
+    else:
+        hfa = 0.0
+    if not hfa:
+        return pred
+    from statistics import NormalDist
+    sd = _NEUTRAL_SD.get(sport, 12.0)
+    p = min(0.999, max(0.001, float(pred.get("prob_home") or 0.5)))
+    out = dict(pred)
+    out["exp_margin"] = round(float(pred["exp_margin"]) - hfa, 1)
+    out["prob_home"] = round(min(0.98, max(0.02, NormalDist().cdf(NormalDist().inv_cdf(p) - hfa / sd))), 4)
+    out["home_edge_pts"] = 0.0
+    out["neutral"] = True
+    pp = out["prob_home"]
+    pf = max(pp, 1 - pp)
+    out["confidence"] = "high" if pf >= 0.68 else ("medium" if pf >= 0.58 else "low")
+    return out
+
+
 def get_games(sport: str, date: dt.date, force_live=False):
     key = (sport, date.isoformat())
     c = _cache.get(key)
@@ -383,6 +416,14 @@ def get_games(sport: str, date: dt.date, force_live=False):
                 _eff = nba_provider.predict(h["name"], a["name"])  # full team names
                 if _eff:
                     pred = _eff
+            except Exception:
+                pass
+        # Neutral site (bowls, conference title games, early-season college
+        # tournaments, NBA Cup knockouts): no team gets home advantage. Every
+        # model above adds one, so take it back out and re-derive the win %.
+        if comp.get("neutralSite") and isinstance(pred, dict) and pred.get("exp_margin") is not None:
+            try:
+                pred = _neutralize(sport, pred)
             except Exception:
                 pass
         # NFL EPA model is OFF by default: in a walk-forward test over 465 games
@@ -461,6 +502,7 @@ def get_games(sport: str, date: dt.date, force_live=False):
             "confidence": pred["confidence"], "avg_total": pred["avg_total"],
             "home_rating": pred.get("home_rating"), "away_rating": pred.get("away_rating"),
             "home_rating_base": pred.get("home_rating_base"), "home_edge_pts": pred.get("home_edge_pts"),
+            "neutral": bool(comp.get("neutralSite")),
             "factors": pred.get("factors"), "situation": situation,
             "injuries": pred.get("injuries"),
             "rest": pred.get("rest"),

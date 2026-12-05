@@ -84,7 +84,11 @@ def slate_standing(play, all_plays):
 def stake_suggestion(play):
     max_u = float(os.environ.get("STAKE_MAX_UNITS", "3"))
     kf = float(os.environ.get("STAKE_KELLY_FRACTION", "0.25"))
-    p = play.get("prob")
+    if play.get("stake_u") is not None:     # a posted play: its stake is the stake
+        return {"units": float(play["stake_u"]), "priced": True, "pass": False,
+                "price": play.get("market_odds"),
+                "basis": "as posted (quarter-Kelly, 1u = 1% of bankroll)"}
+    p = play.get("cal_prob") or play.get("prob")   # the calibrated number plays are priced on
     price = play.get("market_odds")        # the real book line, if odds source on
 
     if p is not None and price is not None:

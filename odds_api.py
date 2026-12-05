@@ -882,6 +882,10 @@ def get_player_props(sport, home, away):
     except Exception as ex:
         print(f"[odds] props {sport} failed: {ex}")
         return c[1] if c else []
+    # Collect every quote, then price ONE line per player/stat: the line most
+    # books hang (ties -> nearest the median). Mixing lines -- one book's O 0.5
+    # with another's O 2.5 -- produced "best prices" from a different number and
+    # fake 20%+ edges.
     acc = {}
     for bk in data.get("bookmakers", []) or []:
         bk_title = bk.get("title") or bk.get("key") or "book"
@@ -892,33 +896,33 @@ def get_player_props(sport, home, away):
             for o in mkt.get("outcomes", []) or []:
                 player, point, price = o.get("description"), o.get("point"), o.get("price")
                 side = (o.get("name") or "").lower()
-                if not player or point is None:
+                if not player or point is None or side not in ("over", "under"):
                     continue
-                d = acc.setdefault((mkey, player), {"lines": [], "over_imp": [], "under_imp": [],
-                                                    "best_over": None, "best_under": None})
-                d["lines"].append(point)
-                ip = _imp(price)
-                if ip is not None:
-                    if side == "over":
-                        d["over_imp"].append(ip)
-                    elif side == "under":
-                        d["under_imp"].append(ip)
-                # best (most favorable = highest American price) per side, + its book
-                if price is not None:
-                    try:
-                        pv = int(price)
-                    except (TypeError, ValueError):
-                        pv = None
-                    if pv is not None:
-                        if side == "over" and (d["best_over"] is None or pv > d["best_over"][0]):
-                            d["best_over"] = (pv, bk_title)
-                        elif side == "under" and (d["best_under"] is None or pv > d["best_under"][0]):
-                            d["best_under"] = (pv, bk_title)
+                try:
+                    pt, pv = float(point), (int(price) if price is not None else None)
+                except (TypeError, ValueError):
+                    continue
+                acc.setdefault((mkey, player), []).append((pt, side, pv, bk_title))
     out = []
-    for (mkey, player), d in acc.items():
-        line = _median_num(d["lines"])
-        if line is None:
+    for (mkey, player), quotes in acc.items():
+        pts = [q[0] for q in quotes]
+        med = _median_num(pts)
+        if med is None:
             continue
+        cnt = {}
+        for q in quotes:
+            cnt[q[0]] = cnt.get(q[0], set()) | {q[3]}
+        line = sorted(cnt, key=lambda x: (-len(cnt[x]), abs(x - med)))[0]
+        d = {"over_imp": [], "under_imp": [], "best_over": None, "best_under": None}
+        for pt, side, pv, bk_title in quotes:
+            if abs(pt - line) > 1e-6 or pv is None:
+                continue
+            ip = _imp(pv)
+            if ip is not None:
+                d[side + "_imp"].append(ip)
+            key = "best_" + side
+            if d[key] is None or pv > d[key][0]:
+                d[key] = (pv, bk_title)
         oimp, uimp = _median_num(d["over_imp"]), _median_num(d["under_imp"])
         if oimp is not None and uimp is not None and (oimp + uimp) > 0:
             over_prob = oimp / (oimp + uimp)   # de-vig

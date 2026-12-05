@@ -2316,6 +2316,69 @@ def free_relock(date: str = "", confirm: str = ""):
                                             for p in (picks or [])]))
 
 
+@app.get("/api/admin/revalidate-plays")
+def revalidate_plays(date: str = "", confirm: str = ""):
+    """One-off: today's pending MONEYLINE posted plays for sports priced on the
+    market blend (NHL, UFC) were posted on the unblended probability. Drop any
+    that is not a value play under the current rules, before its game starts.
+    Preview by default; ?confirm=yes applies with a backup (undo through
+    /api/admin/relock-spreads?undo=<file>)."""
+    import json as _j
+    from models import PostedPlay
+    target = dt.date.fromisoformat(date) if date else dt.date.today()
+    day = dt.datetime.combine(target, dt.time.min)
+    try:
+        from zoneinfo import ZoneInfo
+        now_ct = dt.datetime.now(ZoneInfo("America/Chicago")).replace(tzinfo=None)
+    except Exception:
+        now_ct = dt.datetime.utcnow() - dt.timedelta(hours=6)
+
+    def started(ev):
+        try:
+            t = dt.datetime.strptime(str(ev).replace(" CT", "").strip(), "%I:%M %p").time()
+            return now_ct >= dt.datetime.combine(target, t) - dt.timedelta(minutes=5)
+        except Exception:
+            return True                      # unknown start: leave it alone
+    plays = {}
+    for q in _gather_plays(target):
+        q = dict(q)
+        if q.get("kind") == "spread" or q.get("sport") not in ML_MARKET_BLEND:
+            continue
+        try:
+            _enrich_odds(q)
+        except Exception:
+            continue
+        plays[(q["sport"], str(q["id"]))] = q
+    plan, backup = [], {"posted": [], "ats": []}
+    cols = ["id", "play_date", "sport", "ref", "kind", "side", "pick", "match", "event_time",
+            "league", "price", "line", "prob", "edge_pct", "stake_u", "posted_at"]
+    with SessionLocal() as db:
+        for pp in db.query(PostedPlay).filter(PostedPlay.play_date == day,
+                                              PostedPlay.kind == "moneyline").all():
+            if pp.sport not in ML_MARKET_BLEND or _posted_result(db, pp) is not None:
+                continue
+            if started(pp.event_time):
+                continue
+            q = plays.get((pp.sport, str(pp.ref)))
+            if q is None or _is_value_play(q):
+                continue
+            plan.append({"sport": pp.sport, "pick": pp.pick, "posted_edge": pp.edge_pct,
+                         "edge_now": q.get("edge_pct"), "market_now": q.get("market_odds"),
+                         "action": "drop"})
+            if confirm == "yes":
+                backup["posted"].append({c: (getattr(pp, c).isoformat() if isinstance(getattr(pp, c), dt.datetime)
+                                             else getattr(pp, c)) for c in cols})
+                db.delete(pp)
+        if confirm == "yes" and plan:
+            fn = f"revalidate_{dt.datetime.utcnow().strftime('%Y%m%dT%H%M%S')}.json"
+            with open(f"/data/{fn}", "w") as f:
+                _j.dump(backup, f)
+            db.commit()
+            return JSONResponse({"applied": len(plan), "plan": plan,
+                                 "undo": f"/api/admin/relock-spreads?undo={fn}"})
+    return JSONResponse({"preview": confirm != "yes", "changes": len(plan), "plan": plan})
+
+
 @app.get("/api/admin/relock-spreads")
 def relock_spreads(date: str = "", confirm: str = "", undo: str = ""):
     """One-off repair: spread plays posted before Dec 5 ~12:15 UTC locked the
@@ -3643,6 +3706,7 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
         em = g.get("exp_margin")
         if op is None or em is None:
             return None
+        _rawm = float(g.get("model_margin_raw") if g.get("model_margin_raw") is not None else em)
         import ats
         if side is None:
             side = ats.pick_side(float(em), float(op))
@@ -3660,7 +3724,11 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                "cover_prob": round(cp, 3), "cover_prob_raw": round(cp_raw, 3),
                "edge_pct": round((cp - ATS_BREAKEVEN) * 100, 1),
                "edge_pts": round(abs(float(em) + float(op)), 1),
-               "suspect": abs(float(em) + float(op)) > ATS_MAX_EDGE.get(sport, 9.0),
+               # judged on the model's RAW margin: the market anchor shrinks a
+               # 19-point disagreement to 8.5, but that size of gap is exactly
+               # the "news the model can't see" case the flag exists for
+               "suspect": abs(_rawm + float(op)) > ATS_MAX_EDGE.get(sport, 9.0),
+               "model_margin": round(float(em), 1),
                "result": result}
         if cur is not None:
             cl = float(cur) if side == "home" else -float(cur)
@@ -3688,7 +3756,7 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                                   "cover_prob": round(ncp, 3), "cover_prob_raw": round(ncr, 3),
                                   "edge_pct": round((ncp - ATS_BREAKEVEN) * 100, 1),
                                   "edge_pts": round(abs(float(em) + curr), 1),
-                                  "suspect": abs(float(em) + curr) > ATS_MAX_EDGE.get(sport, 9.0)}
+                                  "suspect": abs(_rawm + curr) > ATS_MAX_EDGE.get(sport, 9.0)}
         return out
     except Exception:
         return None
@@ -5163,6 +5231,28 @@ def _enrich_odds(p):
                                       "delta_pct": d, "toward": d > 0}
     except Exception:
         pass
+    # Sports where the market has out-predicted the model (NHL, UFC) are shown
+    # on the board blended toward the market price; price the PLAY on that same
+    # blended number, or a play can post an "edge" the board itself doesn't show.
+    try:
+        w = ML_MARKET_BLEND.get(p["sport"])
+        mo = p.get("market_odds")
+        if (w and p.get("kind") not in ("spread", "draw") and not p.get("ml_blended")
+                and mo is not None and prob):
+            mimp = american_to_prob(mo)
+            if mimp:
+                mnv = max(0.01, min(0.99, mimp / 1.045))      # this side, margin removed
+                bl = w * mnv + (1 - w) * float(prob)
+                cb = _calib(p["sport"], bl) if bl >= 0.5 else 1 - _calib(p["sport"], 1 - bl)
+                p["prob_model"] = round(float(prob), 3)
+                p["prob"] = round(bl, 3)
+                p["cal_prob"] = round(cb, 3)
+                p["edge_pct"] = round((cb - mimp) * 100, 1)
+                p["fair_odds"] = (-round(100 * cb / (1 - cb)) if cb >= 0.5
+                                  else round(100 * (1 - cb) / cb))
+                p["ml_blended"] = w
+    except Exception:
+        pass
 
 
 def _amer_to_dec(a):
@@ -5575,18 +5665,23 @@ def _spread_reason(p):
     pct = round(p["prob"] * 100)
     s = [f"The model takes {p['pick']} against the spread, projecting a cover {pct}% of "
          f"the time versus the 52.4% break-even at standard -110."]
-    mg = ctx.get("exp_margin")
-    if mg is not None and ctx.get("fav_name"):
-        s.append(f"Its projected margin is {ctx['fav_name']} by {abs(mg):.1f}, a "
-                 f"{ap.get('edge_pts', 0):.1f}-point gap to the opening number.")
+    mg = ap.get("model_margin", ctx.get("exp_margin"))
+    parts = [x.strip() for x in str(p.get("match") or "").split(" @ ", 1)]
+    if mg is not None and len(parts) == 2:
+        fav = parts[1] if mg > 0 else parts[0]
+        if abs(mg) < 0.5:
+            s.append("The model projects a pick'em game.")
+        else:
+            s.append(f"Its projected margin is {fav} by {abs(mg):.1f} (after weighing the market "
+                     f"line), {ap.get('edge_pts', 0):.1f} points from the number.")
     if ap.get("suspect"):
         s.append("Caution: the model is unusually far from this number. Gaps this big have "
                  "historically lost, because they usually mean news the model can't see "
                  "(injuries, rest, lineups) or a bad line, so treat this as a flag, not a play.")
-    cl = ap.get("cur_line_str")
-    if cl and cl != ap.get("line_str"):
-        s.append(f"The line has moved to {ap.get('team')} {cl} since it opened; the "
-                 f"record grades this pick at the opener.")
+    if p.get("posted_at"):
+        s.append(f"Posted at {ap.get('line_str')} and graded at that number.")
+    elif ap.get("open_line_str") and ap.get("open_line_str") != ap.get("line_str"):
+        s.append(f"It opened at {ap.get('open_line_str')}; the play is the current number.")
     if ctx.get("fav_record") and ctx.get("dog_record"):
         s.append(f"Records: {ctx.get('fav_name','the favorite')} {ctx['fav_record']}, "
                  f"{ctx.get('dog_name','the opponent')} {ctx['dog_record']}.")
@@ -5670,7 +5765,10 @@ def _long_reason(p):
         s.append(f"Confidence: {p['confidence']}. Confirm the weekend rotation yourself — "
                  f"probable starters aren't in the free college feed.")
     elif p["sport"] == "nhl":
-        s.append(f"The model makes {name} a {pct}% NHL moneyline pick.")
+        cp = p.get("cal_prob")
+        pct_show = round(cp * 100) if cp else pct
+        s.append(f"The model makes {name} a {pct_show}% NHL moneyline pick"
+                 + (" after blending with the market price" if p.get("ctx", {}).get("ml_blended") else "") + ".")
         if ctx.get("fav_record") and ctx.get("dog_record"):
             s.append(f"Records (W-L-OTL): {ctx.get('fav_name','the favorite')} {ctx['fav_record']} "
                      f"versus {ctx.get('dog_name','the opponent')} {ctx['dog_record']}.")
@@ -5683,8 +5781,9 @@ def _long_reason(p):
         else:
             s.append("Team goal stats weren't available here, so this rests on records alone "
                      "— lower confidence.")
-        s.append(f"Confidence: {p['confidence']}. Hockey is high-variance, and this model doesn't "
-                 f"include the starting goalie or injuries — confirm the projected starter yourself.")
+        s.append(f"Confidence: {p['confidence']}. The projection uses each side's probable "
+                 f"starting goalie (season save %) and current injuries; goalie news after the "
+                 f"post can move it, and hockey is high-variance either way.")
     elif p["sport"] == "soccer" and ctx.get("pick_side") == "draw":
         home = ctx.get("home_name", "the home side")
         away = ctx.get("away_name", "the away side")
@@ -5895,6 +5994,36 @@ def todays_plays(date: str | None = None):
         headers={"Cache-Control": "no-store"})
 
 
+def _merge_posted(plays, target, pending_only=False):
+    """Overlay each play that was POSTED with exactly what was posted (number,
+    price, probability, edge, stake, time), so every view shows the same play
+    Today's Plays shows. Plays not posted pass through unchanged."""
+    try:
+        from models import PostedPlay
+        d0 = dt.datetime.combine(target, dt.time.min)
+        with SessionLocal() as db:
+            rows = db.query(PostedPlay).filter(PostedPlay.play_date == d0).all()
+            posted = {(r.sport, str(r.ref), r.kind): r for r in rows
+                      if r.kind != "draw" and (not pending_only or _posted_result(db, r) is None)}
+        for p in plays:
+            kind = "spread" if p.get("kind") == "spread" else "moneyline"
+            r = posted.get((p.get("sport"), str(p.get("id")), kind))
+            if r is None:
+                continue
+            p.update({"pick": r.pick, "prob": round(r.prob, 3), "cal_prob": round(r.prob, 3),
+                      "edge_pct": round(r.edge_pct, 1), "market_odds": r.price,
+                      "stake_u": r.stake_u, "posted_at": r.posted_at.isoformat() + "Z",
+                      "fair_odds": (-round(100 * r.prob / (1 - r.prob)) if r.prob >= 0.5
+                                    else round(100 * (1 - r.prob) / r.prob)),
+                      "is_play": True})
+            if kind == "spread" and isinstance(p.get("ats"), dict) and r.line is not None:
+                p["ats"] = dict(p["ats"], line=r.line, line_str=_fmt_spread(r.line),
+                                cover_prob=round(r.prob, 3))
+    except Exception as e:
+        print(f"[posted] merge failed: {e}")
+    return plays
+
+
 @app.get("/api/picks/free")
 def free_picks(date: str | None = None):
     """The FOUR best plays of the day, LOCKED once chosen so the same picks stay
@@ -5924,27 +6053,7 @@ def free_picks(date: str | None = None):
         # value at a real price first (biggest edge), never raw win probability
         # Free Picks are the day's four biggest POSTED plays, shown exactly as
         # posted (number, price, edge, stake) so they match Today's Plays.
-        ranked = []
-        try:
-            from models import PostedPlay
-            with SessionLocal() as db:
-                rows = db.query(PostedPlay).filter(PostedPlay.play_date == d0).all()
-                posted = {(r.sport, str(r.ref), r.kind): r for r in rows
-                          if r.kind != "draw" and _posted_result(db, r) is None}
-            for p in plays:
-                kind = "spread" if p.get("kind") == "spread" else "moneyline"
-                r = posted.get((p.get("sport"), str(p.get("id")), kind))
-                if r is None:
-                    continue
-                p.update({"pick": r.pick, "prob": round(r.prob, 3), "cal_prob": round(r.prob, 3),
-                          "edge_pct": round(r.edge_pct, 1), "market_odds": r.price,
-                          "stake_u": r.stake_u, "posted_at": r.posted_at.isoformat() + "Z"})
-                if kind == "spread" and isinstance(p.get("ats"), dict) and r.line is not None:
-                    p["ats"] = dict(p["ats"], line=r.line, line_str=_fmt_spread(r.line),
-                                    cover_prob=round(r.prob, 3))
-                ranked.append(p)
-        except Exception as e:
-            print(f"[free] posted lookup failed: {e}")
+        ranked = [p for p in _merge_posted(plays, target, pending_only=True) if p.get("posted_at")]
         if not ranked:      # nothing posted yet: current value plays, same rules
             ranked = [p for p in plays if _is_value_play(p) and p.get("kind") != "draw"]
         ranked.sort(key=lambda p: -float(p.get("edge_pct") or 0))
@@ -6320,6 +6429,22 @@ def best_bets(date: str | None = None, sport: str | None = None,
     hit = _best_cache.get(ck)
     if hit and _tm.time() - hit[0] < _BEST_TTL:
         return hit[1]
+    if hit and _tm.time() - hit[0] < 6 * _BEST_TTL and not getattr(_best_local, "force", False):
+        # stale-while-revalidate: answer instantly, rebuild once in the background
+        if not _best_rebuilding.get(ck):
+            import threading
+            _best_rebuilding[ck] = True
+
+            def _rb():
+                _best_local.force = True
+                try:
+                    best_bets(date=date, sport=sport, min_prob=min_prob, min_edge=min_edge)
+                except Exception as e:
+                    print(f"[best] background rebuild failed: {e}")
+                finally:
+                    _best_rebuilding.pop(ck, None)
+            threading.Thread(target=_rb, daemon=True).start()
+        return hit[1]
     _ensure_day(target)
     plays = [p for p in _gather_plays(target) if _as_spread_play(p)]
     for p in plays:
@@ -6328,6 +6453,7 @@ def best_bets(date: str | None = None, sport: str | None = None,
         except Exception:
             pass
         p["is_play"] = _is_value_play(p)
+    _merge_posted(plays, target)
     # value plays first (by edge at the price), then everything else by edge
     plays.sort(key=lambda p: (not p.get("is_play"), -float(p.get("edge_pct") if p.get("edge_pct") is not None else -99)))
     import premium, narrate
@@ -6365,6 +6491,9 @@ def best_bets(date: str | None = None, sport: str | None = None,
 
 
 _best_cache = {}
+_best_rebuilding = {}
+import threading as _bb_thr
+_best_local = _bb_thr.local()
 _BEST_TTL = 300
 
 
