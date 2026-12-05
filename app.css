@@ -2347,3 +2347,5 @@ a{color:var(--gold)}
 .pl-alert-btn:disabled{opacity:.6;cursor:default}
 .pl-alert-on{font-weight:700;color:var(--ink)}
 .pl-alert-note{font-size:13px;color:var(--muted,#9a9a9a);line-height:1.4;min-width:0}
+.rs-u{font-size:.8em;font-weight:700}.rs-u.pos{color:var(--win)}.rs-u.neg{color:var(--loss)}
+.rs-res.p{background:var(--panel-3,#2a2a2a);color:var(--muted)}

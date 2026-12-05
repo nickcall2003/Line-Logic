@@ -193,24 +193,27 @@
     setup();
     var list=document.getElementById("list");
     list.innerHTML='<div class="rs-wrap"><div class="rs-loading">Loading results\u2026</div></div>';
-    var d;try{d=await getJSON("/api/results/recent?days=7");}catch(e){
+    var d;try{d=await getJSON("/api/plays/recent?days=14");}catch(e){
       list.innerHTML='<div class="rs-wrap"><div class="rs-empty">Couldn\u2019t load results right now.</div></div>';return;}
     var days=(d&&d.days)||[];
-    var intro='<div class="rs-intro">Every graded pick, win or lose, no deleted losers. The same record the model is scored on.</div>';
-    if(!days.length){list.innerHTML='<div class="rs-wrap">'+intro+'<div class="rs-empty">No graded results yet. They fill in here as games settle.</div></div>';return;}
-    var sum=(d.summary||{});
+    var intro='<div class="rs-intro">Every play we posted, graded at the price and stake it was posted at \u2014 wins, losses and pushes, nothing deleted.</div>';
+    if(!days.length){list.innerHTML='<div class="rs-wrap">'+intro+'<div class="rs-empty">No graded plays yet \u2014 posted plays started Dec 5, and they show up here as their games finish. <a onclick="openPlays()" style="cursor:pointer;text-decoration:underline">See today\u2019s plays \u203a</a></div></div>';return;}
+    var sum=(d.summary||{}),su=+sum.units||0;
+    function u(x){x=+x||0;return (x>=0?"+":"")+x.toFixed(2)+"u";}
     var h='<div class="rs-wrap">'+intro+
-      '<div class="rs-sum"><div class="rs-sum-v">'+esc(sum.record||"")+'</div><div class="rs-sum-k">last '+days.length+' days \u00b7 model record</div></div>';
+      '<div class="rs-sum"><div class="rs-sum-v">'+esc(sum.record||"")+' <span class="rs-u '+(su>=0?"pos":"neg")+'">'+u(su)+'</span></div><div class="rs-sum-k">last '+days.length+' slate'+(days.length===1?"":"s")+' \u00b7 posted plays</div></div>';
     days.forEach(function(day){
-      h+='<div class="rs-day"><div class="rs-day-h"><span>'+esc(fmtDay(day.date))+'</span><span class="rs-day-rec">'+esc(day.record)+'</span></div>';
-      day.picks.forEach(function(p){
-        h+='<div class="rs-row"><span class="rs-res '+(p.won?"w":"l")+'">'+(p.won?"W":"L")+'</span>'+
-          '<span class="rs-pick">'+esc(p.pick)+'</span>'+
-          '<span class="rs-meta">'+(p.prob)+'% \u00b7 '+esc((p.sport||"").toUpperCase())+'</span></div>';
+      h+='<div class="rs-day"><div class="rs-day-h"><span>'+esc(fmtDay(day.date))+'</span><span class="rs-day-rec">'+day.w+'\u2013'+day.l+(day.pushes?'\u2013'+day.pushes:'')+' \u00b7 '+u(day.units)+'</span></div>';
+      day.plays.forEach(function(p){
+        var r=p.result==="win"?"w":(p.result==="loss"?"l":"p");
+        var price=p.price>0?"+"+p.price:String(p.price);
+        h+='<div class="rs-row"><span class="rs-res '+r+'">'+(r==="w"?"W":r==="l"?"L":"P")+'</span>'+
+          '<span class="rs-pick">'+esc(p.pick)+' <span class="rs-meta">'+price+'</span></span>'+
+          '<span class="rs-meta">'+esc((p.sport||"").toUpperCase())+' \u00b7 '+p.stake_u+'u \u00b7 '+u(p.units)+'</span></div>';
       });
       h+='</div>';
     });
-    h+='<div class="rs-foot">Same tracked model that grades itself on the Calibration page.</div></div>';
+    h+='<div class="rs-foot">Stakes are quarter-Kelly, 1 unit = 1% of bankroll. Full history on the Track Record page.</div></div>';
     list.innerHTML=h;
   };
 })();

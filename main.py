@@ -5780,6 +5780,39 @@ def _log_shown_picks(view, target, picks):
         print(f"[picklog] {view} skipped: {e}")
 
 
+@app.get("/api/plays/recent")
+def plays_recent(days: int = 7):
+    """Graded posted plays for the last N slates, newest first: the betting
+    receipts (graded at the posted price and stake)."""
+    from models import PostedPlay
+    days = max(1, min(int(days or 7), 30))
+    since = dt.datetime.combine(dt.date.today() - dt.timedelta(days=days), dt.time.min)
+    by = {}
+    with SessionLocal() as db:
+        for pp in db.query(PostedPlay).filter(PostedPlay.play_date >= since).all():
+            res = _posted_result(db, pp)
+            if res not in ("win", "loss", "push"):
+                continue
+            u = _play_units(pp, res)
+            by.setdefault(pp.play_date.date().isoformat(), []).append({
+                "sport": pp.sport, "kind": pp.kind, "pick": pp.pick, "match": pp.match,
+                "price": pp.price, "line": pp.line, "edge_pct": round(pp.edge_pct, 1),
+                "stake_u": pp.stake_u, "result": res, "units": round(u, 2)})
+    out = []
+    for day in sorted(by, reverse=True):
+        ps = sorted(by[day], key=lambda x: -x["edge_pct"])
+        w = sum(1 for x in ps if x["result"] == "win")
+        l = sum(1 for x in ps if x["result"] == "loss")
+        out.append({"date": day, "w": w, "l": l, "pushes": len(ps) - w - l,
+                    "units": round(sum(x["units"] for x in ps), 2), "plays": ps})
+    tw = sum(d["w"] for d in out)
+    tl = sum(d["l"] for d in out)
+    tu = round(sum(d["units"] for d in out), 2)
+    return JSONResponse({"days": out, "summary": {"w": tw, "l": tl, "units": tu,
+                                                 "record": f"{tw}-{tl}"}},
+                        headers={"Cache-Control": "no-store"})
+
+
 _PLAYS_SCAN = {"running": False}
 
 
@@ -5889,10 +5922,32 @@ def free_picks(date: str | None = None):
             except Exception:
                 pass
         # value at a real price first (biggest edge), never raw win probability
-        # (Draw value plays live in Today's Plays, graded on the draw; Free
-        # Picks' record is the 3-way pick, so keep them out of here.)
-        ranked = sorted([p for p in plays if _is_value_play(p) and p.get("kind") != "draw"],
-                        key=lambda p: -float(p.get("edge_pct") or 0))
+        # Free Picks are the day's four biggest POSTED plays, shown exactly as
+        # posted (number, price, edge, stake) so they match Today's Plays.
+        ranked = []
+        try:
+            from models import PostedPlay
+            with SessionLocal() as db:
+                rows = db.query(PostedPlay).filter(PostedPlay.play_date == d0).all()
+                posted = {(r.sport, str(r.ref), r.kind): r for r in rows
+                          if r.kind != "draw" and _posted_result(db, r) is None}
+            for p in plays:
+                kind = "spread" if p.get("kind") == "spread" else "moneyline"
+                r = posted.get((p.get("sport"), str(p.get("id")), kind))
+                if r is None:
+                    continue
+                p.update({"pick": r.pick, "prob": round(r.prob, 3), "cal_prob": round(r.prob, 3),
+                          "edge_pct": round(r.edge_pct, 1), "market_odds": r.price,
+                          "stake_u": r.stake_u, "posted_at": r.posted_at.isoformat() + "Z"})
+                if kind == "spread" and isinstance(p.get("ats"), dict) and r.line is not None:
+                    p["ats"] = dict(p["ats"], line=r.line, line_str=_fmt_spread(r.line),
+                                    cover_prob=round(r.prob, 3))
+                ranked.append(p)
+        except Exception as e:
+            print(f"[free] posted lookup failed: {e}")
+        if not ranked:      # nothing posted yet: current value plays, same rules
+            ranked = [p for p in plays if _is_value_play(p) and p.get("kind") != "draw"]
+        ranked.sort(key=lambda p: -float(p.get("edge_pct") or 0))
         strong = ranked[:4]
         import narrate
         budget = {"left": int(os.environ.get("AI_MAX_PER_REQUEST", "10"))}
