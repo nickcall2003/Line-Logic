@@ -824,7 +824,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v3.4";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v3.5";   // keep in step with CHANGELOG[0].v
 var _lastFetch = 0;
 function freshnessText(){
   if(!_lastFetch) return "";
@@ -4633,6 +4633,12 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"3.5", date:"2026-12-05", items:[
+    "The prop Logic Score now rates the BET, not the player: our fair probability (the books\u2019 consensus no-vig price, tilted by the projection) against the best price on the board. 50 = no edge after the vig. Stars with no edge no longer top the list, and unders get their fair share.",
+    "Prop probabilities are calibrated: 17,600+ graded props showed raw projections leaned over far too often (overs hit 45.9%, unders 58.6%), and the book line itself was the strongest single predictor. The projection now tilts the line instead of replacing it.",
+    "Every pick is now graded against its locked pre-game read. A few UFC fights had been graded on a side recomputed after the result \u2014 those 30 were corrected (28 wins became losses), and soccer \u2018to win\u2019 picks that draw now count as losses, as they do at the book.",
+    "Spread record: every game through Dec 4, then only plays posted before tip-off. NHL moved back to the moneyline (the puck line is priced near \u2212200, not \u2212110), tennis wagers are paused until the model beats the closing line, and the NBA model now rebuilds its ratings daily.",
+  ]},
   {v:"3.4", date:"2026-12-05", items:[
     "Team sports now lead with the spread. Every NFL, NBA, college football &amp; basketball game shows the model\u2019s spread pick, its cover probability and the verdict against \u2212110 juice \u2014 and the record, units and share cards for those sports are graded against the spread (vs the opening line, flat 1u at \u2212110).",
     "UFC, MLB, NHL and tennis stay on the moneyline, where they\u2019re actually bet (hockey\u2019s puck line is priced near \u2212200, not \u2212110). Straight-up records for team sports are still shown, just no longer the headline.",
@@ -6096,7 +6102,7 @@ function peCardUrl(c,props,sp,prop){
     ["prop",label],["proj",proj],["score",c.logic_score]];
   var lo=(typeof peFindLine==="function")?peFindLine(props,c.player,prop):null;
   if(lo&&lo.line!=null&&proj!=null){
-    var op=(typeof peOverProb==="function")?peOverProb(Number(proj),Number(lo.line)):null;
+    var op=(typeof peOverProb==="function")?peOverProb(Number(proj),Number(lo.line),prop):null;
     if(op!=null){var over=op>=0.5;
       pairs.push(["line",lo.line],["side",over?"over":"under"],["hit",over?op:1-op],
         ["book",over?lo.over_book:lo.under_book],["odds",over?lo.over_best_odds:lo.under_best_odds]);
@@ -6144,9 +6150,10 @@ function propShareText(c,sp,prop,props){
   L.push("");
   if(proj!=null)L.push("Model projection: "+proj.toFixed(1));
   if(proj!=null&&line!=null){
-    var op=peOverProb(proj,line),over=op>=0.5,v=(typeof peVerdict==="function")?peVerdict(op):{k:""};
+    var op=peOverProb(proj,line,prop),over=op>=0.5,v=(typeof peVerdict==="function")?peVerdict(op):{k:""};
     L.push("Book line: "+(over?"o":"u")+line);
-    if(c.edge_pct!=null)L.push("Model edge: "+(c.edge_pct>=0?"+":"")+Number(c.edge_pct).toFixed(1)+"%");
+    var _ev=(lo&&typeof pvEvaluate==="function")?pvEvaluate(proj,lo,prop):null;
+    if(_ev&&_ev.priced)L.push("Edge at best price: "+(_ev.edge_pp>=0?"+":"")+_ev.edge_pp+"% on the "+_ev.side.toLowerCase());
     L.push("Chance to hit: "+Math.round((over?op:1-op)*100)+"%");
     var lean;
     if(!v.k||v.k==="PASS"||v.k==="MODEL READ")lean="No strong lean";
@@ -6872,12 +6879,13 @@ function peSetView(v){peView=v;if(typeof prefSet==="function")prefSet("peview",v
 // rating (Logic Score), a workload measure (Opportunity) and a betting edge
 // clearly distinct so they never read as interchangeable.
 var PE_GLOSS={
- "Logic Score":"Line Logic’s 0–100 overall rating for this player in this matchup — blends baseline talent, opportunity and the matchup. Higher = stronger spot. It’s a rating, not a bet edge.",
+ "Logic Score":"Line Logic’s 0–100 score for this player’s best posted prop: our fair probability (the consensus no-vig price, tilted by the projection) against the best price on the board. 50 = no edge after the vig; 60+ = a real edge; under 50 with no line posted. It rates the bet, not the player — talent is shown separately.",
  "Opportunity":"0–100: how much volume the model expects (targets, carries, touches, minutes). High = the workload is there regardless of efficiency.",
  "Baseline":"0–100: the player’s own established talent/production level before this week’s matchup is applied.",
  "Edge":"Model win probability vs the break-even implied by the book price. Positive = the model thinks the listed side is underpriced. This is the betting edge, not the rating.",
  "Projection difference":"Model projection minus the posted market line. Positive = model is above the line (leans over).",
- "Model probability over":"The model’s chance the player finishes OVER the posted line, from its projection distribution — not the same as betting EV.",
+ "Model probability over":"Our fair chance the player finishes OVER the posted line: the books’ consensus no-vig price, tilted by the projection. (Graded props showed the line itself is the strongest single predictor.)",
+ "Edge at best price":"Our fair probability minus the probability implied by the best price available on that side. Positive = the price pays more than it should.",
  "Model projection":"The model’s single best estimate (mean) for this stat in this game.",
  "Market line":"The sportsbook’s posted over/under number for this prop."};
 function peTip(label){var g=PE_GLOSS[label]; if(!g)return "";
@@ -6891,6 +6899,11 @@ function peShowTip(ev){ev.stopPropagation();var el=ev.currentTarget||ev.target,t
   var r=el.getBoundingClientRect();
   var left=Math.min(Math.max(12,r.left+r.width/2-bw/2),window.innerWidth-bw-12);
   box.style.left=left+"px";box.style.top=(window.scrollY+r.bottom+8)+"px";}
+function pvVerdict(ev){
+  var o=ev.side==="OVER";
+  if(ev.edge_pp>=4)return {k:"STRONG "+ev.side,c:o?"over":"under"};
+  if(ev.edge_pp>=1.5)return {k:ev.side+" LEAN",c:o?"over":"under"};
+  return {k:"PASS",c:"neu"};}
 function peVerdict(pOver){
   if(pOver==null)return {k:"MODEL READ",c:"neu"};
   if(pOver>=0.60)return {k:"STRONG OVER",c:"over"};
@@ -6908,9 +6921,11 @@ function peDecision(c,props,activeProp){
   var proj=Number(c.projections[prop]);
   var lo=(typeof peFindLine==="function")?peFindLine(props,c.player,prop):null;
   var line=(lo&&lo.line!=null)?Number(lo.line):null;
-  var op=(line!=null)?peOverProb(proj,line):null;
+  var op=(line!=null)?peOverProb(proj,line,prop):null;
   var diff=(line!=null)?(proj-line):null;
-  var v=peVerdict(op),lab=PE_PROJ_LABEL[prop]||prop;
+  var ev=(lo&&lo.line!=null)?pvEvaluate(proj,lo,prop):null;
+  if(ev&&ev.priced)op=ev.p_over;
+  var v=(ev&&ev.priced)?pvVerdict(ev):peVerdict(op),lab=PE_PROJ_LABEL[prop]||prop;
   function tile(k,val,cls){return '<div class="dc-t"><div class="dc-k">'+k+'</div><div class="dc-v '+(cls||"")+'">'+val+'</div></div>';}
   var tiles=tile("Model proj"+peTip("Model projection"),proj.toFixed(2),"");
   if(line!=null){
@@ -6920,7 +6935,10 @@ function peDecision(c,props,activeProp){
   }else{
     tiles+=tile("Market line","—","")+tile("Proj diff","—","")+tile("P(over)","—","");
   }
-  var expl=(line==null)?"No market line posted yet — showing the model’s projection. Check back once the book posts this prop.":
+  if(ev&&ev.priced)tiles+=tile("Edge @ best"+peTip("Edge at best price"),(ev.edge_pp>=0?"+":"")+ev.edge_pp+"%",(ev.edge_pp>=0?"pos":"neg"));
+  var expl=(ev&&ev.priced)?((ev.edge_pp>=1.5)?("Best side: "+ev.side+" "+line+(ev.odds!=null?" at "+(ev.odds>0?"+":"")+ev.odds:"")+(ev.book?" ("+ev.book+")":"")+" — our fair probability is "+Math.round(ev.p*100)+"% vs the "+Math.round((pvImp(ev.odds)||0)*100)+"% that price implies."):
+      ("No edge at the best price: the books have this one priced about right ("+ev.side+" "+line+" is the closer side at "+(ev.edge_pp>=0?"+":"")+ev.edge_pp+"%).")):
+    (line==null)?"No market line posted yet — showing the model’s projection. Check back once the book posts this prop.":
     (v.c==="over"?("Model projects "+proj.toFixed(1)+", above the "+line+" line. Shop the price — a lean isn’t automatically +EV."):
      v.c==="under"?("Model projects "+proj.toFixed(1)+", below the "+line+" line. Shop the price — a lean isn’t automatically +EV."):
      "Model sits on the "+line+" line — no actionable lean here.");
@@ -7026,24 +7044,24 @@ function peLineFinderHTML(c,props,activeProp){
   var proj=Number(c.projections[prop]);
   var lo=peFindLine(props,c.player,prop),line=(lo&&lo.line!=null)?Number(lo.line):null;
   var rows=peLineLadder(proj,line).map(function(L){
-    var op=peOverProb(proj,L),pct=Math.round(op*100);
+    var op=peOverProb(proj,L,prop),pct=Math.round(op*100);
     var posted=(line!=null&&Math.abs(L-line)<1e-6);
     var cls=op>=0.55?"pos":(op<=0.45?"neg":"");
     return '<div class="lf-row'+(posted?" posted":"")+'"><span class="lf-l">'+L+(posted?' <span class="lf-tag">book</span>':'')+'</span>'+
       '<span class="lf-bar"><span class="lf-fill '+cls+'" style="width:'+pct+'%"></span></span>'+
       '<span class="lf-p '+cls+'">'+pct+'%</span></div>';}).join("");
   var startLine=(line!=null?line:Math.round(proj*10)/10);
-  var sop=peOverProb(proj,startLine),spct=Math.round(sop*100);
+  var sop=peOverProb(proj,startLine,prop),spct=Math.round(sop*100);
   return '<div class="vsec"><div class="vsec-h">Line Finder · '+(PE_PROJ_LABEL[prop]||prop)+'</div>'+
     '<div class="lf-note">Model projects <b>'+proj.toFixed(1)+'</b>. The bar is the model’s chance the <b>over</b> hits at each number — find where your book’s price beats the model.</div>'+
     '<div class="lf">'+rows+'</div>'+
     '<div class="lf-custom"><span class="lf-cl">Your line</span>'+
-      '<input class="lf-in" type="number" step="0.5" inputmode="decimal" value="'+startLine+'" data-proj="'+proj+'" oninput="peLF(this)">'+
+      '<input class="lf-in" type="number" step="0.5" inputmode="decimal" value="'+startLine+'" data-proj="'+proj+'" data-key="'+prop+'" oninput="peLF(this)">'+
       '<span class="lf-out '+(sop>=0.55?"pos":(sop<=0.45?"neg":""))+'">'+spct+'% over · '+(100-spct)+'% under</span></div></div>';}
 function peLF(el){var v=parseFloat(el.value),proj=parseFloat(el.getAttribute("data-proj"));
   var out=el.parentNode.querySelector(".lf-out");if(!out)return;
   if(isNaN(v)){out.textContent="—";out.className="lf-out";return;}
-  var op=peOverProb(proj,v),pct=Math.round(op*100);
+  var op=peOverProb(proj,v,el.getAttribute("data-key")),pct=Math.round(op*100);
   out.textContent=pct+"% over · "+(100-pct)+"% under";
   out.className="lf-out "+(op>=0.55?"pos":(op<=0.45?"neg":""));}
 // ── Player Comparison: pick 2–3 players, see them side by side. Missing
@@ -7087,7 +7105,7 @@ function peCmpOpen(){
   projKeys.forEach(function(k){
     rows.push([PE_PROJ_LABEL[k]||k,cs.map(function(c){
       var v=c.projections&&c.projections[k];if(v==null)return "—";
-      var lo=peFindLine(props,c.player,k),op=(lo&&lo.line!=null)?peOverProb(Number(v),Number(lo.line)):null;
+      var lo=peFindLine(props,c.player,k),op=(lo&&lo.line!=null)?peOverProb(Number(v),Number(lo.line),k):null;
       return Number(v).toFixed(1)+(op!=null?(' <span class="pe-cmp-p">'+Math.round(op*100)+'%</span>'):'');})]);
   });
   // highlight the best (max) cell per numeric row
@@ -7116,7 +7134,7 @@ function pwSnap(gid,c,props,activeProp,sport){
   var prop=(activeProp&&c.projections&&c.projections[activeProp]!=null)?activeProp:(projKeys[0]||"");
   var proj=prop?Number(c.projections[prop]):null;
   var lo=prop?peFindLine(props,c.player,prop):null,line=(lo&&lo.line!=null)?Number(lo.line):null;
-  var op=(proj!=null&&line!=null)?peOverProb(proj,line):null,a=peArchetype(c);
+  var op=(proj!=null&&line!=null)?peOverProb(proj,line,prop):null,a=peArchetype(c);
   return {gid:gid,player:c.player,prop:prop,propLabel:prop?(PE_PROJ_LABEL[prop]||prop):"",
     proj:proj,line:line,pct:(op!=null?Math.round(op*100):null),score:c.logic_score,
     team:c.team||"",opp:c.opp||"",arch:(a?a.label:""),sport:sport||"",savedAt:Date.now()};}
@@ -7233,16 +7251,75 @@ function peFindLine(props,player,key){
       if(key==="points"&&lab.indexOf("fantasy")>=0)continue;
       return p;}}
   return null;}
-function peOverProb(proj,line){
+// ===== Calibrated prop math (mirrors prop_value.py) =====
+// Dec 2026 fit on 5,613 graded, priced book props: the book line alone beat the
+// raw projection for every stat family, and OVER leans hit only 45.9%. So the
+// projection now only TILTS the line (small per-stat weights), probabilities
+// use a real spread instead of a steep logistic, and the Logic Score rates the
+// BET at the best available price — not the player's talent.
+var PV_W={points:0.15,rebounds:0.10,assists:0.30,threes:0.20};
+var PV_B={assists:1.04};
+var PV_CV={points:0.30,rebounds:0.40,assists:0.45,threes:0.60,pra:0.26,pr:0.28,pa:0.28,ra:0.35,yards:0.45,receptions:0.40,shots:0.45,strikeouts:0.35};
+function pvFam(k){k=String(k||"").toLowerCase();
+  if(k==="pra"||k==="pr"||k==="pa"||k==="ra")return k;
+  if(k.indexOf("yd")>=0||k.indexOf("yard")>=0)return "yards";
+  if(k.indexOf("three")>=0||k==="fg3m"||k==="3pm")return "threes";
+  if(k.indexOf("reb")>=0)return "rebounds";
+  if(k.indexOf("ast")>=0||k.indexOf("assist")>=0)return "assists";
+  if(k.indexOf("point")>=0||k==="pts")return "points";
+  if(k.indexOf("recept")>=0)return "receptions";
+  if(k.indexOf("shot")>=0||k==="sog")return "shots";
+  if(k.indexOf("strikeout")>=0||k==="ks"||k==="k")return "strikeouts";
+  return "default";}
+function pvMean(proj,line,fam){var w=(PV_W[fam]!=null?PV_W[fam]:0.25),b=PV_B[fam]||1;return line+w*(proj*b-line);}
+function pvPOverRaw(mean,line,fam){
+  if(line<=6.5&&["threes","assists","rebounds","receptions","shots","strikeouts","default"].indexOf(fam)>=0&&typeof _poissonOver==="function"){
+    var p=_poissonOver(mean,line); if(p!=null)return p;}
+  var sd=Math.max(1,(PV_CV[fam]||0.40)*Math.max(mean,0.5));
+  return normCDF((mean-line)/sd);}
+// P(over) from the model alone, centred on the line (structural skew removed).
+function peOverProb(proj,line,key){
   if(proj==null||line==null)return null;
-  if(line<=6&&typeof _poissonOver==="function"){var op=_poissonOver(proj,line); if(op!=null)return op;}
-  var sd=Math.max(1,0.37*proj),z=(proj-line)/sd;          // yardage: logistic normal-ish
-  return 1/(1+Math.exp(-1.6*z));}
+  var fam=pvFam(key),ln=Number(line);
+  var p=pvPOverRaw(pvMean(Number(proj),ln,fam),ln,fam)-pvPOverRaw(ln,ln,fam)+0.5;
+  return Math.max(0.02,Math.min(0.98,p));}
+function pvImp(o){o=Number(o);if(!o||Math.abs(o)<100)return null;return o>0?100/(o+100):(-o)/((-o)+100);}
+// Best side of one posted prop: fair prob = consensus no-vig price tilted by the
+// model; edge = fair prob minus the implied prob of the BEST price on that side.
+function pvEvaluate(proj,lo,key){
+  if(proj==null||!lo||lo.line==null)return null;
+  var line=Number(lo.line),fam=pvFam(key);
+  var io=pvImp(lo.over_odds),iu=pvImp(lo.under_odds);
+  var nvo=(io&&iu)?io/(io+iu):(io?io/1.045:(iu?1-iu/1.045:0.5));
+  var tilt=pvPOverRaw(pvMean(Number(proj),line,fam),line,fam)-pvPOverRaw(line,line,fam);
+  var po=Math.max(0.02,Math.min(0.98,nvo+tilt));
+  var bo=(lo.over_best_odds!=null?lo.over_best_odds:lo.over_odds),bu=(lo.under_best_odds!=null?lo.under_best_odds:lo.under_odds);
+  var pio=pvImp(bo)||nvo*1.045,piu=pvImp(bu)||(1-nvo)*1.045;
+  var eo=po-pio,eu=(1-po)-piu,over=eo>=eu;
+  return {side:over?"OVER":"UNDER",p:over?po:1-po,p_over:po,edge_pp:Math.round(1000*(over?eo:eu))/10,
+    odds:over?bo:bu,book:over?lo.over_book:lo.under_book,line:line,stat:key,priced:!!(io||iu)};}
+function pvScore(edge,opp){var s=50+5*Number(edge);if(opp!=null&&!isNaN(opp))s+=0.08*(Number(opp)-50);
+  return Math.round(Math.max(1,Math.min(99,s))*10)/10;}
+// Re-rate every card by its best posted prop. Keeps the old talent rating as
+// talent_score. Players with no posted line sit below 50 so a real edge always
+// outranks a star with no number.
+function peValueRescore(cards,props){
+  var n=(props||[]).length;
+  (cards||[]).forEach(function(c){
+    if(c._pvn===n)return; c._pvn=n;
+    if(c.talent_score==null)c.talent_score=c.logic_score;
+    var best=null;
+    Object.keys(c.projections||{}).forEach(function(k){var v=c.projections[k];if(v==null)return;
+      var lo=peFindLine(props||[],c.player,k),ev=pvEvaluate(v,lo,k);
+      if(ev&&ev.priced&&(!best||ev.edge_pp>best.edge_pp))best=ev;});
+    c.best_bet=best;
+    c.logic_score=best?pvScore(best.edge_pp,c.opportunity):Math.round(Math.min(49,35+0.1*Number(c.talent_score||50))*10)/10;
+  });}
 function peProjTile(key,val,props,player){
   var base='<div class="v">'+(val==null?"—":Number(val).toFixed(2))+'</div><div class="k">'+(PE_PROJ_LABEL[key]||key)+'</div>';
   var lo=peFindLine(props,player,key);
   if(lo&&lo.line!=null){
-    var ln=Number(lo.line),op=peOverProb(Number(val),ln);
+    var ln=Number(lo.line),op=peOverProb(Number(val),ln,key);
     if(op!=null){var over=op>=0.5,pct=Math.round((over?op:1-op)*100);
       base+='<div class="pe-line '+(over?"pe-over":"pe-under")+'">'+(over?"o":"u")+ln+' · '+pct+'%</div>';
       var bk=over?lo.over_book:lo.under_book, bp=over?lo.over_best_odds:lo.under_best_odds;
@@ -7298,7 +7375,7 @@ function peCard(gid,c,i,props,sport,activeProp,view){
   if(activeProp&&c.projections&&c.projections[activeProp]!=null){
     var pv=c.projections[activeProp],ob="";
     var lo2=peFindLine(props,c.player,activeProp);
-    if(lo2&&lo2.line!=null){var op2=peOverProb(Number(pv),Number(lo2.line));
+    if(lo2&&lo2.line!=null){var op2=peOverProb(Number(pv),Number(lo2.line),activeProp);
       if(op2!=null){var ov=op2>=0.5;ob='<div class="vr-propln '+(ov?"pe-over":"pe-under")+'">'+(ov?"o":"u")+lo2.line+' · '+Math.round((ov?op2:1-op2)*100)+'%</div>';}}
     scoreMain='<div class="vr-propwrap"><div class="vpill '+peScoreCls(c.logic_score)+'">'+Number(pv).toFixed(2)+'</div>'+
       '<div class="vr-propk">'+(PE_PROJ_LABEL[activeProp]||activeProp)+'</div>'+ob+'</div>';
@@ -7573,11 +7650,11 @@ function peFiltSort(list,activeProp,props){
     if(f.minScore&&Number(c.logic_score||0)<f.minScore)return false;
     return true;});
   out.sort(function(a,b){
-    if(sm==="edge")return (Number(b.c.edge_pct)||-99)-(Number(a.c.edge_pct)||-99);
+    if(sm==="edge")return (b.c.best_bet?b.c.best_bet.edge_pp:-99)-(a.c.best_bet?a.c.best_bet.edge_pp:-99);
     if(sm==="proj"&&activeProp)return peSortVal(b.c,activeProp,props)-peSortVal(a.c,activeProp,props);
     if(sm==="prob"&&activeProp){
       function pr(c){var v=c.projections&&c.projections[activeProp],lo=peFindLine(props,c.player,activeProp);
-        var op=(v!=null&&lo&&lo.line!=null)?peOverProb(Number(v),Number(lo.line)):null;return op==null?-1:Math.max(op,1-op);}
+        var op=(v!=null&&lo&&lo.line!=null)?peOverProb(Number(v),Number(lo.line),activeProp):null;return op==null?-1:Math.max(op,1-op);}
       return pr(b.c)-pr(a.c);}
     return Number(b.c.logic_score||0)-Number(a.c.logic_score||0);});
   return out;}
@@ -7598,6 +7675,7 @@ function peFilterBar(cards,activeProp){
   return html+'</div>';}
 function peRender(gid,d,props){
   var cards=d.cards||[],sport=d._sport,activeProp=d._prop||null;
+  peValueRescore(cards,props);
   var projSet={}; cards.forEach(function(c){if(c.projections)Object.keys(c.projections).forEach(function(k){projSet[k]=1;});});
   var tabKeys=PE_PROJ_ORDER.filter(function(k){return projSet[k];});
   if(activeProp&&!projSet[activeProp]){activeProp=null;d._prop=null;}
@@ -7706,8 +7784,9 @@ function gaImpactCard(c){
   var pk=PE_PROJ_ORDER.filter(function(k){return c.projections&&c.projections[k]!=null;})[0];
   var proj=pk?('<span class="gai-proj"><b>'+Number(c.projections[pk]).toFixed(1)+'</b> '+(PE_PROJ_LABEL[pk]||pk)+'</span>'):"";
   var leak=(c.leaks&&c.leaks.length)?('<div class="gai-leak">'+c.leaks[0].text+'</div>'):"";
-  var edge=(c.edge_pct>=0?"+":"")+Number(c.edge_pct).toFixed(1)+"%";
-  var edgeCls=c.edge_pct>=0?"pos":"neg";
+  var bb=c.best_bet;
+  var edge=bb?(bb.side.charAt(0)+" "+bb.line+" · "+(bb.edge_pp>=0?"+":"")+bb.edge_pp+"%"):"no line";
+  var edgeCls=bb?(bb.edge_pp>=0?"pos":"neg"):"";
   var posLab=c.pos||(c.type==="pitcher"?"SP":(c.type==="batter"?"BAT":""));
   var ctx=c.opp?(" vs "+c.opp):(c.pitcher?(" vs "+c.pitcher):"");
   var sub=(posLab?posLab:"")+(c.team?((posLab?" · ":"")+c.team):"")+ctx;
@@ -7717,10 +7796,11 @@ function gaImpactCard(c){
       '<div class="gai-id"><div class="gai-nm">'+c.player+'</div>'+
         '<div class="gai-sub">'+(sub||"&nbsp;")+'</div></div>'+
       '<div class="gai-sc"><div class="gai-pill '+peScoreCls(c.logic_score)+'">'+Number(c.logic_score).toFixed(1)+'</div>'+
-        '<div class="gai-edge '+edgeCls+'">'+edge+' edge</div></div></div>'+
+        '<div class="gai-edge '+edgeCls+'">'+edge+'</div></div></div>'+
     (proj?('<div class="gai-row">'+proj+'</div>'):"")+leak+'</div>';}
 function renderGameImpact(mountId,d){
   var m=document.getElementById(mountId); if(!m||!d||!d.cards||!d.cards.length)return;
+  try{var _k=(d._sport+"_"+(d.game_id||"")).replace(/[^a-z0-9_]/gi,"_");peValueRescore(d.cards,(d.props&&d.props.length)?d.props:(typeof _peProps==="function"?_peProps(_k):[]));}catch(e){}
   var top=d.cards.slice().sort(function(a,b){return (b.logic_score||0)-(a.logic_score||0);}).slice(0,4);
   m.innerHTML='<div class="ga-h">Impact players · biggest edges</div><div class="gai-grid">'+
     top.map(gaImpactCard).join("")+'</div>'+

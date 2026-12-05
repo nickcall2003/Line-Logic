@@ -78,7 +78,19 @@ def log_props(db, sport, game_ref, props, when=None):
             if not player or not stat or line is None or proj is None:
                 continue
             lean = "OVER" if float(proj) > float(line) else "UNDER"
+            # Dec 2026: with both prices posted, grade the CALIBRATED best side
+            # (raw mean projections leaned OVER far too often; see prop_value).
+            if p.get("over_odds") is not None and p.get("under_odds") is not None:
+                try:
+                    import prop_value as _PV
+                    _ev = _PV.evaluate(proj, line, stat, p.get("over_odds"), p.get("under_odds"),
+                                       p.get("over_best_odds"), p.get("under_best_odds"))
+                    if _ev:
+                        lean = _ev["side"]
+                except Exception:
+                    pass
             odds = p.get("over_odds") if lean == "OVER" else p.get("under_odds")
+            other = p.get("under_odds") if lean == "OVER" else p.get("over_odds")
             existing = db.execute(
                 select(PropResult).where(
                     PropResult.sport == sport, PropResult.game_ref == str(game_ref),
@@ -90,11 +102,15 @@ def log_props(db, sport, game_ref, props, when=None):
                     existing.projection = float(proj)
                     existing.lean = lean
                     existing.odds = odds
+                    try:
+                        existing.other_odds = other
+                    except Exception:
+                        pass
                 continue
             db.add(PropResult(
                 sport=sport, game_ref=str(game_ref), settled_date=when,
                 player=player, stat=stat, line=float(line), projection=float(proj),
-                lean=lean, odds=odds, actual=None, correct=None))
+                lean=lean, odds=odds, other_odds=other, actual=None, correct=None))
             n += 1
         except Exception:
             continue

@@ -129,6 +129,7 @@ def init_db() -> None:
         ("pick_results", "subcat", "TEXT"),
         ("odds_snapshot", "prob", "REAL"),
         ("odds_snapshot", "subcat", "TEXT"),
+        ("prop_results", "other_odds", "INTEGER"),
     )
     try:
         from sqlalchemy import text

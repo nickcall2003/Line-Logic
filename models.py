@@ -225,6 +225,7 @@ class PropResult(Base):
     actual: Mapped[float | None] = mapped_column(Float, nullable=True)   # what they did
     correct: Mapped[bool | None] = mapped_column(nullable=True)          # lean hit? (None = push)
     odds: Mapped[int | None] = mapped_column(nullable=True)    # price on the leaned side
+    other_odds: Mapped[int | None] = mapped_column(nullable=True)  # price on the other side (no-vig math)
 
     __table_args__ = (UniqueConstraint("sport", "game_ref", "player", "stat",
                                        name="uq_prop_ref"),)
