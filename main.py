@@ -1233,6 +1233,17 @@ async def lifespan(app: FastAPI):
                     except Exception as e:
                         _ELO_BUILD["running"] = False
                         print(f"[elo] auto-rebuild {sp} failed: {e}")
+                # NBA injury weights by real scoring (a star out costs more than
+                # a bench player): rebuild daily in season.
+                try:
+                    up = "/data/nba_usage.json"
+                    uage = (_t.time() - os.path.getmtime(up)) / 3600.0 if os.path.exists(up) else None
+                    import espn_elo as _ee
+                    if _ee.in_season("nba") and (uage is None or uage > 24):
+                        r = injuries_usage_build(sport="nba", confirm="yes", season=0)
+                        print(f"[injuries] nba usage rebuilt: {getattr(r, 'body', b'')[:120]}")
+                except Exception as e:
+                    print(f"[injuries] usage rebuild failed: {e}")
                 # (Best Bets warming lives in its own faster loop below.)
                 # NHL goals for/against: refresh from the NHL public API daily
                 # in season (the committed file dated from June 2026).
@@ -2076,7 +2087,10 @@ def injuries_usage_build(sport: str = "nba", confirm: str = "", season: int = 0)
     if not league:
         return JSONResponse({"error": f"usage build only supports nba right now"}, status_code=400)
     import espn_provider as ep, injuries, json as _json
-    yr = season or dt.date.today().year
+    _t0 = dt.date.today()
+    # ESPN labels an NBA season by the year it ENDS (2026-27 = 2027); the old
+    # default read LAST season's scoring all fall.
+    yr = season or (_t0.year + 1 if _t0.month >= 10 else _t0.year)
     url = (f"https://site.web.api.espn.com/apis/common/v3/sports/"
            f"{league[0]}/{league[1]}/statistics/byathlete")
     usage = {}

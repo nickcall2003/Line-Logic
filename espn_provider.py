@@ -413,8 +413,15 @@ def get_games(sport: str, date: dt.date, force_live=False):
                 newp, rinfo = _sch.adjust(sport, pred.get("prob_home"),
                                           h.get("team_id"), a.get("team_id"), date)
                 if rinfo:
+                    _oldp = pred.get("prob_home")
                     pred["prob_home"] = newp
                     pred["rest"] = rinfo
+                    # carry the rest edge into the MARGIN too (spread picks read
+                    # the margin): dp -> points via the margin spread's density
+                    _sig = {"nba": 11.5, "wnba": 11.0, "ncaab": 12.0, "nfl": 13.0,
+                            "ncaaf": 16.0}.get(sport)
+                    if _sig and _oldp is not None and pred.get("exp_margin") is not None:
+                        pred["exp_margin"] = round(pred["exp_margin"] + (newp - _oldp) * _sig * 2.5066, 1)
         except Exception:
             pass
         status = _status(comp)
