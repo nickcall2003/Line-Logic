@@ -166,7 +166,10 @@ def accuracy(days: int = 30):
                     at_priced += 1
                     # CLV: did we get a better price than the close? (lower implied
                     # prob at our taken line than at the close = we beat the market)
-                    if r.close_odds is not None and abs(r.close_odds) >= 100:
+                    # A price that never moved is no CLV evidence either way
+                    # (soccer, with no line snapshots, showed "CLV 0%").
+                    if (r.close_odds is not None and abs(r.close_odds) >= 100
+                            and r.close_odds != r.taken_odds):
                         beat = _imp(r.taken_odds) < _imp(r.close_odds)
                         a["clv_tot"] += 1
                         at_clv_tot += 1
@@ -216,6 +219,9 @@ def accuracy(days: int = 30):
 
 
 # ---- calibration ----
+VALUE_RULES_FROM = dt.datetime(2026, 12, 5)   # Free Picks / Best Bets became value plays
+
+
 @router.get("/api/results/recent")
 def recent_results(days: int = 5):
     """Public: recent graded picks grouped by day \u2014 the honest receipts."""
@@ -251,6 +257,8 @@ def recent_results(days: int = 5):
             return None
         if abs(r.taken_odds) < 100 or abs(r.close_odds) < 100:
             return None
+        if float(r.taken_odds) == float(r.close_odds):
+            return None              # price never moved: no CLV evidence
         def _imp(o):
             o = float(o)
             return (-o) / ((-o) + 100.0) if o < 0 else 100.0 / (o + 100.0)
@@ -509,7 +517,8 @@ def edges_diag(sport: str = "tennis", days: int = 3650):
                 if edge >= 0.05:
                     edge_5["n"] += 1; edge_5["wins"] += won; edge_5["units"] += pl
             # CLV: did we get a better number than the close?
-            if r.close_odds is not None and abs(r.close_odds) >= 100:
+            if (r.close_odds is not None and abs(r.close_odds) >= 100
+                    and float(r.close_odds) != float(o)):
                 clv_total += 1
                 if _implied(o) < _implied(float(r.close_odds)):
                     clv_beat += 1
@@ -565,7 +574,8 @@ def edges_simulate(days: int = 3650, sport: str | None = None):
         won = bool(r.correct)
         pl = min(1.0 / imp - 1.0, _WIN_CAP) if won else -1.0
         beat = None
-        if r.close_odds is not None and abs(r.close_odds) >= 100:
+        if (r.close_odds is not None and abs(r.close_odds) >= 100
+                and float(r.close_odds) != float(r.taken_odds)):
             beat = imp < _implied(float(r.close_odds))
         pool.append((_calibrate(r.sport, prob) - imp, won, pl, beat))
 
@@ -597,7 +607,7 @@ def tennis_tours():
         rows = db.query(PickResult).filter(PickResult.sport == "tennis").all()
 
     def blank():
-        return {"n": 0, "wins": 0, "priced": 0, "units": 0.0, "clv_beat": 0, "clv_total": 0}
+        return {"n": 0, "wins": 0, "priced": 0, "pwins": 0, "units": 0.0, "clv_beat": 0, "clv_total": 0}
 
     def add(bucket, r, won):
         bucket["n"] += 1
@@ -605,8 +615,10 @@ def tennis_tours():
         if r.taken_odds is not None and abs(r.taken_odds) >= 100 and not _is_push(r):
             imp = _implied(float(r.taken_odds))
             bucket["priced"] += 1
+            bucket["pwins"] += 1 if won else 0
             bucket["units"] += min(1.0 / imp - 1.0, _WIN_CAP) if won else -1.0
-            if r.close_odds is not None and abs(r.close_odds) >= 100:
+            if (r.close_odds is not None and abs(r.close_odds) >= 100
+                    and float(r.close_odds) != float(r.taken_odds)):
                 bucket["clv_total"] += 1
                 bucket["clv_beat"] += 1 if imp < _implied(float(r.close_odds)) else 0
 
@@ -624,7 +636,8 @@ def tennis_tours():
                 "win_pct": round(100.0 * b["wins"] / n, 1) if n else None,
                 "units": round(b["units"], 2) if pr else None,
                 "roi_pct": round(100.0 * b["units"] / pr, 1) if pr else None,
-                "priced": pr,
+                "priced": pr, "priced_wins": b["pwins"], "priced_losses": pr - b["pwins"],
+                "priced_win_pct": round(100.0 * b["pwins"] / pr, 1) if pr else None,
                 "clv_beat_pct": round(100.0 * b["clv_beat"] / b["clv_total"], 1) if b["clv_total"] else None}
 
     order = ["ATP", "WTA", "CHALLENGER", "ITF", "EARLIER"]
@@ -683,7 +696,8 @@ def edges_wagers(days: int = 3650, min_edge: float = 0.03, min_sample: int = 25)
         s = by.setdefault(r.sport, blank())
         for b in (s, ov):
             b["n"] += 1; b["wins"] += won; b["units"] += pl
-        if r.close_odds is not None and abs(r.close_odds) >= 100:
+        if (r.close_odds is not None and abs(r.close_odds) >= 100
+                and float(r.close_odds) != float(r.taken_odds)):
             beat = imp < _implied(float(r.close_odds))
             for b in (s, ov):
                 b["clv_total"] += 1; b["clv_beat"] += 1 if beat else 0
@@ -863,8 +877,13 @@ def picks_record(view: str = "free", date: str | None = None):
     tw, tl, items = tally(d0, d1)
     tt = tw + tl
 
-    # rolling 30 days
+    # rolling 30 days -- but never before the value rules (Dec 5 2026): earlier
+    # Free Picks / Best Bets were the likeliest winners at no-market chalk prices,
+    # and a 90%+ hit rate on those says nothing about beating a sportsbook.
     m0 = dt.datetime.combine(target - dt.timedelta(days=30), dt.time.min)
+    since = None
+    if m0 < VALUE_RULES_FROM:
+        m0, since = VALUE_RULES_FROM, VALUE_RULES_FROM.date().isoformat()
     mw, ml, _ = tally(m0, d1)
     mt = mw + ml
 
@@ -872,7 +891,7 @@ def picks_record(view: str = "free", date: str | None = None):
         "view": view, "date": target.isoformat(),
         "today": {"wins": tw, "losses": tl, "total": tt,
                   "hit_rate": round(100 * tw / tt) if tt else None, "items": items},
-        "month": {"wins": mw, "losses": ml, "total": mt,
+        "month": {"wins": mw, "losses": ml, "total": mt, "since": since,
                   "hit_rate": round(100 * mw / mt) if mt else None},
     }
 

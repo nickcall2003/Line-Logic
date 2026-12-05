@@ -2284,6 +2284,38 @@ def push_stats():
                          "queued": len(push._load_queue()), "pywebpush": lib})
 
 
+@app.get("/api/admin/free-relock")
+def free_relock(date: str = "", confirm: str = ""):
+    """Rebuild a day's locked Free Picks under the current rules, only if none of
+    the locked games has started (a set locked by older code — e.g. no-market
+    chalk — is replaced before anything is graded). Preview by default."""
+    from models import LockedPickSet, PickLog
+    target = dt.date.fromisoformat(date) if date else dt.date.today()
+    d0 = dt.datetime.combine(target, dt.time.min)
+    with SessionLocal() as db:
+        row = db.query(LockedPickSet).filter_by(view="free", pick_date=d0).first()
+        if row is None:
+            return JSONResponse({"note": "no locked set for that day"})
+        old = json.loads(row.payload)
+        started = [p for p in old if _pick_result_status(p["sport"], str(p["id"])) is not None
+                   or str(p.get("status") or "").lower() in ("live", "finished")]
+        info = {"date": target.isoformat(), "locked": [f"{p['sport']} {p.get('pick')} ({p.get('market_odds')})" for p in old],
+                "started": len(started)}
+        if started:
+            return JSONResponse(dict(info, refused="a locked pick has already started or settled"))
+        if confirm != "yes":
+            return JSONResponse(dict(info, preview=True, note="append &confirm=yes to rebuild"))
+        with open(f"/data/free_relock_{target.isoformat()}.json", "w") as f:
+            f.write(row.payload)
+        db.delete(row)
+        db.query(PickLog).filter(PickLog.view == "free", PickLog.shown_date == d0).delete()
+        db.commit()
+    out = free_picks(target.isoformat())
+    picks = out.get("picks") if isinstance(out, dict) else None
+    return JSONResponse(dict(info, rebuilt=[f"{p['sport']} {p.get('pick')} ({p.get('market_odds')}, edge {p.get('edge_pct')})"
+                                            for p in (picks or [])]))
+
+
 @app.get("/api/admin/relock-spreads")
 def relock_spreads(date: str = "", confirm: str = "", undo: str = ""):
     """One-off repair: spread plays posted before Dec 5 ~12:15 UTC locked the
@@ -3379,6 +3411,17 @@ def _attach_odds(sport, games):
 
 def _attach_odds_one(sport, g):
     _attach_odds_one_inner(sport, g)
+    # Same treatment as the board, whichever source priced the game: the
+    # Odds-API path used to return before anchoring, so a game's detail page
+    # showed the raw margin (HOU by 31.8) while its board card showed 28.1.
+    if g.get("odds") and not g.get("anchored"):
+        try:
+            import market_anchor
+            market_anchor.anchor_game(sport, g)
+        except Exception:
+            pass
+    if g.get("odds"):
+        _blend_ml_market(sport, g)
     _attach_ats_picks(sport, [g])
     _lock_pregame(sport, [g])
     return g
@@ -3684,7 +3727,46 @@ def _attach_ats_picks(sport, games):
         except Exception:
             pass
     _log_ats_plays(sport, games)
+    _attach_posted_spreads(sport, games)
     return games
+
+
+def _attach_posted_spreads(sport, games):
+    """g['ats_pick']['posted']: the official spread play for this game (side and
+    the number it was posted at, graded at that number), so the board shows the
+    same play and result as Today's Plays and the official record."""
+    try:
+        import ats as _ats
+        from models import ATSPlay, ATSResult
+        refs = [str(g.get("id")) for g in games if g.get("ats_pick")]
+        if not refs:
+            return
+        with SessionLocal() as db:
+            plays = {p.ref: p for p in db.query(ATSPlay).filter(
+                ATSPlay.sport == sport, ATSPlay.ref.in_(refs),
+                ATSPlay.logged_at >= _ats.OFFICIAL_CUTOVER).all()}
+            margins = {str(r): m for r, m in db.query(ATSResult.ref, ATSResult.actual_margin).filter(
+                ATSResult.sport == sport, ATSResult.ref.in_(list(plays))).all()} if plays else {}
+        for g in games:
+            ref = str(g.get("id"))
+            p = plays.get(ref)
+            if p is None:
+                continue
+            line = p.open_spread if p.side == "home" else -p.open_spread
+            team = (g.get("home") if p.side == "home" else g.get("away")) or {}
+            am = margins.get(ref)
+            sc = g.get("score") or {}
+            if am is None and g.get("status") == "finished" and sc.get("home") is not None \
+                    and sc.get("away") is not None:
+                am = float(sc["home"]) - float(sc["away"])
+            res = _ats.grade(p.open_spread, am, p.side)[0] if am is not None else None
+            g["ats_pick"]["posted"] = {
+                "side": p.side, "team": team.get("name"), "abbr": team.get("abbr"),
+                "line": round(line, 1), "line_str": _fmt_spread(line),
+                "cover_prob": round(p.cover_prob, 3), "edge_pct": round(p.edge_pct, 1),
+                "posted_at": p.logged_at.isoformat() + "Z", "result": res}
+    except Exception as e:
+        print(f"[ats] posted attach {sport} failed: {e}")
 
 
 def _log_ats_plays(sport, games, picks=None):
@@ -5633,8 +5715,11 @@ def _long_reason(p):
         pdw = round((ctx.get("prob_draw") or 0) * 100)
         opp_pct = round(((ctx.get("prob_away") if is_home else ctx.get("prob_home")) or 0) * 100)
         where = "at home" if is_home else "on the road"
-        s.append(f"In {lg}, the model makes {name} a {pct}% pick to win {where}, "
-                 f"with the draw at {pdw}% and {opp} at {opp_pct}%.")
+        s.append(f"In {lg}, {name} are a {pct}% pick to win {where}, "
+                 f"with the draw at {pdw}% and {opp} at {opp_pct}%"
+                 + (" — the sportsbook market's own three-way price with the margin removed, "
+                    "which has out-predicted every goals model we've tested." if ctx.get("market_home") is not None
+                    else "."))
         eh, ea = ctx.get("exp_goals_home"), ctx.get("exp_goals_away")
         if eh is not None and ea is not None:
             mine, theirs = (eh, ea) if is_home else (ea, eh)
@@ -5642,12 +5727,6 @@ def _long_reason(p):
                     else f" — and {name} keep the expected-goals edge even away from home.")
             s.append(f"The goals model projects about {mine} for {name} versus {theirs} for "
                      f"{opp}, from each side's scoring and conceding rates{tail}")
-        if is_home:
-            s.append(f"Home advantage is a real, measured edge here — familiar pitch, the "
-                     f"crowd, and no travel — stacked on top of {name}'s underlying form.")
-        else:
-            s.append(f"Being favored on the road means {name} grade out clearly stronger than "
-                     f"{home}; the model only tilts away when that gap is large enough to beat home edge.")
         hr, ar = ctx.get("home_record"), ctx.get("away_record")
         if hr or ar:
             s.append(f"Form and standing: {home} {hr or 'n/a'}, {away} {ar or 'n/a'}.")
@@ -5658,18 +5737,24 @@ def _long_reason(p):
         s.append(f"Confidence: {p['confidence']}. Soccer carries genuine draw risk, so this is a "
                  f"moneyline lean rather than a lock — the three-way split shows how much the "
                  f"draw absorbs.")
-    else:  # nba / nfl
-        league = p["sport"].upper()
+    else:  # team sports on the moneyline (NHL, women's college hoops, ...)
+        league = {"wncaab": "women's college basketball", "nhl": "NHL", "ncaab": "college basketball",
+                  "ncaaf": "college football", "nba": "NBA", "nfl": "NFL",
+                  "wnba": "WNBA"}.get(p["sport"], p["sport"].upper())
         s.append(f"The model makes {name} a {pct}% {league} favorite.")
         if ctx.get("fav_record") and ctx.get("dog_record"):
             s.append(f"Season records: {ctx.get('fav_name','the favorite')} at {ctx['fav_record']} "
                      f"versus {ctx.get('dog_name','the opponent')} at {ctx['dog_record']}.")
         if ctx.get("exp_margin") is not None:
             mg = abs(ctx["exp_margin"])
-            s.append(f"The projected scoring margin is roughly {mg:.0f} point{'s' if mg != 1 else ''}, "
-                     f"derived from an Elo rating seeded by record and adjusted for home advantage.")
-        s.append(f"Confidence: {p['confidence']}. (This v1 model does not yet include injuries "
-                 f"or rest; treat those as your own final check.)")
+            unit = "goal" if p["sport"] == "nhl" else "point"
+            how = {"nhl": "from each team's goals for and against and the probable goalies, "
+                          "blended toward the market price",
+                   "wncaab": "from team ratings built on this season's results, with home court"}.get(
+                p["sport"], "from team ratings built on this season's results, adjusted for "
+                            "home advantage, rest and injuries")
+            s.append(f"The projected margin is about {mg:.1f} {unit}{'s' if mg != 1 else ''}, {how}.")
+        s.append(f"Confidence: {p['confidence']}.")
     return " ".join(s)
 
 
@@ -5959,50 +6044,43 @@ def _hot_save_all(store):
 
 @app.get("/api/picks/hot")
 def hot_pick(date: str | None = None):
-    """Single best edge across all sports — the 'Hot Pick of the Day'. LOCKED:
-    the first qualifying pick found for a given day is saved and served for the
-    rest of that day, so it never swaps to a new game when an earlier one ends.
-    Persisted on the data volume, so a redeploy can't change it either."""
+    """'Hot Pick of the Day' = the biggest-edge play we actually POSTED today (so
+    it always matches Today's Plays, its price and its stake). Locked once
+    chosen and persisted on the data volume; replaced only if the locked pick
+    isn't a posted play (e.g. chosen by older rules) and nothing has graded."""
     target = dt.date.fromisoformat(date) if date else dt.date.today()
     iso = target.isoformat()
     store = _hot_load_all()
-    if iso in store:
-        pick = dict(store[iso])
-        _hot_attach_result(pick)
-        return {"date": iso, "pick": pick, "locked": True}
-    _ensure_day(target)
-    plays = [p for p in _gather_plays(target) if _as_spread_play(p)]
-    best = None
-    for p in plays:
-        try:
-            _enrich_odds(p)
-        except Exception:
-            continue
-        edge = p.get("edge_pct")
-        prob = p.get("prob") or 0
-        if not _is_value_play(p):
-            continue
-        mo = p.get("market_odds")
-        cand = {
-            "sport": p["sport"], "pick": p.get("pick"), "match": p.get("match"),
-            "prob": prob, "edge_pct": edge, "market_odds": mo,
-            "fair_odds": p.get("fair_odds"), "event_time": p.get("event_time"),
-            "kelly_units": _kelly_units(prob, mo) if mo is not None else None,
-            "line_move": p.get("line_move"),
-            "id": p.get("id"), "confidence": p.get("confidence"),
-            "kind": p.get("kind"),
-        }
-        if best is None or edge > best["edge_pct"]:
-            best = cand
-    # Lock the first real pick of the day so it stops moving.
-    if best is not None:
-        store[iso] = best
-        for old in sorted(store)[:-10]:        # keep ~10 days of history
-            store.pop(old, None)
-        _hot_save_all(store)
-    pick = best
+    day = dt.datetime.combine(target, dt.time.min)
+    try:
+        from models import PostedPlay
+        with SessionLocal() as db:
+            rows = db.query(PostedPlay).filter(PostedPlay.play_date == day).all()
+            posted = {(r.sport, str(r.ref)): r for r in rows}
+            cur = store.get(iso)
+            if cur and (cur.get("sport"), str(cur.get("id"))) in posted:
+                pick = dict(cur)
+                _hot_attach_result(pick)
+                return {"date": iso, "pick": pick, "locked": True}
+            pend = [r for r in rows if _posted_result(db, r) is None]
+            if not pend:
+                return {"date": iso, "pick": None, "locked": False}
+            best = max(pend, key=lambda r: r.edge_pct)
+            pick = {"sport": best.sport, "pick": best.pick, "match": best.match,
+                    "prob": round(best.prob, 3), "edge_pct": round(best.edge_pct, 1),
+                    "market_odds": best.price, "line": best.line, "kind": best.kind,
+                    "event_time": best.event_time, "kelly_units": best.stake_u,
+                    "id": best.ref, "posted_at": best.posted_at.isoformat() + "Z"}
+    except Exception as e:
+        print(f"[hot] failed: {e}")
+        return {"date": iso, "pick": None, "locked": False}
+    store[iso] = pick
+    for old in sorted(store)[:-10]:
+        store.pop(old, None)
+    _hot_save_all(store)
+    pick = dict(pick)
     _hot_attach_result(pick)
-    return {"date": iso, "pick": pick, "locked": bool(best)}
+    return {"date": iso, "pick": pick, "locked": True}
 
 
 def _hot_attach_result(pick):
@@ -6010,6 +6088,19 @@ def _hot_attach_result(pick):
     tag it win/loss so the card can show the result and fire confetti."""
     if not pick or pick.get("id") is None:
         return
+    try:
+        from models import PostedPlay
+        with SessionLocal() as db:
+            pp = db.query(PostedPlay).filter_by(sport=pick["sport"], ref=str(pick["id"]),
+                                                kind=pick.get("kind") or "moneyline").first()
+            if pp is not None:
+                r = _posted_result(db, pp)
+                if r in ("win", "loss", "push"):
+                    pick["result"] = r
+                    pick["settled"] = True
+                return
+    except Exception:
+        pass
     if pick.get("kind") == "spread":
         r = _ats_result_status(pick["sport"], str(pick["id"]))
         if r in ("win", "loss", "push"):
@@ -6091,6 +6182,8 @@ def _clv_proven_sports(min_n: int = 30, min_clv: float = 50.0):
                     continue
                 if r.close_odds is None or abs(r.close_odds) < 100:
                     continue
+                if r.close_odds == r.taken_odds:
+                    continue          # price never moved: no CLV evidence
                 n[r.sport] += 1
                 if american_to_prob(r.taken_odds) < american_to_prob(r.close_odds):
                     beat[r.sport] += 1

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=51">
+<link rel="stylesheet" href="/app.css?v=52">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -657,8 +657,8 @@ font-family:var(--body);color:var(--fg)}
   </main>
   <section class="detail" id="detail"></section>
   <footer>
-    Model picks the higher-probability player; &#10003; = pick won, &#10007; = pick lost. Times shown in Central.
-    Not betting advice. <span style="opacity:.4">build v76</span>
+    &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v3.7</span>
   </footer>
 </div>
 <script>
@@ -825,7 +825,8 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v3.6";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v3.7";   // keep in step with CHANGELOG[0].v
+try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
   if(!_lastFetch) return "";
@@ -863,7 +864,7 @@ function _atsBox(k){var a=_atsData&&_atsData.by_sport&&_atsData.by_sport[k];
   var acc=(_accData&&_accData.by_sport&&_accData.by_sport[k])||{};
   return {_ats:true,alltime_wins:a.covers||0,alltime_losses:a.no_covers||0,wins_30d:a30.covers||0,losses_30d:a30.no_covers||0,
     units_at:atsUnits(a),units_30d:(a30.graded?atsUnits(a30):null),roi_at:atsRoi(a),roi_30d:(a30.graded?atsRoi(a30):null),
-    clv_at_pct:acc.clv_at_pct,today_wins:acc.today_wins,today_losses:acc.today_losses};}
+    clv_at_pct:null,today_wins:acc.today_wins,today_losses:acc.today_losses};}   // moneyline CLV says nothing about spread plays
 function boxStat(k){var acc=(_accData&&_accData.by_sport&&_accData.by_sport[k])||null;
   if(isAtsSport(k)){var b=_atsBox(k);if(b)return b;}
   return acc;}
@@ -894,7 +895,11 @@ function renderAccuracy(){if(!_accData)return;
   // last-30d record / units / ROI, with CLV in the header. One source
   // (/api/accuracy), same +10u cap and tour rules as the Track Record page.
   var stat,sportLab;
-  if(view==="sport"){stat=boxStat(sport);sportLab=(SPORT_LABEL[sport]||sport.toUpperCase())+(isAtsSport(sport)&&stat&&stat._ats?" · ATS":"");}
+  if(view==="sport"){stat=boxStat(sport);sportLab=(SPORT_LABEL[sport]||sport.toUpperCase())+(isAtsSport(sport)&&stat&&stat._ats?" · ATS":"");
+    // spread sports: "Today" = today's spread results on this board, same as the Day ATS bubble
+    if(stat&&stat._ats){var _c=0,_n=0;
+      if(ymd(selected)===ymd(new Date()))(teamGames||[]).forEach(function(g){var r=atsGameResult(g);if(r==="cover"){_c++;_n++;}else if(r==="no")_n++;});
+      stat=Object.assign({},stat,{today_wins:_c,today_losses:_n-_c});}}
   else{stat=boxOverall();sportLab="Overall";}
   var tb=document.getElementById("tb-rec");
   if(tb){var tw=(stat&&stat.today_wins)||0,tl=(stat&&stat.today_losses)||0;tb.textContent=(tw||tl)?(tw+"–"+tl):"—";tb.className="tb-rec "+(tw>tl?"pos":(tl>tw?"neg":""));}
@@ -1417,6 +1422,7 @@ async function loadTeam(sp){
       if(g&&g.length){selected=d;teamGames=g;break;}
     }
   }
+  (teamGames||[]).forEach(function(g){calDisplay(sp,g);});
   window._lastTeamLoad={sport:sp,date:ymd(selected),count:(teamGames||[]).length};
   for(const k in byId)delete byId[k];
   (teamGames||[]).forEach(g=>byId[sp+g.id]=g);}
@@ -1433,19 +1439,37 @@ function atsRoi(b){var u=atsUnits(b),n=b?(b.graded||0):0;return n?Math.round(100
 // Graded result for one game's ATS pick: from the server once graded, else
 // computed from the final score against the same opening number.
 function atsGameResult(g){var a=g&&g.ats_pick;if(!a)return null;
+  if(a.posted&&a.posted.result)return a.posted.result;   // the official play, graded at its posted number
   if(a.result)return a.result;
   if(g.status!=="finished"||!g.score||g.score.home==null||g.score.away==null||a.line==null)return null;
   var m=(a.side==="home"?(g.score.home-g.score.away):(g.score.away-g.score.home))+a.line;
   return m>0?"cover":(m<0?"no":"push");}
+// The spread line on a board card. Order of truth: the official posted play (the
+// number it was locked at) > the model's pick at the line on the board now >
+// the pick against the opener (finished games with no posted play).
+function atsShown(g){var a=g&&g.ats_pick;if(!a)return null;
+  if(a.posted)return {k:"posted",side:a.posted.side,nm:a.posted.abbr||a.posted.team||"",line:a.posted.line,line_str:a.posted.line_str,cp:a.posted.cover_prob,edge:a.posted.edge_pct,suspect:false};
+  if(g.status!=="finished"&&g.status!=="live"&&a.now&&a.now.cover_prob!=null)
+    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect};
+  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect};}
+function atsIsPlay(g){var a=g&&g.ats_pick;if(!a)return false;if(a.posted)return true;
+  var s=atsShown(g);return !!(s&&s.k==="now"&&!s.suspect&&s.edge>=2);}
 function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return "";
-  var nm=a.abbr||a.team||"",cp=Math.round(a.cover_prob*100),res=atsGameResult(g);
-  var moved="";
-  if(a.cur_line!=null&&a.line!=null&&a.cur_line!==a.line){
-    var our=a.cur_line<a.line;   // the side now lays more / gets fewer points: market moved toward our pick
-    moved=' <span class="ats-now">now '+a.cur_line_str+'</span><span class="ats-mv '+(our?"ok":"no")+'" title="'+(our?"The market has moved toward the model\u2019s side since the open (closing-line value)":"The market has moved away from the model\u2019s side since the open")+'">'+(our?"\u2197 moving our way":"\u2198 moving against")+'</span>';}
-  var tag=res==="cover"?'<span class="ats-res ok">✓ Covered</span>':res==="no"?'<span class="ats-res no">✗ No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
-  var flag=(a.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
-  return '<div class="ats-line"><span class="ats-k">Spread pick</span><b>'+nm+' '+a.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+moved+flag+tag+'</div>';}
+  var s=atsShown(g),cp=Math.round((s.cp||0)*100),res=atsGameResult(g),fin=g.status==="finished";
+  var lab=s.k==="posted"?"Posted play":(atsIsPlay(g)?"Spread play":"Spread pick");
+  var extra="";
+  if(!fin&&a.cur_line!=null){
+    // where the market is now, from this pick's side
+    var curSide=(s.side===a.side)?a.cur_line:-a.cur_line;
+    if(s.k==="posted"&&Math.abs(curSide-s.line)>=0.5){
+      var our=curSide<s.line;
+      extra=' <span class="ats-now">now '+fmtSpread(curSide)+'</span><span class="ats-mv '+(our?"ok":"no")+'" title="'+(our?"The line has moved toward this play since it was posted (closing-line value)":"The line has moved against this play since it was posted")+'">'+(our?"\u2197 moving our way":"\u2198 moving against")+'</span>';}
+    else if(s.k==="now"&&s.side===a.side&&a.line_str&&a.line_str!==s.line_str){
+      extra=' <span class="ats-now" title="The opening line">opened '+a.line_str+'</span>';}}
+  var tag=res==="cover"?'<span class="ats-res ok">\u2713 Covered</span>':res==="no"?'<span class="ats-res no">\u2717 No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
+  var flag=(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
+  return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+extra+flag+tag+'</div>';}
+function fmtSpread(x){if(x==null)return "";x=Math.round(x*2)/2;return x===0?"PK":(x>0?"+"+x:String(x));}
 function teamDayStats(list){let p=0,c=0;
   if(isAtsSport(sport)){list.forEach(function(g){var r=atsGameResult(g);if(r==="cover"||r==="no"){p++;if(r==="cover")c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0,ats:true};}
   list.forEach(g=>{if(g.winner){p++;const pick=g.prob_home>=0.5?"home":"away";if(pick===g.winner)c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0};}
@@ -1795,11 +1819,17 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   // sport-specific middle line under the matchup
   let proj="";
   if(sport==="mlb")proj='<div class="proj-line"><span class="pr">'+g.away.abbr+' <b>'+g.exp_runs_away+'</b></span> proj runs <span class="pr"><b>'+g.exp_runs_home+'</b> '+g.home.abbr+'</span></div>';
-  else if(g.exp_margin!=null){const fav=g.prob_home>=0.5?g.home.abbr:g.away.abbr;proj='<div class="proj-line">proj margin <span class="pr"><b>'+fav+" -"+Math.abs(g.exp_margin)+'</b></span></div>';}
-  // model price always; market + edge + book count when a line exists
-  const edgeLine=edgeLineHTML(g,g.prob_home);
+  else if(g.exp_margin!=null){const fav=(g.exp_margin>0||(g.exp_margin===0&&g.prob_home>=0.5))?g.home.abbr:g.away.abbr;
+    var _mk="";
+    if(isAtsSport(sport)&&g.odds&&g.odds.spread_home!=null){var _sh=g.odds.spread_home,_mf=_sh<=0?g.home.abbr:g.away.abbr;
+      var _nb=(typeof g.odds.books==="number")?g.odds.books:0;
+      _mk=' <span class="pl-note">\u00b7 market '+(Math.abs(_sh)<0.25?"PK":_mf+" "+fmtSpread(-Math.abs(_sh)))+(_nb?' ('+_nb+' books)':'')+'</span>';}
+    proj='<div class="proj-line">proj margin <span class="pr"><b>'+(Math.abs(g.exp_margin)<0.5?"Pick\u2019em":fav+" by "+Math.abs(g.exp_margin))+'</b></span>'+_mk+'</div>';}
+  // moneyline sports: model price, market and edge. Spread sports: the spread
+  // line above IS the bet, so no competing moneyline "edge" on the card.
+  const edgeLine=isAtsSport(sport)?(g.exp_margin==null||!g.odds||g.odds.spread_home==null?'<div class="edge-line"><span class="el-none">Awaiting market</span></div>':''):edgeLineHTML(g,g.prob_home);
   var _ap=g.ats_pick,_chip;
-  if(isAtsSport(sport)){_chip=(_ap&&!_ap.suspect&&_ap.edge_pct>=2&&!fin)?'<span class="wchip w-'+(_ap.edge_pct>=5?"high":"medium")+'" title="Posted spread play">Play</span>':'';}
+  if(isAtsSport(sport)){var _sh=atsShown(g);_chip=(_ap&&!fin&&atsIsPlay(g))?'<span class="wchip w-'+((_sh&&_sh.edge>=5)?"high":"medium")+'" title="'+(_ap.posted?"Posted spread play":"Qualifies as a spread play at the current line")+'">Play</span>':'';}
   else _chip=(g.edge_pct!=null&&!isNaN(g.edge_pct)&&g.edge_pct>=2&&g.edge_pct<=15&&!fin)?wagerChipC(g.confidence,g.edge_pct):'';   // a stake chip only on a real edge
   return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+'</span>'+lc+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
     '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+injuryNoteHTML(g)+
@@ -1808,7 +1838,7 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
 function renderTabsTeam(){const liveCount=teamGames.filter(g=>g.status==="live").length;const savedCount=teamGames.filter(g=>isWatched(g.id)).length;const el=document.getElementById("tabs");el.innerHTML="";
   [["all","All games"],["live","Live "+(liveCount?'<span class="lv">('+liveCount+')</span>':"")],["saved","★ Saved"+(savedCount?' <span class="lv">('+savedCount+')</span>':"")]].forEach(p=>{
     const b=document.createElement("button");b.className="tab"+(tabMode===p[0]?" active":"");b.innerHTML=p[1];b.onclick=()=>{tabMode=p[0];renderTeam();};el.appendChild(b);});appendSortToggle(el);}
-function renderTeam(){renderDatebar();renderTabsTeam();
+function renderTeam(){renderDatebar();renderTabsTeam();try{renderAccuracy();}catch(e){}
   const s=teamDayStats(teamFiltered());
   document.getElementById("bubbles").innerHTML='<div class="bubble"><div class="num">'+teamFiltered().length+'</div><div class="lab">Games</div></div>'+
     '<div class="bubble won"><div class="num">'+s.c+'</div><div class="lab">'+(s.ats?"Covered":"Correct")+'</div></div>'+
@@ -1836,7 +1866,10 @@ function renderTeam(){renderDatebar();renderTabsTeam();
       big.forEach(g=>{const el=document.createElement("div");el.className="card big"+(g.status==="live"?" live":"");el.innerHTML=teamCardHTML(g);_paintGameCard(el,g);el.onclick=()=>openFn(g.id);list.appendChild(el);});
       const h2=document.createElement("div");h2.className="section-h";h2.textContent="All games";list.appendChild(h2);}}
   ordered.forEach(g=>{const el=document.createElement("div");const fin=g.status==="finished";
-    let cls="card";if(fin&&g.winner){const pick=g.prob_home>=0.5?"home":"away";cls+=pick===g.winner?" correct":" wrong";}else if(g.status==="live")cls+=" live";
+    let cls="card";
+    if(fin&&isAtsSport(sport)){const r=atsGameResult(g);if(r==="cover")cls+=" correct";else if(r==="no")cls+=" wrong";}
+    else if(fin&&g.winner){const pick=g.prob_home>=0.5?"home":"away";cls+=pick===g.winner?" correct":" wrong";}
+    else if(g.status==="live")cls+=" live";
     el.className=cls;el.innerHTML=teamCardHTML(g);_paintGameCard(el,g);el.onclick=()=>openFn(g.id);list.appendChild(el);});
   // Contextual Discord CTA at the bottom of the board — catches visitors who
   // land straight on a sport (e.g. from /nfl-predictions -> /#nfl).
@@ -2065,7 +2098,7 @@ function renderMLBDetail(g){const fin=g.status==="finished",live=g.status==="liv
     '<div style="font-family:Archivo,sans-serif;font-size:16px;line-height:1.6;color:#eef1f5;margin:18px 0 0">'+mp+'</div>'+
     mlbLinesHTML(g)+
     officialsHostHTML("mlb",g.id)+
-    '<div class="note">Starter is each team\u2019s announced probable; bullpen is the team staff ERA. Park &amp; weather scale the run environment for both sides. Lines are the model\u2019s own fair probabilities, not sportsbook numbers. Not betting advice.</div></div>'+depthHTML(g);}
+    '<div class="note">Starter is each team\u2019s announced probable; bullpen is the team staff ERA. Park &amp; weather scale the run environment for both sides. Fair odds are the model\u2019s own; sportsbook prices are labeled with their book. Not betting advice.</div></div>'+depthHTML(g);}
   setDetailHTML('<button class="back" onclick="goBack()">\u2039 Back to games</button>'+head+mvMount("mlb",g.id)+tabs+body);
   if(mlbDetailTab==="prediction")setTimeout(function(){loadOfficials("mlb",g.id,(g.exp_runs_home||0)+(g.exp_runs_away||0));},30);
   if(mlbDetailTab==="prediction")setTimeout(function(){try{loadGameImpact(g.id,"mlb","");}catch(e){}},20);
@@ -2080,7 +2113,7 @@ async function openTeamDetail(id){detailId=sport+id;teamDetailTab="prediction";t
     const cur=byId[sp+id];
     if(cur&&cur.status==="live")refreshTeamDetail(id,sp);
   },10000);}
-async function refreshTeamDetail(id,sp){let g;try{g=await getJSON("/api/"+sp+"/game/"+id+"?date="+ymd(selected));}catch(e){return;}if(detailId!==sp+id||g.error)return;teamGame=g;teamGame._sp=sp;keepScroll(function(){renderTeamDetail(g,sp);});if(teamDetailTab==="box"&&teamBox&&teamBox!=="loading")loadTeamBox(id,sp,true);if(teamDetailTab==="plays")loadTeamPlays(id,sp,true);}
+async function refreshTeamDetail(id,sp){let g;try{g=await getJSON("/api/"+sp+"/game/"+id+"?date="+ymd(selected));}catch(e){return;}if(detailId!==sp+id||g.error)return;calDisplay(sp,g);teamGame=g;teamGame._sp=sp;keepScroll(function(){renderTeamDetail(g,sp);});if(teamDetailTab==="box"&&teamBox&&teamBox!=="loading")loadTeamBox(id,sp,true);if(teamDetailTab==="plays")loadTeamPlays(id,sp,true);}
 function setTeamTab(t){teamDetailTab=t;renderTeamDetail(teamGame,teamGame._sp);
   if(t==="props"&&teamProps===null)loadTeamProps(teamGame.id,teamGame._sp);
   if(t==="box"&&teamBox===null)loadTeamBox(teamGame.id,teamGame._sp);
@@ -2270,17 +2303,23 @@ function coverProbHome(g,sp){
 // including its honest caution that very large edges are usually a stale line.
 function atsVerdict(g){
   var a=g.ats_pick;if(!a||a.cover_prob==null)return null;
-  var nm=a.abbr||a.team||"",side=nm+" "+a.line_str,cp=Math.round(a.cover_prob*1000)/10;
-  var res=atsGameResult(g);
-  if(res==="cover")return {label:"COVERED",cls:"v-edge",side:side,sub:"The model\u2019s spread pick covered the opening number."};
-  if(res==="no")return {label:"NO COVER",cls:"v-pass",side:side,sub:"The model\u2019s spread pick missed the opening number. It stays on the record."};
+  var sh=atsShown(g),nm=sh.nm,side=nm+" "+sh.line_str,cp=Math.round((sh.cp||0)*1000)/10;
+  var res=atsGameResult(g),posted=sh.k==="posted";
+  var num=posted?"the number it was posted at":(sh.k==="now"?"the current number":"the opening number");
+  if(res==="cover")return {label:"COVERED",cls:"v-edge",side:side,sub:(posted?"The posted play covered ":"The model\u2019s spread pick covered ")+num+"."};
+  if(res==="no")return {label:"NO COVER",cls:"v-pass",side:side,sub:(posted?"The posted play missed ":"The model\u2019s spread pick missed ")+num+(posted?". It stays on the record.":".")};
   if(res==="push")return {label:"PUSH",cls:"v-read",side:side,sub:"Landed exactly on the number \u2014 a push, not counted either way."};
-  if(a.suspect)return {label:"CHECK LINE",cls:"v-lean",side:side,sub:"The model is "+a.edge_pts+" off the opening number. Gaps that big have historically lost \u2014 usually injury or lineup news the model can\u2019t see, or a bad line. Not a recommended play."};
-  var edge=Math.round((a.cover_prob-0.5238)*1000)/10;
-  var moved=(a.cur_line_str&&a.cur_line_str!==a.line_str)?" The line is now "+nm+" "+a.cur_line_str+"; the pick is graded at the opener.":"";
-  if(edge<2)return {label:"NO PLAY",cls:"v-pass",side:side,sub:"The model is too close to the spread to beat \u2212110 juice ("+cp+"% to cover). Not a play \u2014 it doesn\u2019t count on the record."+moved};
-  if(edge<5)return {label:"LEAN",cls:"v-lean",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even \u2014 a modest spread edge. Posted play: it counts on the record."+moved};
-  return {label:"STRONG EDGE",cls:"v-edge",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even at \u2212110. Posted play: it counts on the record."+moved};
+  if(sh.suspect)return {label:"CHECK LINE",cls:"v-lean",side:side,sub:"The model is "+(sh.k==="now"&&a.now?a.now.edge_pts:a.edge_pts)+" points off the line. Gaps that big have historically lost \u2014 usually injury or lineup news the model can\u2019t see, or a bad line. Not a recommended play."};
+  var edge=Math.round(((sh.cp||0)-0.5238)*1000)/10;
+  var opened=(sh.k!=="open"&&a.line_str&&sh.side===a.side&&a.line_str!==sh.line_str)?" It opened at "+nm+" "+a.line_str+".":"";
+  if(posted){
+    var t=a.posted.posted_at?new Date(a.posted.posted_at):null;
+    var when=t&&!isNaN(t)?" at "+t.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):"";
+    return {label:edge>=5?"STRONG EDGE":"POSTED PLAY",cls:edge>=5?"v-edge":"v-lean",side:side,
+      sub:"Posted"+when+": the model covers "+cp+"% of the time vs 52.4% break-even at \u2212110. Locked and graded at this number."+opened};}
+  if(edge<2)return {label:"NO PLAY",cls:"v-pass",side:side,sub:"The model is too close to the spread to beat \u2212110 juice ("+cp+"% to cover). Not a play."+opened};
+  if(edge<5)return {label:"LEAN",cls:"v-lean",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even at this number \u2014 a modest spread edge; it posts as a play."+opened};
+  return {label:"STRONG EDGE",cls:"v-edge",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even at \u2212110; it posts as a play."+opened};
 }
 function gameVerdict(g,sp){
   if(!g||g.prob_home==null)return null;
@@ -2327,8 +2366,10 @@ function threeIndicatorsHTML(g,sp){
   var winTeam=g.prob_home>=0.5?g.home:g.away, winP=Math.max(ph,100-ph);
   var win='<div class="ind"><div class="ind-k">Win probability</div><div class="ind-v">'+winP+'%</div><div class="ind-s">'+(winTeam.abbr||winTeam.name)+' to win</div></div>';
   var cover;
-  var cp=coverProbHome(g,sp);
-  if(cp!=null){
+  var cp=coverProbHome(g,sp),_as=(isAtsSport(sp)&&g.ats_pick)?atsShown(g):null;
+  if(_as&&_as.cp!=null){
+    cover='<div class="ind"><div class="ind-k">Cover probability</div><div class="ind-v">'+Math.round(_as.cp*100)+'%</div><div class="ind-s">'+esc2(_as.nm)+' '+_as.line_str+'</div></div>';
+  }else if(cp!=null){
     var homeCovers=cp>=0.5;
     var cTeam=homeCovers?g.home:g.away, cProb=Math.round((homeCovers?cp:1-cp)*100);
     var cLine=homeCovers?g.odds.spread_home:-g.odds.spread_home;
@@ -2338,8 +2379,10 @@ function threeIndicatorsHTML(g,sp){
     cover='<div class="ind dim"><div class="ind-k">Cover probability</div><div class="ind-v">—</div><div class="ind-s">no market line</div></div>';
   }
   var edge=(g.edge_pct!=null&&!isNaN(g.edge_pct))?g.edge_pct:null, bet;
+  if(_as&&_as.cp!=null)edge=Math.round((_as.cp-0.5238)*1000)/10;
+  else if(edge==null&&g.odds){var _fh=g.prob_home>=0.5,_mk=_fh?g.odds.ml_home:g.odds.ml_away;edge=mlPlayEdge(_fh?g.prob_home:1-g.prob_home,_mk);}
   if(edge!=null){
-    var ec=edge>=3?"pos":(edge<=0?"neg":""), verdict=edge>=3?"value":(edge<=0?"no value":"thin");
+    var ec=edge>=2?"pos":(edge<=0?"neg":""), verdict=(edge>=2?"value":(edge<=0?"no value":"thin"))+(_as?" at \u2212110":"");
     bet='<div class="ind"><div class="ind-k">Betting edge</div><div class="ind-v '+ec+'">'+(edge>=0?"+":"")+edge.toFixed(1)+'%</div><div class="ind-s">'+verdict+'</div></div>';
   }else{
     bet='<div class="ind dim"><div class="ind-k">Betting edge</div><div class="ind-v">—</div><div class="ind-s">no price</div></div>';
@@ -2446,6 +2489,16 @@ function insideTheModelHTML(g,sp){
     html+='<details class="itm"'+open+'><summary><span class="itm-n">'+s[0]+'</span><span class="itm-t">'+s[1]+'</span><span class="itm-tag '+tc+'">'+s[2]+'</span></summary><div class="itm-body">'+s[3]+'</div></details>';});
   return html+'</div>';
 }
+function teamModelNote(sp){
+  var m={nba:"Team ratings are rebuilt every day from this season\u2019s results (margin-weighted Elo), then adjusted for home court, rest and injuries \u2014 each absence weighted by the player\u2019s scoring and how long he\u2019s been out.",
+    wnba:"Team ratings from this season\u2019s results (margin-weighted Elo), adjusted for home court, rest and injuries.",
+    nfl:"Team ratings from this season\u2019s results, adjusted for home field, rest and injuries \u2014 the starting quarterback carries the most weight; a backup listed out costs nothing.",
+    ncaaf:"SP+ efficiency ratings blended with this season\u2019s results, adjusted for home field, rest and injuries.",
+    ncaab:"Tempo-free efficiency ratings (points scored and allowed per 100 possessions, refreshed daily), adjusted for home court and rest.",
+    wncaab:"Team ratings from this season\u2019s results, adjusted for home court.",
+    nhl:"Goals for/against by team with the probable starting goalies\u2019 save %, adjusted for injuries, then blended 60% toward the market price (the market has out-predicted hockey models)."}[sp]||"Team ratings from this season\u2019s results, adjusted for home advantage.";
+  var tail=isAtsSport(sp)?" Spread picks compare the model\u2019s margin with the line; a posted play locks the number on the board when it\u2019s posted.":"";
+  return m+tail+" Fair odds are the model\u2019s own; sportsbook prices are labeled with their book. Not betting advice.";}
 function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status==="live";const ph=Math.round(g.prob_home*100),pa=100-ph;
   const sa=g.score&&g.score.away!=null?g.score.away:"",sh=g.score&&g.score.home!=null?g.score.home:"";
   let statTxt=live?'<span class="live-tag"><span class="pulse"></span>'+((g.score&&g.score.detail)||"Live")+'</span>':fin?"Final":(g.event_time||(g.score&&g.score.detail)||"Scheduled");
@@ -2472,7 +2525,7 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
     injuryPanelHTML(g)+
     teamLinesHTML(g)+
     officialsHostHTML(sp,g.id)+
-    '<div class="note">Predictions use an Elo model seeded from season records with home-court/field advantage. Lines are the model\u2019s own fair probabilities, not sportsbook numbers. Not betting advice.</div></div>'+depthHTML(g);}
+    '<div class="note">'+teamModelNote(sp)+'</div></div>'+depthHTML(g);}
   setDetailHTML('<button class="back" onclick="goBack()">\u2039 Back to games</button>'+head+mvMount(sp,g.id)+tabs+body);
   if(teamDetailTab!=="box"&&teamDetailTab!=="props")setTimeout(function(){loadOfficials(sp,g.id);},30);
   if((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")&&teamDetailTab==="props")setTimeout(function(){try{loadPlayerEdge(g.id,sp,"home="+encodeURIComponent(g.home.abbr)+"&away="+encodeURIComponent(g.away.abbr));}catch(e){}},20);
@@ -2481,6 +2534,7 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
 async function loadUFC(){
   let d;try{d=await getJSON("/api/ufc/games?date="+ymd(selected));}catch(e){d={games:[],event:"UFC"};}
   ufcGames=d.games||[];ufcEvent=d.event||"UFC";
+  ufcGames.forEach(function(g){calDisplay("ufc",g);});
   ufcGames.forEach(g=>byId["ufc"+g.id]=g);
 }
 function ufcBarHTML(g){
@@ -2882,7 +2936,7 @@ async function openUFCDetail(id){
 async function refreshUFCDetail(id){
   let g;try{g=await getJSON("/api/ufc/game/"+id+"?date="+ymd(selected));}catch(e){return;}
   if(detailId!=="ufc"+id||(g&&g.error))return;
-  ufcGame=g;byId["ufc"+id]=g;keepScroll(function(){renderUFCDetail(g);});
+  calDisplay("ufc",g);ufcGame=g;byId["ufc"+id]=g;keepScroll(function(){renderUFCDetail(g);});
 }
 function renderUFCDetail(g){
   const fin=g.status==="finished";
@@ -3156,7 +3210,7 @@ function renderSoccerDetail(g){
   else if(soccerDetailTab==="box"){body=soccerStatsHTML(soccerBox);}
   else if(soccerDetailTab==="events"){body='<div class="panel"><div class="stat-sec">Match events</div>'+soccerEventsHTML(g)+'<div class="note">Goals, cards and substitutions as ESPN posts them, newest feeds may lag a minute or two.</div></div>';}
   else{body='<div class="panel">'+soccerProbExplain(g)+soccerProjDetailHTML(g)+
-    '<div class="note">Three-way result probability (home / draw / away) from a Poisson goals model with home advantage, updated live from the score and minute. Not betting advice.</div></div>'+depthHTML(g);}
+    '<div class="note">Before kickoff the three-way probabilities (home / draw / away) are the sportsbook market\u2019s own price with the bookmaker\u2019s margin removed \u2014 it beat every goals model we tested over four seasons. With no price posted, and once the match is live, a Poisson goals model with home advantage takes over and updates from the score and minute. Not betting advice.</div></div>'+depthHTML(g);}
   setDetailHTML('<button class="back" onclick="goBack()">\u2039 Back to matches</button>'+head+mvMount("soccer",g.id)+tabs+body);
 }
 
@@ -3542,7 +3596,7 @@ function winRateTrendHTML(res){
   var y50=H-((50-lo)/(hi-lo))*H;
   var showRef=(y50>=0&&y50<=H);
   return '<div class="chart-card">'+
-    '<div class="chart-h">Win rate trend <span>cumulative, last '+pts.length+' days</span></div>'+
+    '<div class="chart-h">Free Picks \u00b7 win rate <span>cumulative, last '+pts.length+' days</span></div>'+
     '<svg class="wr-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'+
       (showRef?'<line class="wr-ref" x1="0" y1="'+y50.toFixed(1)+'" x2="'+W+'" y2="'+y50.toFixed(1)+'"/>':'')+
       '<polyline class="wr-line" points="'+xy.join(" ")+'"/>'+
@@ -3596,7 +3650,7 @@ function clvSummaryHTML(res){
   var pct=Math.round(1000*beat/tot)/10;
   var good=pct>=50;
   return '<div class="chart-card clv-card">'+
-    '<div class="chart-h">Closing line value <span>did we get a better number than the close?</span></div>'+
+    '<div class="chart-h">Free Picks \u00b7 closing line value <span>did we get a better number than the close?</span></div>'+
     '<div class="clv-big '+(good?"pos":"neg")+'">'+pct+'%</div>'+
     '<div class="clv-sub">beat the closing line on '+beat+' of '+tot+' priced picks</div>'+
     '<div class="chart-foot">CLV is the strongest evidence a model has real signal \u2014 it shows up in dozens of bets, where win/loss takes hundreds. Above 50% means we\u2019re consistently getting the better side of the number.</div>'+
@@ -4064,7 +4118,9 @@ async function renderRecord(){
   try{acc=await getJSON("/api/accuracy?days=30");}catch(e){}
   let tours=null;try{tours=await getJSON("/api/tennis/tours");}catch(e){}
   // same feed the Discord graded channel reads, so chart and feed agree
-  let _res=null;try{_res=await getJSON("/api/results/recent?days=30");}catch(e){}
+  let _res=null;try{_res=await getJSON("/api/results/recent?days=30");
+    // Free Picks became value plays on Dec 5; earlier sets were no-market chalk.
+    if(_res&&_res.days)_res.days=_res.days.filter(function(d){return String(d.date)>="2026-12-05";});}catch(e){}
   // prop-model accuracy (separate from the betting record)
   let _pr=null;try{_pr=await getJSON("/api/props/record?days=30");}catch(e){}
   // against-the-spread record (its own metric — the spread version of the record)
@@ -4116,7 +4172,9 @@ async function renderRecord(){
     if(r.sport==="tennis"&&tours&&tours.total_excl_itf){
       var te=tours.total_excl_itf;
       r.wins=te.wins;r.losses=te.losses;r.pct=te.win_pct;r.units=te.units;
-      r.roi=te.roi_pct;r.wager_n=te.priced;r.mature=(te.priced>=minN);}
+      r.roi=te.roi_pct;r.wager_n=te.priced;r.mature=(te.priced>=minN);
+      if(te.priced_wins!=null){r.wins=te.priced_wins;r.losses=te.priced_losses;r.pct=te.priced_win_pct;}
+      r.recLabel="wagers";}
   });
   const hb=headlineBook(_ats,wag,tours);
   const heroBig=hb.any?sg(hb.units):(tPct+'%');
@@ -4151,7 +4209,7 @@ async function renderRecord(){
       sub='<span class="rec-roi '+uc(r.roi)+'">'+r.roi+'% ROI on '+r.wager_n+' wagers</span>';
     }else{
       right='<span class="rec-pct">'+(r.pct!=null?r.pct+'%':'\u2014')+'</span>';
-      sub='<span class="rec-building">+EV wagers building \u00b7 '+r.wager_n+'/'+minN+'</span>';
+      sub=r.sport==="soccer"?'<span class="rec-building">Market-priced \u2014 no soccer value plays</span>':'<span class="rec-building">+EV wagers building \u00b7 '+r.wager_n+'/'+minN+'</span>';
     }
     const isTennis=(r.sport==="tennis"&&tours&&tours.tours);
     const caret=isTennis?'<span class="rec-caret" id="ten-caret">\u203A</span>':'';
@@ -4783,8 +4841,17 @@ function renderTransparency(){
   const li=a=>'<ul class="tp-ul">'+a.map(x=>'<li>'+x+'</li>').join("")+'</ul>';
   let h='<div class="tp-wrap">'+
     '<div class="tp-intro">LineLogic is a sports <b>intelligence platform</b>, not a picks feed. Every number on the site is computed from real data by a transparent model \u2014 here is exactly how it works, what it uses, and what it deliberately refuses to fake.</div>';
-  h+=sec("The model","<p>At its core is an <b>Elo rating system</b>, the same family of math used to rate chess players, extended for each sport. Tennis uses a <b>surface-aware Elo</b> built from years of match history \u2014 a player's overall rating blended with how they perform specifically on hard, clay, or grass. Team sports use an Elo seeded from season records with a home-court / home-field adjustment.</p><p>On top of the base rating, the model applies <b>conservative, data-backed adjustments</b> so the proven rating stays dominant; these refine the edge rather than override it.</p>"+
-    li(["Recent form (last ~10 results)","Fatigue and recent match/game load","Head-to-head history","Rest days between games","Injuries and key absences","Pitcher matchups (MLB)","The market's own implied probability"]));
+  h+=sec("The model","<p>Each sport gets the model that has actually tested best for it, rated against the closing line:</p>"+
+    li(["<b>NBA</b> \u2014 margin-weighted Elo rebuilt every morning from this season\u2019s results, plus home court, rest and injuries weighted by each player\u2019s scoring.",
+        "<b>NFL</b> \u2014 team ratings from this season\u2019s results, home field, rest and injuries, with the starting quarterback weighted most.",
+        "<b>College basketball</b> \u2014 tempo-free efficiency ratings (points per 100 possessions) refreshed daily, plus home court and rest.",
+        "<b>College football</b> \u2014 SP+ efficiency ratings blended with results, home field and injuries.",
+        "<b>NHL</b> \u2014 goals for/against with the probable starting goalies, blended 60% toward the market price.",
+        "<b>UFC</b> \u2014 fighter records blended 80% toward the market price.",
+        "<b>MLB</b> \u2014 run projections from lineups, probable starters, bullpens, park and weather.",
+        "<b>Soccer</b> \u2014 the market\u2019s own three-way price before kickoff (it beat every goals model we tested); a goals model updates it live.",
+        "<b>Tennis</b> \u2014 surface-aware Elo from years of match history (wagers paused until it beats the closing line)."])+
+    "<p>On spread sports, when the model disagrees with a liquid point spread by a lot, only part of the excess is trusted \u2014 big gaps have historically been missing news, not edges.</p>");
   h+=sec("What you see on each game","<p>Every game gets a <b>Prediction Report</b>: the predicted winner, win probability, the model's confidence, an expected score, and \u2014 when a sportsbook line exists \u2014 the model's fair odds versus the market, the resulting edge, and a recommended bet. A bet is only recommended when the model genuinely beats the market price; otherwise it plainly says <i>no play</i>.</p>");
   h+=sec("Calibration","<p>Raw models tend to be <b>overconfident on favorites</b>. We measure this and correct for it \u2014 tennis probabilities, for example, are shrunk toward even so a stated 70% really means 70%. You can audit this yourself on the <b>Model Accuracy</b> page, which plots predicted probability against how often those picks actually win.</p>");
   h+=sec("What counts as a play","<p>The model rates every game. Only a few become <b>posted plays</b>, and those are what our betting record is built on:</p>"+
@@ -4814,6 +4881,12 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"3.7", date:"2026-12-05", items:[
+    "One set of numbers everywhere. A game\u2019s detail page now shows the same projected margin, spread play and cover % as its board card (the detail page had been skipping the market-anchoring step), and the board shows the posted play at the number it was posted.",
+    "Moneyline sports (NHL, MLB, UFC, women\u2019s college hoops) now display the same calibrated win probability the posted plays are priced on, so a card\u2019s edge and a play\u2019s edge can\u2019t disagree. Spread sports show the spread edge instead of a competing moneyline edge.",
+    "The Hot Pick of the Day is now the biggest edge we actually posted, at its posted price and stake. Free Picks and Best Bets records count from the day they became value plays (Dec 5); earlier sets were the likeliest winners at no-market prices.",
+    "Closing-line value no longer counts prices that never moved as losses.",
+  ]},
   {v:"3.6", date:"2026-12-05", items:[
     "Injuries are back in every projection. ESPN changed its injury feed and the model had quietly stopped reading it; it now weights each absence by the player (NBA scoring, the NFL\u2019s actual starting QB \u2014 a backup QB out costs nothing), by how likely he is to sit, and by how long he\u2019s been out, since a team\u2019s rating already reflects games played without him.",
     "Spread plays lock the number you can bet when they\u2019re posted (rounded to the half point a book offers), not the opening line.",
@@ -4860,9 +4933,29 @@ function changelogHTML(){
 }
 var simSport="";
 var CALIB={};
+// Moneyline sports show the SAME overconfidence-corrected probability the posted
+// plays are priced on, everywhere (bars, model odds, edges). Spread sports keep
+// the raw model number, which is what their projected margin implies; their bet
+// is the spread, with its own calibrated cover %.
+var CAL_DISPLAY={nhl:1,mlb:1,ufc:1,wncaab:1,ncaabb:1};
+function calDisplay(sp,g){
+  if(!g||!CAL_DISPLAY[sp]||!CALIB[sp]||g.prob_home==null||g._cal)return g;
+  var ph=+g.prob_home,fav=ph>=0.5?ph:1-ph,c=Math.max(0.5,calProb(sp,fav));
+  g.prob_home_raw=ph;g.prob_home=Math.round((ph>=0.5?c:1-c)*10000)/10000;
+  if(g.prob_away!=null)g.prob_away=Math.round((1-g.prob_home)*10000)/10000;
+  g._cal=true;return g;}
+function mlPlayEdge(prob,mkt){   // edge vs the price as posted (vig included), like the server
+  if(prob==null||mkt==null||isNaN(mkt))return null;
+  var imp=mkt>0?100/(mkt+100):Math.abs(mkt)/(Math.abs(mkt)+100);
+  return Math.round((prob-imp)*1000)/10;}
+function mlIsPlay(sp,edge,mkt){return edge!=null&&sp!=="tennis"&&sp!=="soccer"&&edge>=2&&edge<=15&&mkt>=-250&&mkt<=250;}
 function calProb(sport,p){var c=CALIB[sport];if(!c||p==null||isNaN(p))return p;var q=Math.min(0.999,Math.max(0.001,p));var x=Math.log(q/(1-q));return 1/(1+Math.exp(-(c.a*x+c.b)));}
 function devigPair(oSide,oOther){function im(o){return o>0?100/(o+100):Math.abs(o)/(Math.abs(o)+100);}if(oOther==null)return im(oSide);var a=im(oSide),b=im(oOther);return (a+b)?a/(a+b):a;}
-(function loadCalib(){try{getJSON("/api/calib").then(function(d){if(d)CALIB=d;}).catch(function(){});}catch(e){}})();
+(function loadCalib(){try{getJSON("/api/calib").then(function(d){if(d){CALIB=d;
+  // games that loaded before the coefficients: correct them and repaint
+  try{var any=false;(teamGames||[]).forEach(function(g){if(!g._cal&&CAL_DISPLAY[sport]){calDisplay(sport,g);any=true;}});
+    (ufcGames||[]).forEach(function(g){if(!g._cal){calDisplay("ufc",g);any=true;}});
+    if(any&&view==="sport"&&!detailId&&typeof silentReload==="function")silentReload();}catch(e){}}}).catch(function(){});}catch(e){}})();
 function setSimSport(s){simSport=s;renderSimulator();}
 // ===== Win Totals =====
 // Projected season wins from the schedule + Elo, walked game by game. No book
@@ -5459,7 +5552,7 @@ function renderHome(){
       '<div class="htile mkt" onclick="if(typeof openStocks===\'function\')openStocks()"><span class="htile-ic">📈</span><span class="htile-t">Markets</span><span class="htile-s">Stocks, ETFs &amp; crypto signals</span></div>'+
     '</div>'+
     installHintHTML()+
-    '<div class="home-foot">Predictions are model estimates for informational purposes only. Not betting advice. Lines shown are the model’s own fair numbers, not sportsbook odds.</div>';
+    '<div class="home-foot">Predictions are model estimates for information only \u2014 not betting advice. Sportsbook lines are consensus prices from major US books and move; the model\u2019s own fair line is labeled as such. 21+. If gambling stops being fun, call 1-800-GAMBLER.</div>';
   loadHotPick();}
 function toggleHomeSports(el){var g=document.getElementById("home-sportgrid");if(!g)return;
   var show=g.style.display==="none";g.style.display=show?"grid":"none";
@@ -5480,7 +5573,8 @@ function headlineBook(atsD,wagD,toursD){
   var ws=(wagD&&wagD.by_sport)||{},teRoll=(toursD&&toursD.total_excl_itf)||null;
   Object.keys(ws).forEach(function(k){if(isAtsSport(k)||k==="golf")return;var wv=ws[k];
     if(k==="tennis"&&teRoll&&teRoll.units!=null&&(teRoll.priced||0)>=minN){
-      out.ml.w+=teRoll.wins||0;out.ml.l+=teRoll.losses||0;out.ml.units+=teRoll.units;out.ml.n+=teRoll.priced||0;out.ml.sports.push(k);return;}
+      out.ml.w+=(teRoll.priced_wins!=null?teRoll.priced_wins:teRoll.wins)||0;out.ml.l+=(teRoll.priced_losses!=null?teRoll.priced_losses:teRoll.losses)||0;
+      out.ml.units+=teRoll.units;out.ml.n+=teRoll.priced||0;out.ml.sports.push(k);return;}
     if(wv&&wv.mature&&wv.units!=null){out.ml.w+=wv.wins||0;out.ml.l+=wv.losses||0;out.ml.units+=wv.units;out.ml.n+=wv.wagers||0;out.ml.sports.push(k);}});
   out.any=!!(out.ats.sports.length||out.ml.sports.length);
   out.ats.units=Math.round(out.ats.units*100)/100;out.ml.units=Math.round(out.ml.units*100)/100;
@@ -5547,7 +5641,6 @@ function homeHeroHTML(ov){
     diff+
     '<div class="hh-stats three">'+cells+'</div>'+
     '<div class="hh-mini"><span class="hh-m">🔍 Shows losses</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">📈 Beats the closing line</span>':'<span class="hh-m">⏱️ Posted before tip-off</span>')+'<span class="hh-m">🧰 Tools included</span></div>'+
-    '<a class="hh-see" onclick="openATSLog()">See every graded pick ›</a>'+
     '</div>';}
 // Receipt-style proof card: the record IS the hero. Leads with the tagline,
 // then the numbers a bettor actually cares about (win %, net units, ROI,
@@ -5740,23 +5833,24 @@ async function loadHotPick(){
   if(p.result==="loss"){try{await renderHotRecord(host);return;}catch(e){host.innerHTML="";return;}}
   const meta=SPORTS_META.find(function(s){return s.key===p.sport;});
   const emoji=meta?meta.emoji:"\u{1F525}",lbl=meta?meta.label:(p.sport||"").toUpperCase();
+  const isSp=p.kind==="spread";
   const mktStr=(p.market_odds!=null)?fmtOdds(p.market_odds):null;
   const modelLine=probToAmerican(p.prob);
   const modelStr=(modelLine!=null)?fmtOdds(modelLine):null;
-  const k=p.kelly_units?'<span class="hp-kelly" title="Suggested stake at quarter-Kelly">'+p.kelly_units+'u</span>':"";
+  const k=p.kelly_units?'<span class="hp-kelly" title="Stake as posted: quarter-Kelly, 1 unit = 1% of bankroll">'+p.kelly_units+'u</span>':"";
   const resCls=p.result==="win"?" won":"";
-  const resBadge=p.result==="win"?'<div class="hp-result win">\u2713 Winner</div>':"";
-  host.innerHTML='<div class="hot-pick'+resCls+'" onclick="setSport(\''+p.sport+'\')">'+
+  const resBadge=p.result==="win"?'<div class="hp-result win">\u2713 '+(isSp?"Covered":"Winner")+'</div>':(p.result==="push"?'<div class="hp-result">Push</div>':"");
+  host.innerHTML='<div class="hot-pick'+resCls+'" onclick="openPlays()">'+
     '<div class="hp-flag"><span class="hp-flame">\u{1F525}</span> Hot Pick of the Day'+(p.locked?' \u00b7 locked':'')+'</div>'+
     '<div class="hp-sport">'+emoji+' '+lbl+'</div>'+
     '<div class="hp-pick">'+(p.pick||"")+'</div>'+
     (p.match?'<div class="hp-match">'+p.match+'</div>':"")+
     resBadge+
     '<div class="hp-stats"><span class="hp-edge">+'+p.edge_pct+'% edge</span>'+
-      '<span class="hp-stat">'+Math.round(p.prob*100)+'% win</span>'+
-      (mktStr?'<span class="hp-stat" title="Market price \u2014 what you\u2019d actually bet at">Mkt '+mktStr+'</span>':"")+
-      (modelStr?'<span class="hp-stat" title="Model fair line (from the model\u2019s win %)">Model '+modelStr+'</span>':"")+k+'</div>'+
-    (p.result?"":('<div class="hp-cta">Biggest gap between our model and the market today \u2192</div>'))+
+      '<span class="hp-stat">'+Math.round(p.prob*100)+'% '+(isSp?"to cover":"to win")+'</span>'+
+      (mktStr?'<span class="hp-stat" title="The price it was posted at \u2014 what it\u2019s graded at">Price '+mktStr+'</span>':"")+
+      (modelStr?'<span class="hp-stat" title="Model fair price for this '+(isSp?"cover":"win")+' %">Fair '+modelStr+'</span>':"")+k+'</div>'+
+    (p.result?"":('<div class="hp-cta">Today\u2019s biggest posted edge \u2014 see all plays \u2192</div>'))+
     lineMoveHTML(p)+
     '</div>';
   if(p.result==="win"){var hk="hot"+(d.date||"");if(!_confettiSeen[hk]){_confettiSeen[hk]=1;try{confettiBurst();}catch(e){}}}}
@@ -5813,9 +5907,10 @@ async function renderPicks(){
     list.innerHTML=html;bindPickCards();
   }}
 function monthBadgeHTML(rec){
-  if(!rec||!rec.month||rec.month.hit_rate==null)return '<span class="month-badge pending">30d: building&hellip;</span>';
+  if(!rec||!rec.month||rec.month.hit_rate==null)return '<span class="month-badge pending">'+((rec&&rec.month&&rec.month.since)?"Record":"30d")+': first picks grading&hellip;</span>';
   const hr=rec.month.hit_rate;const cls=hr>=60?"good":(hr>=50?"ok":"bad");
-  return '<span class="month-badge '+cls+'">30-day: '+hr+'% <small>('+rec.month.wins+'\u2013'+rec.month.losses+')</small></span>';}
+  var lab=rec.month.since?("Since "+MON[parseInt(rec.month.since.slice(5,7),10)-1]+" "+parseInt(rec.month.since.slice(8,10),10)):"30-day";
+  return '<span class="month-badge '+cls+'" title="'+(rec.month.since?"Counted from the day these became value plays (real price, real edge)":"Last 30 days")+'">'+lab+': '+hr+'% <small>('+rec.month.wins+'\u2013'+rec.month.losses+')</small></span>';}
 function recordBannerHTML(rec){
   const t=rec&&rec.today;
   if(!t||!t.total)return '<div class="rec-banner pending"><span>Today\u2019s results</span><b>Pending</b><span class="rec-note">picks grade as games finish</span></div>';
@@ -5824,7 +5919,7 @@ function recordBannerHTML(rec){
     '<b>'+t.wins+'\u2013'+t.losses+'</b><span class="rec-pct">'+(t.hit_rate!=null?t.hit_rate+'% hit rate':'')+'</span></div>';}
 function filterBtn(label,active,key,val){return '<button class="pill'+(active?" active":"")+'" onclick="setBestFilter(\''+key+'\',\''+val+'\')">'+label+'</button>';}
 function setBestFilter(key,val){bestFilter[key]=(key==="min"||key==="edge")?parseFloat(val):val;renderPicks();}
-function fmtOdds(o){return o==null?"":(o>0?"+"+o:""+o);}
+function fmtOdds(o){if(o==null||o===""||isNaN(o))return "";o=Math.round(+o);return o>0?"+"+o:""+o;}
 function probToAmerican(prob){
   if(prob==null||isNaN(prob)||prob<=0||prob>=1)return null;
   return prob>=0.5?-Math.round(prob/(1-prob)*100):Math.round((1-prob)/prob*100);
@@ -5843,12 +5938,14 @@ function whyChipsHTML(g){
   const mp=favHome?g.prob_home:1-g.prob_home;
   const conv=mp>=0.68?"strong":(mp>=0.58?"lean":"slight");
   chips.push('<span class="why-chip good">\u{1F4C8} '+favAb+' '+conv+' ('+Math.round(mp*100)+'%)</span>');
-  // edge vs market
-  const o=g.odds||null,mkt=o?(favHome?o.ml_home:o.ml_away):null;
-  if(o&&mkt!=null){const mImp=mkt>0?100/(mkt+100):Math.abs(mkt)/(Math.abs(mkt)+100);
-    const edge=Math.round((mp-mImp)*1000)/10;
-    if(edge>0)chips.push('<span class="why-chip good">+'+edge+'% edge</span>');
-    else if(edge<0)chips.push('<span class="why-chip warn">'+edge+'% vs mkt</span>');}
+  // edge: the spread for spread sports, the moneyline (as posted) elsewhere
+  const o=g.odds||null;
+  if(isAtsSport(sport)&&g.ats_pick){var _s=atsShown(g);
+    if(_s&&_s.k!=="open"){var _e=Math.round(((_s.cp||0)-0.5238)*1000)/10;
+      chips.push('<span class="why-chip '+(_e>=2?"good":(_e<0?"warn":""))+'">'+(_e>=0?"+":"")+_e+'% cover edge</span>');}}
+  else{const mkt=o?(favHome?o.ml_home:o.ml_away):null,edge=mlPlayEdge(mp,mkt);
+    if(edge!=null&&edge>0)chips.push('<span class="why-chip good">+'+edge+'% edge</span>');
+    else if(edge!=null&&edge<0)chips.push('<span class="why-chip warn">'+edge+'% vs mkt</span>');}
   // rest / B2B, framed toward the lean
   if(g.rest){const r=g.rest;
     if(r.note){chips.push('<span class="why-chip">\u23F1 '+r.note+'</span>');}
@@ -5861,24 +5958,27 @@ function whyChipsHTML(g){
     const outN=arr=>(arr||[]).filter(p=>/\bout\b|^ir$|injured|suspen|\d+-day/i.test((p.status||"").toLowerCase())).length;
     const favOut=favHome?outN(g.injuries.home):outN(g.injuries.away);
     const dogOut=favHome?outN(g.injuries.away):outN(g.injuries.home);
-    if(dogOut>favOut)chips.push('<span class="why-chip good">\u2695 '+dogAb+' \u2212'+dogOut+' out</span>');
-    else if(favOut>dogOut)chips.push('<span class="why-chip warn">\u2695 '+favAb+' \u2212'+favOut+' out</span>');}
+    var _np=g.injuries.net_pts,_mpe={nfl:0.045,ncaaf:0.045,nba:0.035,ncaab:0.035,wnba:0.035,wncaab:0.035,nhl:0.013,mlb:0.012}[sport];
+    if(_np&&_mpe&&Math.abs(_np*_mpe)>=0.5){var _pts=Math.round(Math.abs(_np*_mpe)*10)/10,_helped=_np>0?g.home.abbr:g.away.abbr;
+      chips.push('<span class="why-chip">\u2695 injuries '+_helped+' +'+_pts+(sport==="nhl"?" goals":" pts")+'</span>');}
+    else if(dogOut>favOut)chips.push('<span class="why-chip good">\u2695 '+dogAb+': '+dogOut+' out</span>');
+    else if(favOut>dogOut)chips.push('<span class="why-chip warn">\u2695 '+favAb+': '+favOut+' out</span>');}
   if(chips.length<=1)return"";
   return '<div class="why-row">'+chips.join("")+'</div>';}
 function kellyUnits(prob,americanOdds){
+  // Same rule as posted plays (server _play_stake_units): quarter-Kelly, 1u = 1%
+  // of bankroll, max 3u, capped lower on longshots, 0.5u minimum for a play.
   if(prob==null||isNaN(prob)||americanOdds==null||isNaN(americanOdds))return null;
   const b=americanOdds>0?americanOdds/100:100/Math.abs(americanOdds);
   if(b<=0)return null;
-  const f=prob-(1-prob)/b;                 // full Kelly fraction of bankroll
-  if(f<=0)return null;                      // no edge -> no bet
-  const MAXU=4;
-  let u=f*0.25*100;                          // quarter-Kelly, 1u = 1% bankroll
-  // variance-aware ceiling: Kelly assumes the probability is exact, least true on
-  // longshots. Cap the stake lower as win prob drops so a coin-flip +1000 can't get
-  // the same size as a reliable favorite, even with a big "edge".
+  const f=prob-(1-prob)/b;
+  if(f<=0)return null;
+  const MAXU=3;
+  let u=f*0.25*100;
   const ceil=MAXU*Math.min(1,Math.max(0.12,(prob-0.45)/0.30));
   u=Math.min(u,ceil,MAXU);
-  return u<0.1?null:u.toFixed(1);}
+  u=Math.max(0.5,Math.round(u*2)/2);
+  return String(u);}
 function _confMeter(modelProb,edge){
   // Confidence the user SEES = strength of the pick, so it can never contradict the
   // number beside it. Driven by the favorite's win probability; a large market edge
@@ -5953,7 +6053,7 @@ function predictionReportHTML(g,sp){
   if(!g)return "";
   const ph=(g.prob_home!=null)?g.prob_home:null;
   if(ph==null||isNaN(ph))return "";
-  const favHome=ph>=0.5,modelProb=calProb(sp,favHome?ph:(1-ph));
+  const favHome=ph>=0.5,modelProb=favHome?ph:(1-ph);   // already the displayed (calibrated where it applies) number
   const win=favHome?g.home:g.away;
   const wname=(win&&(win.name||win.short||win.abbr))||"\u2014";
   const wpct=Math.round(modelProb*100);
@@ -5979,16 +6079,24 @@ function predictionReportHTML(g,sp){
   const o=g.odds||null,mkt=o?(favHome?o.ml_home:o.ml_away):null;
   const omkt=o?(favHome?o.ml_away:o.ml_home):null;
   let rec="";
-  if(o&&mkt!=null){
-    const mImp=devigPair(mkt,omkt);
-    const edge=Math.round((modelProb-mImp)*1000)/10,ec=edge>=0?"pos":"neg";
+  var _as=(isAtsSport(sp)&&g.ats_pick)?atsShown(g):null;
+  if(_as&&_as.cp!=null){
+    // Spread sports: the bet is the spread, so the edge and the recommendation
+    // come from the spread play (the same one Today's Plays posts).
+    const se=Math.round((_as.cp-0.5238)*1000)/10;edgeVal=se;
+    cells+='<div class="pr-cell"><div class="pr-k">Spread edge</div><div class="pr-v '+(se>=0?"pos":"neg")+'">'+(se>=0?"+":"")+se+'% <span class="pr-sub">('+esc2(_as.nm)+' '+_as.line_str+' covers '+Math.round(_as.cp*1000)/10+'% vs 52.4% break-even)</span></div></div>';
+    if(atsIsPlay(g)){const k=kellyUnits(_as.cp,-110);
+      rec='<div class="pr-rec on"><span class="pr-rec-lab">\u2705 '+(g.ats_pick.posted?"Posted play":"Spread play")+'</span><span class="pr-rec-v">'+esc2(_as.nm)+' '+_as.line_str+' \u2212110'+(k?' \u00b7 '+k+'u':"")+'</span></div>'+bankrollCalcHTML(k,-110);}
+    else rec='<div class="pr-rec"><span class="pr-rec-lab">No play</span><span class="pr-rec-v">'+(_as.suspect?"model is too far off the line to trust \u2014 check the news":"the spread edge doesn\u2019t clear \u2212110 juice")+'</span></div>';
+  }else if(o&&mkt!=null){
+    const edge=mlPlayEdge(modelProb,mkt),ec=edge>=0?"pos":"neg";
     const believable=Math.abs(edge)<=20;
     if(believable){
       edgeVal=edge;
-      cells+='<div class="pr-cell"><div class="pr-k">Edge vs Market</div><div class="pr-v '+ec+'">'+(edge>=0?"+":"")+edge+'% <span class="pr-sub">(fair '+fmtOdds(fair)+' vs '+fmtOdds(mkt)+')</span></div></div>';
-      if(edge>=3){const k=kellyUnits(modelProb,mkt);
-        rec='<div class="pr-rec on"><span class="pr-rec-lab">\u2705 Recommended Bet</span><span class="pr-rec-v">'+lastName(wname)+" ML "+fmtOdds(mkt)+(k?' \u00b7 '+k+'u':"")+'</span></div>'+bankrollCalcHTML(k,mkt);
-      }else{rec='<div class="pr-rec"><span class="pr-rec-lab">No play</span><span class="pr-rec-v">model agrees with the market \u2014 no edge here</span></div>';}
+      cells+='<div class="pr-cell"><div class="pr-k">Edge vs Market</div><div class="pr-v '+ec+'">'+(edge>=0?"+":"")+edge+'% <span class="pr-sub">(model '+Math.round(modelProb*1000)/10+'% \u00b7 fair '+fmtOdds(fair)+' vs '+fmtOdds(mkt)+')</span></div></div>';
+      if(mlIsPlay(sp,edge,mkt)){const k=kellyUnits(modelProb,mkt);
+        rec='<div class="pr-rec on"><span class="pr-rec-lab">\u2705 Value play</span><span class="pr-rec-v">'+lastName(wname)+" ML "+fmtOdds(mkt)+(k?' \u00b7 '+k+'u':"")+'</span></div>'+bankrollCalcHTML(k,mkt);
+      }else{rec='<div class="pr-rec"><span class="pr-rec-lab">No play</span><span class="pr-rec-v">'+(edge>15?"edge too large to trust \u2014 likely news the model can\u2019t see":(mkt<-250?"price too short to be worth it":(mkt>250?"longshot outside our price range":"model agrees with the market \u2014 no edge here")))+'</span></div>';}
     }else{
       cells+='<div class="pr-cell"><div class="pr-k">Edge vs Market</div><div class="pr-v">off-market <span class="pr-sub">(model '+Math.round(modelProb*100)+'% vs market '+Math.round(mImp*100)+'% \u2014 line too thin to trust)</span></div></div>';
       rec='<div class="pr-rec"><span class="pr-rec-lab">No play</span><span class="pr-rec-v">model and market disagree too sharply \u2014 no confident edge</span></div>';
@@ -6019,7 +6127,7 @@ function predictionReportHTML(g,sp){
       '<div class="pr-v">Model '+modelLine+' <span class="pr-sub">\u00b7 Market '+mktLine+
       (gapAbs>=0.5?' \u2014 model likes '+gapTeam+' by '+gapAbs+' more':' \u2014 in line with market')+'</span></div></div>';
   }
-  if(g.exp_margin!=null&&g.avg_total>0){var _m=Math.abs(g.exp_margin),_t=g.avg_total,_hi=Math.round((_t+_m)/2),_lo=Math.round((_t-_m)/2),_hh=(g.prob_home>=0.5),_hs=_hh?_hi:_lo,_as=_hh?_lo:_hi,
+  if(g.exp_margin!=null&&g.avg_total>0){var _m=Math.abs(g.exp_margin),_t=g.avg_total,_hi=Math.round((_t+_m)/2),_lo=Math.round((_t-_m)/2),_hh=(g.exp_margin>0||(g.exp_margin===0&&g.prob_home>=0.5)),_hs=_hh?_hi:_lo,_as=_hh?_lo:_hi,
       _ea=(g.home&&(g.home.abbr||g.home.short||g.home.name))||"Home",_eb=(g.away&&(g.away.abbr||g.away.short||g.away.name))||"Away";
     cells+='<div class="pr-cell"><div class="pr-k">Expected Score</div><div class="pr-v">'+_ea+' '+_hs+' \u2013 '+_as+' '+_eb+'</div></div>';}
   if(g.h2h&&g.h2h.record){var hh=(g.home&&(g.home.abbr||g.home.short||g.home.name))||"Home",ah=(g.away&&(g.away.abbr||g.away.short||g.away.name))||"Away";
