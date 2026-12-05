@@ -1168,3 +1168,69 @@ def props_audit(sport: str = "", days: int = 3650):
         lb.setdefault(k, []).append(r)
     out["by_line_size"] = {k: summ(v) for k, v in sorted(lb.items())}
     return out
+
+
+@router.get("/api/props/calib")
+def props_calib(priced_only: int = 1, days: int = 3650):
+    """Fit prop_value's bias + model-weight on graded props: log-loss of the
+    calibrated P(over) against what happened, per stat family, over a grid.
+    Also reports the hit rate of the chosen side when the edge is >= 3 points
+    (at -110 when the price wasn't stored)."""
+    import math
+    import prop_value as PV
+    from models import PropResult
+    since = dt.datetime.now() - dt.timedelta(days=days)
+    with SessionLocal() as db:
+        q = db.query(PropResult).filter(PropResult.settled_date >= since,
+                                        PropResult.actual.isnot(None))
+        rows = [r for r in q.all() if r.actual != r.line and r.line is not None
+                and r.projection is not None]
+    if priced_only:
+        rows = [r for r in rows if r.odds is not None and abs(r.odds) >= 100]
+    fams = {}
+    for r in rows:
+        fams.setdefault(PV.stat_family(r.stat), []).append(r)
+    grid_b = [0.85, 0.90, 0.93, 0.96, 1.0, 1.04]
+    grid_w = [0.0, 0.25, 0.5, 0.75, 1.0]
+
+    def score(rs, b, w):
+        ll = 0.0
+        hits = n = 0
+        for r in rs:
+            m = PV.calibrated_mean(r.projection, r.line, r.stat, bias=b, weight=w)
+            po = min(0.995, max(0.005, PV.p_over(m, r.line, r.stat)))
+            over = r.actual > r.line
+            ll += -math.log(po if over else 1 - po)
+            # pick the side vs a -110 two-way market (no-vig 50/50)
+            e = max(po, 1 - po) - 0.5
+            if e >= 0.03:
+                n += 1
+                hits += 1 if ((po >= 0.5) == over) else 0
+        return ll / max(1, len(rs)), n, hits
+
+    out = {"rows": len(rows), "priced_only": bool(priced_only), "families": {}}
+    for fam, rs in sorted(fams.items(), key=lambda kv: -len(kv[1])):
+        if len(rs) < 60:
+            continue
+        best = None
+        table = {}
+        for b in grid_b:
+            for w in grid_w:
+                ll, n, h = score(rs, b, w)
+                table[f"b{b}_w{w}"] = round(ll, 4)
+                if best is None or ll < best[0]:
+                    best = (ll, b, w, n, h)
+        base_ll = score(rs, 1.0, 1.0)
+        line_only = score(rs, 1.0, 0.0)
+        cur = score(rs, PV.BIAS.get(fam, PV.BIAS["default"]), PV.MODEL_WEIGHT)
+        out["families"][fam] = {
+            "n": len(rs), "over_rate": round(sum(1 for r in rs if r.actual > r.line) / len(rs), 3),
+            "mean_actual_over_proj": round(sum(r.actual for r in rs) / max(1e-9, sum(r.projection for r in rs)), 3),
+            "best": {"bias": best[1], "weight": best[2], "logloss": round(best[0], 4),
+                     "plays_edge3": best[3], "hit_pct": round(100 * best[4] / best[3], 1) if best[3] else None},
+            "raw_model_logloss": round(base_ll[0], 4),
+            "line_only_logloss": round(line_only[0], 4),
+            "current_params": {"logloss": round(cur[0], 4), "plays_edge3": cur[1],
+                               "hit_pct": round(100 * cur[2] / cur[1], 1) if cur[1] else None},
+        }
+    return out
