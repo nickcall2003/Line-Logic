@@ -4904,6 +4904,9 @@ var CHANGELOG=[
     "Moneyline sports (NHL, MLB, UFC, women\u2019s college hoops) now display the same calibrated win probability the posted plays are priced on, so a card\u2019s edge and a play\u2019s edge can\u2019t disagree. Spread sports show the spread edge instead of a competing moneyline edge.",
     "The Hot Pick of the Day is now the biggest edge we actually posted, at its posted price and stake. Free Picks and Best Bets records count from the day they became value plays (Dec 5); earlier sets were the likeliest winners at no-market prices.",
     "Closing-line value no longer counts prices that never moved as losses.",
+    "Neutral-site games (conference title games, early-season tournaments, bowls) no longer give the listed home team home advantage.",
+    "The \u201Ccheck line\u201D screen now judges the model\u2019s raw margin: a 15\u201320 point disagreement with the market had been shrunk under the limit and posted. Gaps that size have historically gone about 51% against the spread.",
+    "NHL and UFC plays are priced on the same market-blended probability the board shows, and player props are priced at the one line most books hang (a mixed-line \u2018best price\u2019 had produced fake 20%+ edges).",
   ]},
   {v:"3.6", date:"2026-12-05", items:[
     "Injuries are back in every projection. ESPN changed its injury feed and the model had quietly stopped reading it; it now weights each absence by the player (NBA scoring, the NFL\u2019s actual starting QB \u2014 a backup QB out costs nothing), by how likely he is to sit, and by how long he\u2019s been out, since a team\u2019s rating already reflects games played without him.",
@@ -5548,13 +5551,15 @@ function renderHome(){
   document.getElementById("home").innerHTML=
     '<div class="hh-tag">Projections for every game \u2014 and a public, timestamped record of every play we post.</div>'+
     homeHeroHTML(ov)+
+    '<div id="hotpick"></div>'+
     '<div class="hh-sec">Start here</div>'+
     '<div class="hgw-grid">'+
       '<button class="hgw free" onclick="openPlays()"><span class="hgw-ic">🎯</span><span class="hgw-t">Today\u2019s Plays</span><span class="hgw-s">Every posted play, with stakes</span></button>'+
-      '<button class="hgw best" onclick="openPicks(\'free\')"><span class="hgw-ic">⭐</span><span class="hgw-t">Free Picks</span><span class="hgw-s">The day\u2019s 4 biggest edges</span></button>'+
+      '<button class="hgw best" onclick="openPicks(\'free\')"><span class="hgw-ic">⭐</span><span class="hgw-t">Free Picks</span><span class="hgw-s">The day\u2019s 4 biggest posted plays</span></button>'+
       '<button class="hgw best" onclick="openPicks(\'best\')"><span class="hgw-ic">👑</span><span class="hgw-t">Best Bets</span><span class="hgw-s">Full board, value marked</span></button>'+
       '<button class="hgw rec" onclick="openRecord()"><span class="hgw-ic">📊</span><span class="hgw-t">Track Record</span><span class="hgw-s">Every graded pick, public</span></button>'+
-      '<button class="hgw parlay" onclick="openParlays()"><span class="hgw-ic">🎫</span><span class="hgw-t">Parlays</span><span class="hgw-s">Model parlays, locked daily</span></button>'+
+      '<button class="hgw parlay" onclick="openParlays()"><span class="hgw-ic">🎫</span><span class="hgw-t">Parlays</span><span class="hgw-s">Built from posted plays, locked daily</span></button>'+
+      '<button class="hgw rec" onclick="openResults()"><span class="hgw-ic">🧾</span><span class="hgw-t">Recent Results</span><span class="hgw-s">Every graded play, by day</span></button>'+
       '<button class="hgw disc" onclick="gotoDiscord()"><span class="hgw-ic">💬</span><span class="hgw-body"><span class="hgw-t">Join the Discord</span><span class="hgw-s">Live alerts &amp; community</span></span><span class="hgw-ar">›</span></button>'+
     '</div>'+
     '<div class="hh-sec">Explore</div>'+
@@ -5565,7 +5570,6 @@ function renderHome(){
       '<div class="htile news" onclick="openNews()"><span class="htile-ic">📰</span><span class="htile-t">News &amp; Injuries</span><span class="htile-s">Today’s injury report</span></div>'+
     '</div>'+
     '<div id="home-sportgrid" class="sport-grid" style="display:none;margin-top:12px">'+tileHTML+'</div>'+
-    '<div id="hotpick"></div>'+
     '<div id="ladder-card"></div>'+
     '<div class="htile-grid" style="margin-top:12px">'+
       '<div class="htile how" onclick="openHelp()"><span class="htile-ic">❓</span><span class="htile-t">How to Use</span><span class="htile-s">A quick 2-min tour</span></div>'+
@@ -6306,7 +6310,7 @@ function pickCardHTML(p,isFree){
   }
   return '<div class="pick-card'+(p.result?" settled-"+p.result:"")+'" data-sport="'+p.sport+'" data-id="'+p.id+'"'+(p.league?' data-league="'+p.league+'"':"")+'>'+
     '<div class="pick-top"><span class="pick-sport '+p.sport+'">'+slabel+'</span>'+
-    '<span class="pick-conf '+p.confidence+'">'+p.confidence+'</span>'+
+    (p.is_play===true||p.posted_at?'':(function(){var c=pp>=0.68?"high":(pp>=0.58?"medium":"low");return '<span class="pick-conf '+c+'">'+c+'</span>';})())+
     stakeChipHTML(p)+
     resultBadge+
     '<span class="pick-prob"'+(isSpread?' title="Model probability to cover the spread"':'')+'>'+pct+'%</span></div>'+
