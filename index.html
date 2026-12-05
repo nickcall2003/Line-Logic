@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=54">
+<link rel="stylesheet" href="/app.css?v=55">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -2976,7 +2976,7 @@ function ufcModelHTML(g,pickName,pickPct){
   body='<div class="ufm-rows">'+rows+'</div>'+
     (rs?'<div class="ufm-sub">What moves the number</div><ul class="ufm-list">'+rs+'</ul>':"")+
     (deb.length?'<div class="ufm-note">'+deb.join(" and ")+(deb.length>1?" are":" is")+' making a UFC debut \u2014 the model treats a debut as a small negative and has no fight data to scout.</div>':"")+
-    '<div class="ufm-note">Rates weight recent fights more, so they can differ from the career numbers in the tale of the tape. Data through '+esc(m.through||"the last card")+'.</div>';
+    '<div class="ufm-note">'+((g.tale&&g.tale.stats_source!=="model")?"Rates weight recent fights more, so they can differ from the career numbers in the tale of the tape. ":"Rates weight recent fights more. ")+'UFC fights through '+esc(m.through||"the last card")+'.</div>';
   return '<div class="panel" style="margin-top:12px"><div class="el-lab">How the model read this</div>'+body+'</div>';
 }
 function renderUFCDetail(g){
@@ -3001,7 +3001,7 @@ function renderUFCDetail(g){
     let body=bio.map(r=>{const a=F[0][r[1]],h=F[1][r[1]];if((a==null||a==="")&&(h==null||h===""))return "";
       return '<div class="tale-row">'+cell(a)+'<div class="tk">'+r[0]+'</div>'+cell(h)+'</div>';}).join("");
     const sa=F[0].stats||{},sh=F[1].stats||{};
-    const STAT_ORDER=["Sig. strikes landed /min","Striking accuracy","Sig. strikes absorbed /min","Striking defense","Takedowns /15 min","Takedown accuracy","Takedown defense","Submissions /15 min"];
+    const STAT_ORDER=["Sig. strikes landed /min","Striking accuracy","Sig. strikes absorbed /min","Striking defense","Takedowns /15 min","Takedown accuracy","Takedown defense","Submissions /15 min","Knockdowns /15 min"];
     const allKeys=Array.from(new Set(STAT_ORDER.concat(Object.keys(sa)).concat(Object.keys(sh))));
     const keys=allKeys.filter(k=>(sa[k]!=null&&sa[k]!=="")||(sh[k]!=null&&sh[k]!==""));
     const lowerBetter=k=>/absorb/i.test(k);   // SApM: less is better

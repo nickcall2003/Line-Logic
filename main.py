@@ -7018,12 +7018,17 @@ def ufc_game(game_id: str, date: str | None = None):
     g = ufc_provider.get_game(target, game_id)
     if g:
         _attach_odds_one("ufc", g)
+        tale = None
         try:
             tale = ufc_provider.fighter_tale(target, g)   # API-Sports (lazy, cached)
-            if tale:
-                g["tale"] = tale
         except Exception as e:
             print(f"[ufc] tale failed: {e}")
+        try:
+            tale = ufc_provider.tale_from_model(g, tale)  # fill gaps from ufcstats data
+        except Exception as e:
+            print(f"[ufc] tale fill failed: {e}")
+        if tale:
+            g["tale"] = tale
     return g or {"error": "not found"}
 
 

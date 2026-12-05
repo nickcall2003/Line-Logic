@@ -506,3 +506,53 @@ def fighter_tale(date, bout):
     return {"fighters": rows, "why": _tale_why(rows, raws),
             "fight_id": as_match.get("fight_id") if as_match else None,
             "source": src or "ufcstats"}
+
+
+def _ft_in(v):
+    try:
+        v = int(round(float(v)))
+        return f"{v // 12}'{v % 12}\""
+    except (TypeError, ValueError):
+        return ""
+
+
+def tale_from_model(g, tale):
+    """Fill the tale of the tape from the fighter model wherever the live sources
+    (ufcstats page scrape, API-Sports) came back empty: bio gaps per fighter, and
+    the stat bars when neither fighter has them (never one side career, the other
+    recent-weighted)."""
+    m = g.get("model") or {}
+    cards = [m.get("away") or {}, m.get("home") or {}]          # tale order: [away, home]
+    if not m or not any(cards):
+        return tale
+    if not tale or not tale.get("fighters") or len(tale["fighters"]) != 2:
+        tale = {"fighters": [{"name": c.get("name"), "record": c.get("record") or "",
+                              "img": c.get("img", ""), "stats": {}} for c in (g["away"], g["home"])],
+                "why": "", "source": ""}
+    rows = tale["fighters"]
+    for row, cd in zip(rows, cards):
+        if not cd or cd.get("debut"):
+            continue
+        if not row.get("height") and cd.get("height"):
+            row["height"] = _ft_in(cd["height"])
+        if not row.get("reach") and cd.get("reach"):
+            row["reach"] = f"{float(cd['reach']):g}\""
+        if not row.get("stance") and cd.get("stance"):
+            row["stance"] = str(cd["stance"]).title()
+        if not row.get("age") and cd.get("age"):
+            row["age"] = int(cd["age"])
+    if not any((r.get("stats") or {}) for r in rows) and all(c and not c.get("debut") for c in cards):
+        for row, cd in zip(rows, cards):
+            row["stats"] = {
+                "Sig. strikes landed /min": f"{cd['slpm']:.2f}",
+                "Striking accuracy": f"{cd['acc'] * 100:.0f}%",
+                "Sig. strikes absorbed /min": f"{cd['sapm']:.2f}",
+                "Striking defense": f"{cd['def'] * 100:.0f}%",
+                "Takedowns /15 min": f"{cd['td15']:.2f}",
+                "Takedown defense": f"{cd['tddef'] * 100:.0f}%",
+                "Submissions /15 min": f"{cd['sub15']:.2f}",
+                "Knockdowns /15 min": f"{cd['kd15']:.2f}",
+            }
+        tale["stats_source"] = "model"
+        tale["source"] = ((tale.get("source") or "") + " + UFC Stats (recent fights weighted)").strip(" +")
+    return tale
