@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=41">
+<link rel="stylesheet" href="/app.css?v=42">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -3677,6 +3677,8 @@ async function renderATSLog(silent){
     var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[r.sport])||(r.sport||"").toUpperCase();
     var mu=r.matchup||((r.away||"")+" @ "+(r.home||""))||"—";
     var fm=(r.final_margin>0?"+":"")+r.final_margin;
+    var posted="";
+    if(r.posted_at){try{var pd=new Date(r.posted_at);posted='<span class="atsl-sub atsl-posted" title="Logged before the game started">posted '+pd.toLocaleString("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})+' CT</span>';}catch(e){}}
     return '<div class="atsl-row '+cls+'">'+
       '<div class="atsl-main">'+
         '<div class="atsl-pick">'+(r.pick||"—")+'</div>'+
@@ -3685,7 +3687,7 @@ async function renderATSLog(silent){
       '<div class="atsl-meta">'+
         '<span class="atsl-badge '+cls+'">'+badge+'</span>'+
         '<span class="atsl-sub">'+lab+' &middot; '+(r.date||"")+'</span>'+
-        '<span class="atsl-sub">final '+fm+'</span>'+
+        '<span class="atsl-sub">final '+fm+'</span>'+posted+
       '</div>'+
     '</div>';
   }).join("");

@@ -228,6 +228,7 @@ def _official_rows(db, sport=None, days=None):
             continue
         res, _ = grade(p.open_spread, r.actual_margin, p.side)
         if res:
+            r._posted_at = p.logged_at         # transient: when the play was posted
             out.append((r, res, p.side, p.open_spread))
     return out
 
@@ -279,7 +280,8 @@ def log_official(db, sport=None, days=None, limit=200, result=None):
                     "pick": (f"{picked} {_fmt_line(round(line, 1))}" if picked else None),
                     "result": res, "covered": res == "cover",
                     "final_margin": round(pov, 1),
-                    "posted_play": bool(r.settled_date and r.settled_date >= OFFICIAL_CUTOVER)})
+                    "posted_play": bool(r.settled_date and r.settled_date >= OFFICIAL_CUTOVER),
+                    "posted_at": (r._posted_at.isoformat() + "Z") if getattr(r, "_posted_at", None) else None})
         if len(out) >= max(1, min(int(limit or 200), 500)):
             break
     return out

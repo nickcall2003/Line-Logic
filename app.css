@@ -727,6 +727,7 @@
   .rec-ml{color:var(--muted-2);font-size:11px}
   .pick-kind.play{color:#3fd98a;border-color:rgba(63,217,138,.45)}
   .pick-kind.dim{color:var(--muted-2)}
+  .atsl-posted{color:var(--clay-bright)}
   .mu-side{margin-bottom:22px}
   .inj-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 2px 0;padding-top:7px;
     border-top:1px dashed var(--line);font-size:10.5px;line-height:1.5;color:var(--muted)}
