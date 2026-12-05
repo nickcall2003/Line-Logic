@@ -2379,6 +2379,61 @@ def revalidate_plays(date: str = "", confirm: str = ""):
     return JSONResponse({"preview": confirm != "yes", "changes": len(plan), "plan": plan})
 
 
+@app.get("/api/admin/drop-suspect")
+def drop_suspect(date: str = "", confirm: str = ""):
+    """One-off: spread plays were screened for 'model too far off the line' on
+    the market-ANCHORED margin, which hid 15-20 point disagreements. Drop any
+    pending, not-started posted spread play whose RAW model margin is beyond the
+    sport's limit at the number it was posted. Backup + undo as relock."""
+    import json as _j
+    from models import PostedPlay, ATSPlay
+    target = dt.date.fromisoformat(date) if date else dt.date.today()
+    day = dt.datetime.combine(target, dt.time.min)
+    plan, backup = [], {"posted": [], "ats": []}
+    pcols = ["id", "play_date", "sport", "ref", "kind", "side", "pick", "match", "event_time",
+             "league", "price", "line", "prob", "edge_pct", "stake_u", "posted_at"]
+    acols = ["id", "sport", "ref", "side", "open_spread", "cover_prob", "edge_pct", "logged_at",
+             "home_name", "away_name"]
+
+    def row(r, cols):
+        return {c: (getattr(r, c).isoformat() if isinstance(getattr(r, c), dt.datetime) else getattr(r, c))
+                for c in cols}
+    with SessionLocal() as db:
+        pps = db.query(PostedPlay).filter(PostedPlay.play_date == day, PostedPlay.kind == "spread").all()
+        for sp in sorted({p.sport for p in pps}):
+            try:
+                games = {str(g.get("id")): g for g in (team_games(sp, target.isoformat()) or [])}
+            except Exception:
+                continue
+            for pp in [p for p in pps if p.sport == sp]:
+                g = games.get(str(pp.ref))
+                if not g or str(g.get("status") or "").lower() not in _PRE_STATES or pp.line is None:
+                    continue
+                raw = g.get("model_margin_raw") if g.get("model_margin_raw") is not None else g.get("exp_margin")
+                if raw is None:
+                    continue
+                home_line = pp.line if pp.side == "home" else -pp.line
+                gap = abs(float(raw) + float(home_line))
+                if gap <= ATS_MAX_EDGE.get(sp, 9.0):
+                    continue
+                plan.append({"sport": sp, "pick": pp.pick, "raw_margin": raw, "gap": round(gap, 1)})
+                if confirm == "yes":
+                    backup["posted"].append(row(pp, pcols))
+                    ap = db.query(ATSPlay).filter_by(sport=sp, ref=str(pp.ref)).first()
+                    if ap is not None:
+                        backup["ats"].append(row(ap, acols))
+                        db.delete(ap)
+                    db.delete(pp)
+        if confirm == "yes" and plan:
+            fn = f"drop_suspect_{dt.datetime.utcnow().strftime('%Y%m%dT%H%M%S')}.json"
+            with open(f"/data/{fn}", "w") as f:
+                _j.dump(backup, f)
+            db.commit()
+            return JSONResponse({"applied": len(plan), "plan": plan,
+                                 "undo": f"/api/admin/relock-spreads?undo={fn}"})
+    return JSONResponse({"preview": confirm != "yes", "changes": len(plan), "plan": plan})
+
+
 @app.get("/api/admin/relock-spreads")
 def relock_spreads(date: str = "", confirm: str = "", undo: str = ""):
     """One-off repair: spread plays posted before Dec 5 ~12:15 UTC locked the
