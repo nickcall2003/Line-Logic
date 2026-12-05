@@ -1030,3 +1030,65 @@ def model_leakcheck(sport: str = "ufc", days: int = 3650):
             "record_as_graded": f"{rec_graded[0]}-{rec_graded[1]}",
             "record_using_pregame_snapshot_side": f"{rec_snap[0]}-{rec_snap[1]}",
             "settled_total": len(res)}
+
+
+@router.get("/api/admin/regrade-pregame")
+def regrade_pregame(sport: str = "ufc", confirm: str = "", undo: str = ""):
+    """Correct settled picks whose GRADED side differs from the side the model
+    held before the game (OddsSnapshot.side, last pre-game read with a price).
+    Those rows were graded on a pick recomputed after the result (look-ahead).
+    Backs every changed row up to /data first; ?undo=<backup file> restores.
+    Without confirm=yes it only previews."""
+    import json as _json
+    import os as _os
+    from models import PickResult, OddsSnapshot
+    if undo:
+        path = undo if undo.startswith("/data/") else f"/data/{undo}"
+        try:
+            with open(path) as f:
+                bk = _json.load(f)
+            with SessionLocal() as db:
+                n = 0
+                for b in bk["rows"]:
+                    r = db.query(PickResult).filter_by(sport=b["sport"], ref=b["ref"]).first()
+                    if r:
+                        r.predicted, r.correct = b["predicted"], bool(b["correct"])
+                        n += 1
+                db.commit()
+            return {"restored": n, "from": path}
+        except Exception as e:
+            return {"error": str(e)}
+    with SessionLocal() as db:
+        snaps = {s.ref: s for s in db.query(OddsSnapshot).filter(OddsSnapshot.sport == sport).all()}
+        rows = db.query(PickResult).filter(PickResult.sport == sport).all()
+        changes = []
+        for r in rows:
+            if _is_push(r):
+                continue
+            s = snaps.get(str(r.ref))
+            if not s or not s.side or s.side == r.predicted or r.actual not in ("home", "away"):
+                continue
+            changes.append((r, s.side))
+        before = sum(1 for r in rows if not _is_push(r) and r.correct)
+        preview = {"sport": sport, "rows_to_correct": len(changes),
+                   "wins_flipped_to_losses": sum(1 for r, sd in changes if r.correct and sd != r.actual),
+                   "losses_flipped_to_wins": sum(1 for r, sd in changes if not r.correct and sd == r.actual)}
+        if confirm != "yes":
+            preview["note"] = "preview only — add &confirm=yes to apply (backed up first)"
+            return preview
+        ts = dt.datetime.utcnow().strftime("%Y%m%dT%H%M%S")
+        path = f"/data/regrade_{sport}_{ts}.json"
+        backup = {"sport": sport, "at": ts, "rows": [
+            {"sport": r.sport, "ref": str(r.ref), "predicted": r.predicted, "correct": bool(r.correct)}
+            for r, _ in changes]}
+        with open(path, "w") as f:
+            _json.dump(backup, f)
+        for r, sd in changes:
+            r.predicted = sd
+            r.correct = (sd == r.actual)
+        db.commit()
+        _acc_cache["data"] = None
+        preview["applied"] = True
+        preview["backup"] = path
+        preview["undo"] = f"/api/admin/regrade-pregame?undo={_os.path.basename(path)}"
+        return preview
