@@ -3331,8 +3331,8 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
         em = g.get("exp_margin")
         if op is None or em is None:
             return None
+        import ats
         if side is None:
-            import ats
             side = ats.pick_side(float(em), float(op))
             if side is None:
                 return None
@@ -3356,6 +3356,23 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
             out["cur_line_str"] = _fmt_spread(cl)
             ph2 = 0.5 * (1 + math.erf(((float(em) + float(cur)) / sig) / math.sqrt(2)))
             out["cur_cover_prob"] = round(_ats_cal(ph2 if side == "home" else 1 - ph2, sport), 3)
+            if not result:
+                # The play you can actually bet right now: side and cover odds
+                # against the CURRENT number. Posted plays lock this, not the
+                # opener, so a play first posted after the line moved is graded
+                # at the line that was really available.
+                ns = ats.pick_side(float(em), float(cur)) if not graded else None
+                if ns:
+                    ncr = ph2 if ns == "home" else 1 - ph2
+                    ncp = _ats_cal(ncr, sport)
+                    nt = (g.get("home") if ns == "home" else g.get("away")) or {}
+                    nl = float(cur) if ns == "home" else -float(cur)
+                    out["now"] = {"side": ns, "team": nt.get("name"), "abbr": nt.get("abbr"),
+                                  "line": round(nl, 1), "line_str": _fmt_spread(nl),
+                                  "cover_prob": round(ncp, 3), "cover_prob_raw": round(ncr, 3),
+                                  "edge_pct": round((ncp - ATS_BREAKEVEN) * 100, 1),
+                                  "edge_pts": round(abs(float(em) + float(cur)), 1),
+                                  "suspect": abs(float(em) + float(cur)) > ATS_MAX_EDGE.get(sport, 9.0)}
         return out
     except Exception:
         return None
@@ -3408,6 +3425,10 @@ def _log_ats_plays(sport, games, picks=None):
             continue
         if g.get("status") not in (None, "scheduled", "pre"):
             continue
+        if ap.get("now"):
+            ap = ap["now"]                 # lock the number available now
+            if ap.get("suspect"):
+                continue
         if (ap.get("edge_pct") or 0) < ats.PLAY_MIN_EDGE or ap.get("line") is None:
             continue
         op = ap["line"] if ap["side"] == "home" else -ap["line"]
@@ -3676,6 +3697,14 @@ def _as_spread_play(p):
     ap = p.get("ats")
     if not ap or ap.get("cover_prob") is None:
         return False
+    if ap.get("now") and ap["now"].get("cover_prob") is not None:
+        # Play the number that's on the board now; keep the opener for context.
+        nw = ap["now"]
+        ap = dict(ap, **{k: nw[k] for k in nw}, open_line_str=ap.get("line_str"),
+                 open_side=ap.get("side"))
+        ap["cur_line"], ap["cur_line_str"] = nw["line"], nw["line_str"]
+        ap["cur_cover_prob"] = nw["cover_prob"]
+        p["ats"] = ap
     cp = float(ap["cover_prob"])
     p["kind"] = "spread"
     p["win_prob"] = p.get("prob")

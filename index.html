@@ -6109,7 +6109,7 @@ function pickCardHTML(p,isFree){const pct=Math.round(p.prob*100);const slabel=(S
   const isSpread=p.kind==="spread";
   const kindChip=(isSpread?'<span class="pick-kind">Spread</span>':'')+
     (p.is_play===true?'<span class="pick-kind play">Value play</span>':(p.is_play===false&&!isFree?'<span class="pick-kind dim">'+(p.market_odds==null?'No market price':'No edge at this price')+'</span>':''));
-  const mlNote=(isSpread&&p.win_prob!=null&&p.win_pick)?'<div class="pick-ml">Straight up: '+String(p.win_pick).replace(/ to win$/,"")+' '+Math.round(p.win_prob*100)+'% to win'+((p.ats&&p.ats.cur_line_str&&p.ats.cur_line_str!==p.ats.line_str)?' \u00b7 line now '+p.ats.cur_line_str+' (graded at the opener)':'')+'</div>':'';
+  const mlNote=(isSpread&&p.win_prob!=null&&p.win_pick)?'<div class="pick-ml">Straight up: '+String(p.win_pick).replace(/ to win$/,"")+' '+Math.round(p.win_prob*100)+'% to win'+((p.ats&&p.ats.open_line_str&&p.ats.open_side===p.ats.side&&p.ats.open_line_str!==p.ats.line_str)?' \u00b7 opened '+p.ats.open_line_str+'; graded at the posted '+p.ats.line_str:'')+'</div>':'';
   let premiumBlock="";
   if(!isFree&&p.premium&&p.premium.text){
     const st=p.premium.stake||{};

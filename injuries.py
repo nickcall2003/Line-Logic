@@ -57,8 +57,24 @@ _STATUS = {
     "active": 0.0,
 }
 
-_MAX_TEAM = {"mlb": 80.0}        # baseball capped lower; everything else below
+_MAX_TEAM = {"mlb": 80.0, "nba": 170.0, "wnba": 170.0}   # everything else below
 _MAX_DEFAULT = 230.0
+
+# --- how long an absence has already been "priced in" by the team rating -------
+# Team ratings (Elo, efficiency, EPA) learn from games played without the injured
+# player, so a man who has been out a month is mostly already in the number.
+# Counting him at full value again double-counts. Each absence decays from the
+# day we first saw it (or the feed's last-update date, whichever is earlier) with
+# a sport-specific half-life, floored so long absences still nudge a little.
+_HALF_LIFE_DAYS = {"nfl": 35, "ncaaf": 35, "nba": 24, "wnba": 24, "ncaab": 28,
+                   "wncaab": 28, "nhl": 28, "mlb": 30}
+_AGE_FLOOR = 0.25
+_AGE_GRACE = 3                   # days at full weight before decay starts
+_SEEN_PATH = "/data/injury_seen.json"
+_seen = None                     # {"sport:name": {"first": iso, "last": iso}}
+# A player missing from a loaded usage map (top-350 scorers) is a deep-bench
+# player or has not played all season -- either way not a full-value loss.
+_USAGE_MISSING = 0.35
 _TTL = 3600
 _cache = {}
 _USAGE = {}                      # sport -> {normalized player name: value multiplier}
@@ -107,8 +123,70 @@ def _player_value(sport, pos, status, name=None):
         load_usage(sport)
         um = _USAGE.get(sport)
     if um and name:
-        mult = um.get(_norm(name), 1.0)
+        mult = um.get(_norm(name), _USAGE_MISSING if len(um) >= 150 else 1.0)
     return base * _status_factor(status) * mult
+
+
+def _load_seen():
+    global _seen
+    if _seen is None:
+        import json
+        try:
+            with open(_SEEN_PATH) as f:
+                _seen = json.load(f) or {}
+        except Exception:
+            _seen = {}
+    return _seen
+
+
+def _save_seen():
+    import json, os
+    try:
+        tmp = _SEEN_PATH + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(_seen or {}, f)
+        os.replace(tmp, _SEEN_PATH)
+    except Exception:
+        pass
+
+
+def _age_weight(sport, name, upd, today=None):
+    """Weight in [floor, 1] for how much of this absence is NOT yet in the team
+    rating. `upd` = the feed's last-update date string (absence began on or
+    before it). Records first-seen so the decay survives restarts."""
+    import datetime as _dt
+    today = today or _dt.date.today()
+    seen = _load_seen()
+    key = f"{sport}:{_norm(name)}"
+    cand = today
+    try:
+        if upd:
+            cand = min(today, _dt.date.fromisoformat(str(upd)[:10]))
+    except Exception:
+        pass
+    rec = seen.get(key) or {}
+    first = None
+    try:
+        first = _dt.date.fromisoformat(rec.get("first", "")[:10]) if rec.get("first") else None
+        last = _dt.date.fromisoformat(rec.get("last", "")[:10]) if rec.get("last") else None
+        if last and (today - last).days > 6:      # dropped off the report -> new absence
+            first = None
+    except Exception:
+        first = None
+    start = min(first, cand) if first else cand
+    seen[key] = {"first": start.isoformat(), "last": today.isoformat()}
+    days = max(0, (today - start).days - _AGE_GRACE)
+    hl = _HALF_LIFE_DAYS.get(sport, 28)
+    return max(_AGE_FLOOR, 0.5 ** (days / hl)), (today - start).days
+
+
+def _prune_seen(today=None):
+    import datetime as _dt
+    today = today or _dt.date.today()
+    seen = _load_seen()
+    for k in [k for k, v in seen.items()
+              if (today - _dt.date.fromisoformat((v.get("last") or "1970-01-01")[:10])).days > 60]:
+        seen.pop(k, None)
 
 
 def _build(sport):
@@ -122,11 +200,21 @@ def _build(sport):
     cap = _MAX_TEAM.get(sport, _MAX_DEFAULT)
     by_id, by_name, by_abbr = {}, {}, {}
     for blk in (data.get("injuries") or []):
+        # ESPN moved the team fields up onto the block itself ({id, displayName,
+        # injuries:[...]}); older payloads nested them under "team".  Read both,
+        # and borrow the abbreviation from an athlete's team when the block lacks it.
         team = blk.get("team") or {}
-        tid = str(team.get("id") or "")
-        tname = team.get("displayName") or team.get("name") or ""
-        tabbr = team.get("abbreviation") or ""
         items = blk.get("injuries") or blk.get("items") or []
+        ath_team = {}
+        for it in items:
+            ath_team = ((it.get("athlete") or {}).get("team") or {})
+            if ath_team:
+                break
+        tid = str(team.get("id") or blk.get("id") or ath_team.get("id") or "")
+        tname = (team.get("displayName") or team.get("name") or blk.get("displayName")
+                 or ath_team.get("displayName") or "")
+        tabbr = (team.get("abbreviation") or blk.get("abbreviation")
+                 or ath_team.get("abbreviation") or "")
         pen = 0.0
         notable = []
         for it in items:
@@ -138,10 +226,13 @@ def _build(sport):
             val = _player_value(sport, pos, status, ath.get("displayName"))
             if val <= 0:
                 continue
+            aw, days_out = _age_weight(sport, ath.get("displayName") or "", it.get("date"))
+            val *= aw
             pen += val
-            if val >= 18:
+            if val >= 12:
                 notable.append({"name": ath.get("displayName", "?"), "pos": pos,
-                                "status": status, "impact": round(val)})
+                                "status": status, "impact": round(val),
+                                "days": days_out, "priced_in": round(1 - aw, 2)})
         if pen <= 0:
             continue
         notable.sort(key=lambda x: -x["impact"])
@@ -152,6 +243,8 @@ def _build(sport):
             by_name[_norm(tname)] = entry
         if tabbr:
             by_abbr[tabbr.upper()] = entry
+    _prune_seen()
+    _save_seen()
     return {"by_id": by_id, "by_name": by_name, "by_abbr": by_abbr}
 
 
