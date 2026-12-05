@@ -2222,6 +2222,13 @@ def models_diag():
             except Exception:
                 pass
     try:
+        import glob as _gl
+        out["_elo_files"] = {os.path.basename(p): {"age_hours": round((_t.time() - os.path.getmtime(p)) / 3600.0, 1)}
+                             for p in _gl.glob("/data/*_elo.json")}
+        out["_nfl_epa_enabled"] = os.environ.get("NFL_EPA", "0") == "1"
+    except Exception:
+        pass
+    try:
         import datagolf_api
         out["golf"] = {"status": "full (DataGolf live)" if datagolf_api.enabled()
                        else "FALLBACK (DataGolf not configured)"}

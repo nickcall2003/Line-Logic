@@ -385,7 +385,11 @@ def get_games(sport: str, date: dt.date, force_live=False):
                     pred = _eff
             except Exception:
                 pass
-        if sport == "nfl":
+        # NFL EPA model is OFF by default: in a walk-forward test over 465 games
+        # (2025-26) it went 46-51% ATS against closing lines, while the Elo/record
+        # model the site actually ran graded 56.6% ATS on 102 openers. NFL_EPA=1
+        # turns it back on.
+        if sport == "nfl" and os.environ.get("NFL_EPA", "0") == "1":
             try:
                 import nfl_provider
                 _epa = nfl_provider.predict(h.get("abbr"), a.get("abbr"))  # abbreviations
