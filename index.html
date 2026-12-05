@@ -2996,12 +2996,12 @@ function soccerCardHTML(g){
     shareRowHTML(soccerCardUrl(g),soccerShareText(g));
 }
 function soccerDayStats(){
-  // Mirror the card grading: model picks the higher-probability side; a finished
-  // match settles win/loss, and a draw is a push (excluded), so the % matches
-  // the recorded soccer accuracy.
+  // Mirror the record: model picks the higher-probability side; a finished
+  // match settles win/loss, and a draw is a LOSS for a 'to win' pick (as it is
+  // at the book), so the % matches the recorded soccer accuracy.
   let p=0,c=0;
   (soccerGames||[]).forEach(g=>{
-    if(g.status==="finished"&&g.winner&&g.winner!=="draw"){
+    if(g.status==="finished"&&g.winner){
       const pick=g.prob_home>=g.prob_away?"home":"away";
       p++;if(pick===g.winner)c++;
     }
