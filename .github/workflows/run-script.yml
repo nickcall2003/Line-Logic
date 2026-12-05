@@ -30,8 +30,18 @@ jobs:
         env:
           PKGS: ${{ inputs.packages }}
         run: pip install $PKGS
+      - name: Browser (only when playwright is requested)
+        if: contains(inputs.packages, 'playwright')
+        run: python -m playwright install --with-deps chromium
       - name: Run
         env:
           SCRIPT: ${{ inputs.script }}
           ARGS: ${{ inputs.args }}
         run: python "$SCRIPT" $ARGS
+      - name: Upload outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: outputs
+          path: shots/
+          if-no-files-found: ignore
