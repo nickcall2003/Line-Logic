@@ -5729,7 +5729,7 @@ def todays_plays(date: str | None = None):
         for pp in rows:
             res = _posted_result(db, pp)
             cl, beat = _posted_clv(db, pp)
-            out.append({"close": cl, "beat_close": beat,
+            out.append({"close": cl, "beat_close": beat, "closed": res is not None,
                         "sport": pp.sport, "ref": pp.ref, "kind": pp.kind, "side": pp.side,
                         "pick": pp.pick, "match": pp.match, "event_time": pp.event_time,
                         "league": pp.league, "price": pp.price, "line": pp.line,
@@ -5742,11 +5742,12 @@ def todays_plays(date: str | None = None):
         by = {}
         clv_n = clv_b = 0
         for pp in allr:
-            _, beat = _posted_clv(db, pp)
-            if beat is not None:
-                clv_n += 1
-                clv_b += 1 if beat else 0
             res = _posted_result(db, pp)
+            if res is not None:            # only once the closing number is final
+                _, beat = _posted_clv(db, pp)
+                if beat is not None:
+                    clv_n += 1
+                    clv_b += 1 if beat else 0
             if res not in ("win", "loss"):
                 pu += 1 if res == "push" else 0
                 continue

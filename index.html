@@ -4691,7 +4691,9 @@ function _plCard(p,bank){
       '<span><em>Stake</em> '+stakeTxt+'</span>'+
     '</div>'+
     '<div class="pl-posted">Posted '+posted+' \u00b7 locked, graded at this price'+
-      (p.close?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':''):'')+'</div>'+
+      (p.close?(p.closed
+        ?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':'')
+        :' \u00b7 now '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2197 moving our way</span>':p.beat_close===false?' <span class="pl-clv no">\u2198 moving against</span>':'')):'')+'</div>'+
   '</div>';}
 function _plPaint(d){
   var list=document.getElementById("list"),bank=_plBank();
