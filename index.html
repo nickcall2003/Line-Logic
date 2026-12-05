@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=43">
+<link rel="stylesheet" href="/app.css?v=44">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -5406,6 +5406,13 @@ function mlSportsLabel(list){var order=["ufc","mlb","tennis","soccer","ncaabb"];
   return order.filter(function(k){return list.indexOf(k)>=0;}).concat(list.filter(function(k){return order.indexOf(k)<0;}))
     .map(function(k){return k==="tennis"?"Tennis":k==="soccer"?"Soccer":((SPORT_LABEL[k]||k).toUpperCase());}).join(" · ");}
 function homeNetUnits(){var hb=headlineBook();return hb.any?hb.units:null;}
+// Today's posted-play count for the home CTA (fetched once, painted on the next render).
+function _hhPlaysCount(){
+  if(window._plCount==null&&!window._plCountReq){window._plCountReq=true;
+    getJSON("/api/plays").then(function(d){window._plCount=d&&d.count||0;window._plCountReq=false;
+      var el=document.querySelector(".hh-playsbtn");
+      if(el)el.innerHTML='\ud83c\udfaf See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;';}).catch(function(){window._plCountReq=false;});}
+  return (window._plCount>0)?' <span class="hh-pc">'+window._plCount+'</span>':'';}
 function homeHeroHTML(ov){
   var head='<span class="hh-badge"><span class="hh-pulse"></span>Every pick graded · in public</span>'+
     '<h3 class="hh-h">Everyone sells winners.<br><span class="y">We show the receipts.</span></h3>';
@@ -5434,7 +5441,8 @@ function homeHeroHTML(ov){
     (hb.ml.sports.length?drow('Moneyline', hb.ml.w.toLocaleString()+'–'+hb.ml.l.toLocaleString(), (mU>=0?'pos':'neg'),
          ((mU>=0?'+':'')+mU+'u')+' · '+mlSportsLabel(hb.ml.sports)):'')+
     '</div>'+
-    '<a class="hh-atsbtn" onclick="openATSLog()">Take me to all graded picks &rsaquo;</a>';
+    '<a class="hh-playsbtn" onclick="openPlays()">\ud83c\udfaf See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;</a>'+
+    '<a class="hh-atsbtn" onclick="openATSLog()">Every graded pick &rsaquo;</a>';
   function cell(v,k,cls,key){return '<div class="hh-stat'+(key?' key':'')+'"><div class="hh-v'+(cls?' '+cls:'')+'">'+v+'</div><div class="hh-k">'+k+'</div></div>';}
   var cells=cell(oU!=null?((oU>=0?'+':'')+oU+'u'):'—','Net units','gold')+
     (clv!=null?cell(clv+'%','Beat the close','',true):cell(String(SPORTS_META.filter(function(s){return s.active!==false;}).length),'Sports',''))+
