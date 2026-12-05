@@ -3528,8 +3528,12 @@ def _grade_ats(db, sport, g):
 
 
 def _is_soccer_push(r):
-    """A soccer 'to win' pick whose match ended in a draw is a push: it counts
-    neither for nor against the record (draws don't count against soccer)."""
+    """A soccer 'to win' pick that drew. In the real 3-way market a 'to win' bet
+    LOSES on a draw, so by default (Dec 2026) draws count as losses — treating
+    them as pushes excluded ~1 in 4 results and showed a 71% hit rate nobody
+    could actually bet. SOCCER_DRAW_PUSH=1 restores the old draw-no-bet view."""
+    if os.environ.get("SOCCER_DRAW_PUSH", "0") != "1":
+        return False
     return (getattr(r, "sport", None) == "soccer"
             and str(getattr(r, "actual", "")) == "draw"
             and str(getattr(r, "predicted", "")) in ("home", "away"))
