@@ -2196,6 +2196,132 @@ def rest_diag(sport: str = "nba", date: str = ""):
                             status_code=500)
 
 
+@app.get("/api/admin/relock-spreads")
+def relock_spreads(date: str = "", confirm: str = "", undo: str = ""):
+    """One-off repair: spread plays posted before Dec 5 ~12:15 UTC locked the
+    OPENING line even when the market had already moved. For games that have
+    not started, re-lock each posted spread play (Today's Plays + the official
+    ATS play log) at the number on the board now, re-stamped with the current
+    time; drop it if it is no longer a play at that number. Preview by default;
+    ?confirm=yes applies (with a backup); ?undo=<backup file> restores."""
+    import json as _j
+    from models import PostedPlay, ATSPlay
+    import ats
+    if undo:
+        try:
+            with open(f"/data/{os.path.basename(undo)}") as f:
+                bk = _j.load(f)
+            with SessionLocal() as db:
+                for r in bk.get("posted", []):
+                    row = db.query(PostedPlay).filter_by(id=r["id"]).first()
+                    if row is None:
+                        row = PostedPlay(id=r["id"])
+                        db.add(row)
+                    for k, v in r.items():
+                        if k in ("play_date", "posted_at") and v:
+                            v = dt.datetime.fromisoformat(v)
+                        setattr(row, k, v)
+                for r in bk.get("ats", []):
+                    row = db.query(ATSPlay).filter_by(id=r["id"]).first()
+                    if row is None:
+                        row = ATSPlay(id=r["id"])
+                        db.add(row)
+                    for k, v in r.items():
+                        if k == "logged_at" and v:
+                            v = dt.datetime.fromisoformat(v)
+                        setattr(row, k, v)
+                db.commit()
+            return JSONResponse({"restored": True, "posted": len(bk.get("posted", [])),
+                                 "ats": len(bk.get("ats", []))})
+        except Exception as e:
+            return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=500)
+    target = dt.date.fromisoformat(date) if date else dt.date.today()
+    day = dt.datetime.combine(target, dt.time.min)
+    plan = []
+
+    def _cols(row, names):
+        out = {}
+        for n in names:
+            v = getattr(row, n)
+            out[n] = v.isoformat() if isinstance(v, dt.datetime) else v
+        return out
+    pcols = ["id", "play_date", "sport", "ref", "kind", "side", "pick", "match", "event_time",
+             "league", "price", "line", "prob", "edge_pct", "stake_u", "posted_at"]
+    acols = ["id", "sport", "ref", "side", "open_spread", "cover_prob", "edge_pct", "logged_at",
+             "home_name", "away_name"]
+    backup = {"posted": [], "ats": []}
+    now = dt.datetime.utcnow()
+    try:
+        with SessionLocal() as db:
+            pps = db.query(PostedPlay).filter(PostedPlay.play_date == day,
+                                              PostedPlay.kind == "spread").all()
+            for sp in ATS_SPORTS:
+                try:
+                    games = team_games(sp, target.isoformat()) or []
+                except Exception:
+                    games = []
+                pre = {str(g.get("id")): g for g in games
+                       if str(g.get("status") or "").lower() in _PRE_STATES}
+                if not pre:
+                    continue
+                aps = {a.ref: a for a in db.query(ATSPlay).filter(
+                    ATSPlay.sport == sp, ATSPlay.ref.in_(list(pre))).all()}
+                ppm = {p.ref: p for p in pps if p.sport == sp and p.ref in pre}
+                for ref in sorted(set(aps) | set(ppm)):
+                    g, ap, pp = pre[ref], aps.get(ref), ppm.get(ref)
+                    nw = (g.get("ats_pick") or {}).get("now")
+                    side = pp.side if pp is not None else ap.side
+                    cur = (pp.line if pp is not None else
+                           (ap.open_spread if ap.side == "home" else -ap.open_spread))
+                    keep = bool(nw and nw.get("side") == side and not nw.get("suspect")
+                                and (nw.get("edge_pct") or 0) >= ats.PLAY_MIN_EDGE)
+                    if keep and float(nw["line"]) == float(cur):
+                        continue
+                    plan.append({"sport": sp, "ref": ref,
+                                 "pick": pp.pick if pp is not None else f"{side} {cur:+g}",
+                                 "posted_line": cur, "now_line": nw.get("line") if nw else None,
+                                 "now_edge": nw.get("edge_pct") if nw else None,
+                                 "posted_play": pp is not None,
+                                 "action": "relock" if keep else "drop"})
+                    if confirm != "yes":
+                        continue
+                    if pp is not None:
+                        backup["posted"].append(_cols(pp, pcols))
+                    if ap is not None:
+                        backup["ats"].append(_cols(ap, acols))
+                    if keep:
+                        if pp is not None:
+                            pp.line = float(nw["line"])
+                            pp.prob = float(nw["cover_prob"])
+                            pp.edge_pct = float(nw["edge_pct"])
+                            pp.stake_u = _play_stake_units(pp.prob, -110.0)
+                            pp.pick = f"{nw.get('team') or ''} {nw['line_str']}"[:160]
+                            pp.posted_at = now
+                        if ap is not None:
+                            ap.open_spread = float(nw["line"] if nw["side"] == "home" else -nw["line"])
+                            ap.cover_prob = float(nw["cover_prob"])
+                            ap.edge_pct = float(nw["edge_pct"])
+                            ap.logged_at = now
+                    else:
+                        if pp is not None:
+                            db.delete(pp)
+                        if ap is not None:
+                            db.delete(ap)
+            if confirm == "yes" and plan:
+                fn = f"relock_spreads_{now.strftime('%Y%m%dT%H%M%S')}.json"
+                with open(f"/data/{fn}", "w") as f:
+                    _j.dump(backup, f)
+                db.commit()
+                return JSONResponse({"applied": len(plan), "plan": plan, "backup": fn,
+                                     "undo": f"/api/admin/relock-spreads?undo={fn}"})
+    except Exception as e:
+        import traceback
+        return JSONResponse({"error": f"{type(e).__name__}: {e}",
+                             "trace": traceback.format_exc()[-800:]}, status_code=500)
+    return JSONResponse({"preview": True, "changes": len(plan), "plan": plan,
+                         "note": "append &confirm=yes to apply"})
+
+
 @app.get("/api/injuries/qb/build")
 def injuries_qb_build(sport: str = "nfl", confirm: str = ""):
     """Rebuild the starting-QB share map for football injury weights."""
