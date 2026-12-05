@@ -996,3 +996,37 @@ def model_audit(sport: str = "tennis", days: int = 3650, min_edge: float = 0.03)
     out["wagers_fav_only"] = summ([x for x in wag if x["imp"] >= 0.5])
     out["wagers_dog_only"] = summ([x for x in wag if x["imp"] < 0.5])
     return out
+
+
+@router.get("/api/model/leakcheck")
+def model_leakcheck(sport: str = "ufc", days: int = 3650):
+    """Did a settled pick's side change between the pre-game snapshot and the
+    side graded? (A side recomputed AFTER the game from post-game records leaks
+    the result.) Compares PickResult.predicted with OddsSnapshot.side."""
+    from models import PickResult, OddsSnapshot
+    since = dt.datetime.now() - dt.timedelta(days=days)
+    with SessionLocal() as db:
+        res = db.query(PickResult).filter(PickResult.sport == sport,
+                                          PickResult.settled_date >= since).all()
+        snaps = {s.ref: s for s in db.query(OddsSnapshot).filter(OddsSnapshot.sport == sport).all()}
+    n = same = diff = 0
+    rec_graded = [0, 0]
+    rec_snap = [0, 0]
+    for r in res:
+        if _is_push(r):
+            continue
+        s = snaps.get(str(r.ref))
+        if not s or not s.side:
+            continue
+        n += 1
+        if s.side == r.predicted:
+            same += 1
+        else:
+            diff += 1
+        rec_graded[0 if r.correct else 1] += 1
+        if r.actual in ("home", "away", "draw"):
+            rec_snap[0 if s.side == r.actual else 1] += 1
+    return {"sport": sport, "settled_with_snapshot": n, "same_side": same, "side_changed": diff,
+            "record_as_graded": f"{rec_graded[0]}-{rec_graded[1]}",
+            "record_using_pregame_snapshot_side": f"{rec_snap[0]}-{rec_snap[1]}",
+            "settled_total": len(res)}
