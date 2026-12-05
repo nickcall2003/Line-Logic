@@ -3513,6 +3513,89 @@ def _is_value_play(p):
         return False
 
 
+def _play_stake_units(prob, odds, max_u=3.0):
+    """Quarter-Kelly stake in units (1u = 1% of bankroll), capped lower on
+    longshots where the probability is least certain; min 0.5u for a play."""
+    try:
+        b = odds / 100.0 if odds > 0 else 100.0 / abs(odds)
+        f = prob - (1 - prob) / b
+        if f <= 0:
+            return 0.5
+        u = f * 0.25 * 100
+        ceil = max_u * min(1.0, max(0.12, (prob - 0.45) / 0.30))
+        u = min(u, ceil, max_u)
+        return max(0.5, round(u * 2) / 2)
+    except Exception:
+        return 1.0
+
+
+def _post_plays(target, plays):
+    """Lock each value play into posted_plays the first time it qualifies."""
+    if not plays:
+        return
+    try:
+        from models import PostedPlay
+        now = dt.datetime.utcnow()
+        day = dt.datetime.combine(target, dt.time.min)
+        with SessionLocal() as db:
+            for p in plays:
+                kind = "spread" if p.get("kind") == "spread" else "moneyline"
+                ref = str(p.get("id"))
+                if db.query(PostedPlay.id).filter_by(sport=p["sport"], ref=ref, kind=kind).first():
+                    continue
+                price = p.get("market_odds")
+                if price is None:
+                    continue
+                ap = p.get("ats") or {}
+                prob = float(p.get("cal_prob") or p.get("prob") or 0)
+                side = ap.get("side") if kind == "spread" else (p.get("ctx") or {}).get("pick_side")
+                if side is None and kind == "moneyline" and " @ " in (p.get("match") or ""):
+                    aw, hm = [x.strip().lower() for x in p["match"].split(" @ ", 1)]
+                    pk = re.sub(r"\s+to\s+win\s*$", "", str(p.get("pick") or ""), flags=re.I).strip().lower()
+                    side = "home" if pk == hm else ("away" if pk == aw else None)
+                db.add(PostedPlay(
+                    play_date=day, sport=p["sport"], ref=ref, kind=kind,
+                    side=side, pick=str(p.get("pick") or "")[:160],
+                    match=(p.get("match") or "")[:200], event_time=p.get("event_time"),
+                    league=(p.get("tournament") or p.get("league") or None),
+                    price=int(round(float(price))),
+                    line=(ap.get("line") if kind == "spread" else None),
+                    prob=prob, edge_pct=float(p.get("edge_pct") or 0),
+                    stake_u=_play_stake_units(prob, float(price)), posted_at=now))
+            db.commit()
+    except Exception as e:
+        print(f"[plays] post failed: {e}")
+
+
+def _posted_result(db, pp):
+    """'win'/'loss'/'push'/None for a posted play, graded at what was posted."""
+    from models import ATSResult, PickResult
+    if pp.kind == "spread":
+        r = db.query(ATSResult).filter_by(sport=pp.sport, ref=pp.ref).first()
+        if r is None or pp.line is None or pp.side not in ("home", "away"):
+            return None
+        m = r.actual_margin if pp.side == "home" else -r.actual_margin
+        d = m + pp.line
+        return "win" if d > 0 else ("loss" if d < 0 else "push")
+    r = db.query(PickResult).filter_by(sport=pp.sport, ref=pp.ref).first()
+    if r is None:
+        return None
+    if str(getattr(r, "actual", "")).lower() in ("canceled", "cancelled", "void"):
+        return "push"
+    if pp.side and r.actual in ("home", "away", "draw"):
+        return "win" if pp.side == r.actual else "loss"
+    return "win" if r.correct else "loss"
+
+
+def _play_units(pp, res):
+    if res == "win":
+        o = pp.price
+        return round(pp.stake_u * (o / 100.0 if o > 0 else 100.0 / abs(o)), 2)
+    if res == "loss":
+        return -pp.stake_u
+    return 0.0
+
+
 def _as_spread_play(p):
     """Turn a team-sport play into its spread version (in place). Returns False
     when the game has no spread to play, so callers can drop it."""
@@ -5169,6 +5252,67 @@ def _log_shown_picks(view, target, picks):
         print(f"[picklog] {view} skipped: {e}")
 
 
+@app.get("/api/plays")
+def todays_plays(date: str | None = None):
+    """Every play Line Logic posted for a slate, graded at the posted price and
+    stake, plus the all-time posted-plays record."""
+    from models import PostedPlay
+    if date:
+        target = dt.date.fromisoformat(date)
+    else:
+        target = (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()
+    try:
+        # make sure today's board has been scanned (cached; cheap when warm)
+        if target >= (dt.datetime.utcnow() - dt.timedelta(hours=6)).date():
+            best_bets(date=target.isoformat(), sport=None, min_prob=0.0, min_edge=0.0)
+    except Exception as e:
+        print(f"[plays] scan failed: {e}")
+    day = dt.datetime.combine(target, dt.time.min)
+    out = []
+    with SessionLocal() as db:
+        rows = db.query(PostedPlay).filter(PostedPlay.play_date == day).order_by(PostedPlay.posted_at).all()
+        for pp in rows:
+            res = _posted_result(db, pp)
+            out.append({"sport": pp.sport, "ref": pp.ref, "kind": pp.kind, "side": pp.side,
+                        "pick": pp.pick, "match": pp.match, "event_time": pp.event_time,
+                        "league": pp.league, "price": pp.price, "line": pp.line,
+                        "prob": round(pp.prob, 3), "edge_pct": round(pp.edge_pct, 1),
+                        "stake_u": pp.stake_u, "posted_at": pp.posted_at.isoformat() + "Z",
+                        "result": res, "units": _play_units(pp, res) if res else None})
+        allr = db.query(PostedPlay).all()
+        w = l = pu = 0
+        units = risked = 0.0
+        by = {}
+        for pp in allr:
+            res = _posted_result(db, pp)
+            if res not in ("win", "loss"):
+                pu += 1 if res == "push" else 0
+                continue
+            u = _play_units(pp, res)
+            w += res == "win"
+            l += res == "loss"
+            units += u
+            risked += pp.stake_u
+            b = by.setdefault(pp.sport, {"w": 0, "l": 0, "units": 0.0, "risked": 0.0})
+            b["w"] += res == "win"; b["l"] += res == "loss"; b["units"] += u; b["risked"] += pp.stake_u
+    for b in by.values():
+        b["units"] = round(b["units"], 2)
+        b["roi_pct"] = round(100 * b["units"] / b["risked"], 1) if b["risked"] else None
+    dw = sum(1 for x in out if x["result"] == "win")
+    dl = sum(1 for x in out if x["result"] == "loss")
+    return JSONResponse({
+        "date": target.isoformat(), "count": len(out), "plays": out,
+        "day": {"w": dw, "l": dl, "pending": sum(1 for x in out if x["result"] is None),
+                "units": round(sum(x["units"] or 0 for x in out), 2)},
+        "record": {"w": w, "l": l, "pushes": pu, "units": round(units, 2),
+                   "roi_pct": round(100 * units / risked, 1) if risked else None,
+                   "since": "2026-12-05", "by_sport": by},
+        "rules": "A play needs a real price between -250 and +250 and a 2-15 point edge "
+                 "(spreads vs -110). Locked when first posted; graded at that price; "
+                 "stake = quarter-Kelly, 1u = 1% of bankroll."},
+        headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/picks/free")
 def free_picks(date: str | None = None):
     """The FOUR best plays of the day, LOCKED once chosen so the same picks stay
@@ -5599,6 +5743,7 @@ def best_bets(date: str | None = None, sport: str | None = None,
     # log the posted PLAYS (so the Best Bets record reflects real bets, not chalk)
     if not sport and min_prob == 0.0 and min_edge == 0.0:
         _log_shown_picks("best", target, [p for p in out if p.get("is_play")])
+        _post_plays(target, [p for p in out if p.get("is_play")])
     res = {"date": target.isoformat(), "count": len(out), "picks": out,
            "plays": sum(1 for p in out if p.get("is_play"))}
     _best_cache[ck] = (_tm.time(), res)

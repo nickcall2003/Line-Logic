@@ -158,6 +158,35 @@ class ATSResult(Base):
     __table_args__ = (UniqueConstraint("sport", "ref", name="uq_ats_sport_ref"),)
 
 
+class PostedPlay(Base):
+    """
+    A play exactly as Line Logic POSTED it: locked the first time it qualified
+    as a value play (real price, real edge), never edited, then graded at the
+    posted price and stake. This is the betting record a subscriber could have
+    actually followed, and what Today's Plays and play alerts read from.
+    """
+    __tablename__ = "posted_plays"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    play_date: Mapped[datetime] = mapped_column(DateTime, index=True)   # slate date (CT)
+    sport: Mapped[str] = mapped_column(String(10), index=True)
+    ref: Mapped[str] = mapped_column(String(40), index=True)
+    kind: Mapped[str] = mapped_column(String(12))            # 'spread' | 'moneyline'
+    side: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    pick: Mapped[str] = mapped_column(String(160))
+    match: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    event_time: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    league: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    price: Mapped[int] = mapped_column()                     # American odds taken
+    line: Mapped[float | None] = mapped_column(Float, nullable=True)   # spread on the picked side
+    prob: Mapped[float] = mapped_column(Float)               # model prob (cover/win) at posting
+    edge_pct: Mapped[float] = mapped_column(Float)
+    stake_u: Mapped[float] = mapped_column(Float)
+    posted_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+    __table_args__ = (UniqueConstraint("sport", "ref", "kind", name="uq_posted_play"),)
+
+
 class PregameLock(Base):
     """
     The model's pick as it stood BEFORE the game: side, win probability and

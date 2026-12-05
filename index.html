@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=42">
+<link rel="stylesheet" href="/app.css?v=43">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -536,6 +536,7 @@ font-family:var(--body);color:var(--fg)}
 
           <div class="menu-sec menu-gear open" onclick="var s=document.getElementById('predictions-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#127919; Predictions</div>
           <div id="predictions-body">
+          <div class="menu-item" data-view="plays">&#127919; Today&rsquo;s Plays</div>
           <div class="menu-item" data-view="free">&#11088; Free Picks</div>
           <div class="menu-item" data-view="best">&#128081; Best Bets</div>
           <div class="menu-item" data-view="parlays">&#127915; Parlays</div>
@@ -1259,7 +1260,7 @@ function sportLoader(sp,msg){
   }
   const ic=icons[sp]||"\u{1F3BE}";
   return '<div class="sload"><div class="sload-track"><span class="sload-ball s-'+(sp||"tennis")+'">'+ic+'</span></div><div class="sload-msg">'+(msg||"Loading")+'</div></div>';}
-async function reload(){if(detailId)return;if(view==="free"||view==="best"||view==="parlays"||view==="news"||view==="home"||view==="help"||view==="record"||view==="atslog"||view==="statsheets"||view==="moves"||view==="bets"||view==="auth"||view==="calibration"||view==="transparency"||view==="simulator"||view==="value"||view==="ladder")return;const tok=++loadToken;const mySport=sport;
+async function reload(){if(detailId)return;if(view==="plays"){renderPlays(true);return;}if(view==="free"||view==="best"||view==="parlays"||view==="news"||view==="home"||view==="help"||view==="record"||view==="atslog"||view==="statsheets"||view==="moves"||view==="bets"||view==="auth"||view==="calibration"||view==="transparency"||view==="simulator"||view==="value"||view==="ladder")return;const tok=++loadToken;const mySport=sport;
   renderDatebar();document.getElementById("list").innerHTML=sportLoader(mySport,'Loading &middot; first load after idle can take ~30s');
   if(mySport==="soccer"){await loadSoccer();if(tok!==loadToken||sport!=="soccer"||view!=="sport")return;renderSoccer();}
   else if(mySport==="ufc"){await loadUFC();if(tok!==loadToken||sport!=="ufc"||view!=="sport")return;renderUFC();}
@@ -1328,6 +1329,7 @@ let view="sport";  // "sport" | "free" | "best"
 function selectMenu(el){
   if(el.dataset.sport){view="sport";setSport(el.dataset.sport);}
   else if(el.dataset.view==="home"){openHome();}
+  else if(el.dataset.view==="plays"){openPlays();}
   else if(el.dataset.view==="news"){openNews();}
   else if(el.dataset.view==="record"){openRecord();}
   else if(el.dataset.view==="atslog"){openATSLog();}
@@ -3455,7 +3457,7 @@ function openPicks(which){view=which;if(detailId)closeDetail();
   document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
   renderPicksDatebar();
   renderPicks();}
-function _picksRefresh(){if(view==="parlays")renderParlays();else renderPicks();}
+function _picksRefresh(){if(view==="parlays")renderParlays();else if(view==="plays")renderPlays();else renderPicks();}
 // ===== Performance charts (Track Record page) =====
 // Static numbers don't tell a story — every review asked for this. Both charts
 // are fed by data the page ALREADY has or already fetches; nothing here is
@@ -4617,6 +4619,82 @@ function renderPicksDatebar(){const bar=document.getElementById("datebar");bar.i
     const lab=o===0?"Today":o===-1?"Yest.":o===1?"Tom.":DOW[d.getDay()];
     b.innerHTML=lab+'<span class="d2">'+MON[d.getMonth()]+" "+d.getDate()+'</span>';b.onclick=()=>{selected=d;renderPicksDatebar();_picksRefresh();};bar.appendChild(b);}
   const next=document.createElement("button");next.className="arrow";next.textContent="\u203A";next.onclick=()=>{selected=addDays(selected,1);renderPicksDatebar();_picksRefresh();};bar.appendChild(next);}
+// ===== Today's Plays =====
+// Every play Line Logic POSTED for the slate: locked the moment it qualified
+// (real price between -250 and +250, 2-15 point edge), graded at that price
+// and stake. Stakes are quarter-Kelly in units; enter a bankroll once and every
+// stake shows in dollars (kept on this device only).
+function openPlays(){view="plays";if(detailId)closeDetail();
+  selected=startOfDay(new Date());
+  document.getElementById("home").classList.remove("show");
+  document.getElementById("main").style.display="";toTop();
+  document.getElementById("detail").style.display="none";
+  document.getElementById("sport-tag").textContent="Today\u2019s Plays";
+  document.querySelectorAll(".menu-item").forEach(function(it){it.classList.toggle("active",it.dataset.view==="plays");});
+  var _ab=document.getElementById("acc-badge");if(_ab)_ab.style.display="none";
+  var _tb=document.getElementById("today-badge");if(_tb)_tb.style.display="none";
+  document.getElementById("side").style.display="none";
+  document.querySelector(".shell").style.gridTemplateColumns="1fr";
+  document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
+  if(typeof toggleMenu==="function")toggleMenu(false);
+  renderPicksDatebar();renderPlays();}
+function _plBank(){var v="";try{v=localStorage.getItem("ll_bankroll")||"";}catch(e){}var b=parseFloat(v);return (b>0)?b:null;}
+function _plMoney(n){return "$"+(Math.round(n*100)/100).toLocaleString(undefined,{minimumFractionDigits:n<100?2:0,maximumFractionDigits:2});}
+function plBankSet(inp){var v=(inp.value||"").trim();try{if(v)localStorage.setItem("ll_bankroll",v);else localStorage.removeItem("ll_bankroll");}catch(e){}
+  if(window._plLast)keepScroll(function(){_plPaint(window._plLast);});}
+function _plCard(p,bank){
+  var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[p.sport])||(p.sport||"").toUpperCase();
+  var dec=p.price>0?p.price/100:100/Math.abs(p.price);
+  var stake=bank?bank*0.01*p.stake_u:null;
+  var res=p.result,cls=res==="win"?"win":res==="loss"?"loss":res==="push"?"push":"pend";
+  var badge=res==="win"?"\u2713 WON":res==="loss"?"\u2717 LOST":res==="push"?"PUSH":"PENDING";
+  var units=(p.units!=null)?((p.units>0?"+":"")+p.units.toFixed(2)+"u"):"";
+  var posted="";try{posted=new Date(p.posted_at).toLocaleString("en-US",{timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"})+" CT";}catch(e){}
+  var stakeTxt=p.stake_u+"u"+(stake?' \u00b7 <b>'+_plMoney(stake)+'</b> to win '+_plMoney(stake*dec):'');
+  return '<div class="pl-card '+cls+'">'+
+    '<div class="pl-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[p.sport])||"#3f7fc4")+'">'+lab+'</span>'+
+      (p.kind==="spread"?'<span class="pick-kind">Spread</span>':'<span class="pick-kind">Moneyline</span>')+
+      '<span class="pl-badge '+cls+'">'+badge+(units?' '+units:'')+'</span></div>'+
+    '<div class="pl-pick">'+esc2(p.pick)+' <span class="pl-price">'+fmtOdds(p.price)+'</span></div>'+
+    '<div class="pl-match">'+esc2(p.match||"")+(p.event_time?' \u00b7 '+esc2(p.event_time):'')+'</div>'+
+    '<div class="pl-nums">'+
+      '<span><em>Edge</em> +'+p.edge_pct+'%</span>'+
+      '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':'')+'</span>'+
+      '<span><em>Stake</em> '+stakeTxt+'</span>'+
+    '</div>'+
+    '<div class="pl-posted">Posted '+posted+' \u00b7 locked, graded at this price</div>'+
+  '</div>';}
+function _plPaint(d){
+  var list=document.getElementById("list"),bank=_plBank();
+  var rec=d.record||{},day=d.day||{};
+  var recU=rec.units||0;
+  var h='<div class="pl-wrap">'+
+    '<div class="pl-intro"><b>Every play we post, in one place.</b> A play needs a real sportsbook price (\u2212250 to +250) and a real edge at that price. It\u2019s locked the moment it\u2019s posted and graded at that price \u2014 wins, losses, all of it.</div>'+
+    '<div class="pl-bank"><label>Your bankroll</label><div class="brc-inwrap">$<input class="brc-in" type="number" inputmode="numeric" placeholder="100" value="'+(bank||"")+'" onchange="plBankSet(this)" onblur="plBankSet(this)"></div>'+
+      '<span class="pl-bank-note">Stakes show in dollars (1 unit = 1% of bankroll). Stays on this device.</span></div>'+
+    '<div class="pl-stats">'+
+      '<div class="pl-stat"><div class="n">'+(d.count||0)+'</div><div class="l">Plays posted</div></div>'+
+      '<div class="pl-stat"><div class="n">'+(day.w||0)+'\u2013'+(day.l||0)+'</div><div class="l">Today'+(day.pending?' \u00b7 '+day.pending+' pending':'')+'</div></div>'+
+      '<div class="pl-stat"><div class="n '+(recU>=0?"pos":"neg")+'">'+(recU>=0?"+":"")+recU.toFixed(1)+'u</div><div class="l">All posted plays'+((rec.w||rec.l)?' \u00b7 '+rec.w+'\u2013'+rec.l:'')+'</div></div>'+
+    '</div>';
+  if(!d.count){
+    h+='<div class="empty" style="margin-top:12px">No plays posted for this slate yet. The model only posts when it finds a real edge at a real price \u2014 on an efficient day that can be zero. Check back closer to game time.</div>';
+  }else{
+    var order={pend:0,win:1,loss:1,push:1};
+    var ps=(d.plays||[]).slice().sort(function(a,b){var ra=a.result?1:0,rb=b.result?1:0;if(ra!==rb)return ra-rb;return b.edge_pct-a.edge_pct;});
+    h+='<div class="pl-list">'+ps.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
+  }
+  h+='<div class="vb-note">'+esc2(d.rules||"")+' Tracking since '+esc2((rec.since)||"")+'. Not betting advice \u2014 bet what you can afford to lose.</div></div>';
+  list.innerHTML=h;}
+async function renderPlays(silent){
+  var list=document.getElementById("list");
+  if(!silent)list.innerHTML='<div class="empty">Loading today\u2019s plays\u2026</div>';
+  var d;try{d=await getJSON("/api/plays?date="+ymd(selected));}catch(e){if(!silent)list.innerHTML='<div class="empty">Couldn\u2019t load plays. Pull to refresh.</div>';return;}
+  if(view!=="plays")return;
+  window._plLast=d;
+  // live refresh: repaint in place without moving the reader
+  if(silent&&document.activeElement&&document.activeElement.classList.contains("brc-in"))return;
+  keepScroll(function(){_plPaint(d);});}
 function openTransparency(){view="transparency";if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
   document.getElementById("main").style.display="";toTop();
