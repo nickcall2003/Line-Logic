@@ -3542,18 +3542,22 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                 # against the CURRENT number. Posted plays lock this, not the
                 # opener, so a play first posted after the line moved is graded
                 # at the line that was really available.
-                ns = ats.pick_side(float(em), float(cur)) if not graded else None
+                # A bettor can only take a half-point number: round the
+                # consensus line (e.g. 3.8) to the one shown and graded (+4).
+                curr = round(float(cur) * 2) / 2
+                ns = ats.pick_side(float(em), curr) if not graded else None
                 if ns:
+                    ph2 = 0.5 * (1 + math.erf(((float(em) + curr) / sig) / math.sqrt(2)))
                     ncr = ph2 if ns == "home" else 1 - ph2
                     ncp = _ats_cal(ncr, sport)
                     nt = (g.get("home") if ns == "home" else g.get("away")) or {}
-                    nl = float(cur) if ns == "home" else -float(cur)
+                    nl = curr if ns == "home" else -curr
                     out["now"] = {"side": ns, "team": nt.get("name"), "abbr": nt.get("abbr"),
                                   "line": round(nl, 1), "line_str": _fmt_spread(nl),
                                   "cover_prob": round(ncp, 3), "cover_prob_raw": round(ncr, 3),
                                   "edge_pct": round((ncp - ATS_BREAKEVEN) * 100, 1),
-                                  "edge_pts": round(abs(float(em) + float(cur)), 1),
-                                  "suspect": abs(float(em) + float(cur)) > ATS_MAX_EDGE.get(sport, 9.0)}
+                                  "edge_pts": round(abs(float(em) + curr), 1),
+                                  "suspect": abs(float(em) + curr) > ATS_MAX_EDGE.get(sport, 9.0)}
         return out
     except Exception:
         return None
