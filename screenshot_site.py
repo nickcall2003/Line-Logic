@@ -18,6 +18,8 @@ VIEWS = [
     ("05_ncaab_board", "", "setSport('ncaab')"),
     ("06_nba_board", "", "setSport('nba')"),
     ("07_ats_log", "", "openATSLog()"),
+    ("08_plays", "", "openPlays()"),
+    ("09_soccer", "", "setSport('soccer')"),
 ]
 
 
@@ -42,7 +44,7 @@ async def main():
                     .forEach(e => e.remove()); }""")
                 await page.wait_for_timeout(3000)       # let the records load
                 if js:
-                    await page.wait_for_function("() => typeof openPicks === 'function'", timeout=30000)
+                    await page.wait_for_function("() => typeof openPicks === 'function' && typeof openPlays === 'function'", timeout=30000)
                     await page.evaluate(js)
                     await page.wait_for_timeout(12000)
                 await page.screenshot(path=f"shots/{name}.png", full_page=False)
