@@ -3468,6 +3468,36 @@ def _ats_result_status(sport, ref):
         return None
 
 
+# ---- what counts as a PLAY (Free Picks / Best Bets / Hot Pick) -------------
+# A play needs a real market price and a real edge at that price. Ranking by
+# raw win probability had turned Free Picks into 95-98% favorites at fair odds
+# around -4000 (unbettable chalk, often with no market at all).
+PLAY_MIN_EDGE = 2.0          # percentage points over the price's implied prob
+PLAY_MAX_EDGE = 15.0         # bigger "edges" are almost always a bad/stale line
+PLAY_ODDS_RANGE = (-250, 250)
+PLAY_EXCLUDE = {"tennis"}    # wagers paused: the model hasn't beaten the close
+
+
+def _is_value_play(p):
+    try:
+        if p.get("sport") in PLAY_EXCLUDE or p.get("suspect_line"):
+            return False
+        e = p.get("edge_pct")
+        mo = p.get("market_odds")
+        if e is None or mo is None:
+            return False
+        mo = float(mo)
+        if not (PLAY_MIN_EDGE <= float(e) <= PLAY_MAX_EDGE):
+            return False
+        if mo < 0 and mo < PLAY_ODDS_RANGE[0]:
+            return False
+        if mo > 0 and mo > PLAY_ODDS_RANGE[1]:
+            return False
+        return True
+    except Exception:
+        return False
+
+
 def _as_spread_play(p):
     """Turn a team-sport play into its spread version (in place). Returns False
     when the game has no spread to play, so callers can drop it."""
@@ -5145,7 +5175,14 @@ def free_picks(date: str | None = None):
 
     if locked is None:
         plays = [p for p in _gather_plays(target) if _as_spread_play(p)]
-        ranked = sorted(plays, key=lambda p: -(p.get("score_key", p["prob"])))
+        for p in plays:
+            try:
+                _enrich_odds(p)
+            except Exception:
+                pass
+        # value at a real price first (biggest edge), never raw win probability
+        ranked = sorted([p for p in plays if _is_value_play(p)],
+                        key=lambda p: -float(p.get("edge_pct") or 0))
         strong = ranked[:4]
         import narrate
         budget = {"left": int(os.environ.get("AI_MAX_PER_REQUEST", "10"))}
@@ -5153,7 +5190,6 @@ def free_picks(date: str | None = None):
         for p in strong:
             p["reason"] = narrate.prose(_long_reason(p), kind="reason",
                                         sport=p["sport"], llm=LLM_COMPLETE, budget=budget)
-            _enrich_odds(p)
             p["pick_side"] = (p.get("ctx") or {}).get("pick_side")   # keep for settling
             p.pop("score_key", None)
             p.pop("ctx", None)
@@ -5319,9 +5355,7 @@ def hot_pick(date: str | None = None):
             continue
         edge = p.get("edge_pct")
         prob = p.get("prob") or 0
-        if edge is None or edge <= 0 or prob < 0.5:
-            continue
-        if p.get("kind") == "spread" and p.get("suspect_line"):
+        if not _is_value_play(p):
             continue
         mo = p.get("market_odds")
         cand = {
@@ -5507,10 +5541,22 @@ def best_bets(date: str | None = None, sport: str | None = None,
     """Larger, filterable board with in-depth rationale (premium-style).
     Filterable by sport, model win% (min_prob) and market edge% (min_edge), all
     of which work for every sport including tennis."""
+    import time as _tm
     target = dt.date.fromisoformat(date) if date else dt.date.today()
+    ck = (target.isoformat(), sport or "", float(min_prob), float(min_edge))
+    hit = _best_cache.get(ck)
+    if hit and _tm.time() - hit[0] < _BEST_TTL:
+        return hit[1]
     _ensure_day(target)
     plays = [p for p in _gather_plays(target) if _as_spread_play(p)]
-    plays.sort(key=lambda p: -p.get("score_key", p["prob"]))
+    for p in plays:
+        try:
+            _enrich_odds(p)
+        except Exception:
+            pass
+        p["is_play"] = _is_value_play(p)
+    # value plays first (by edge at the price), then everything else by edge
+    plays.sort(key=lambda p: (not p.get("is_play"), -float(p.get("edge_pct") if p.get("edge_pct") is not None else -99)))
     import premium, narrate
     slate = [dict(p) for p in plays]        # stable snapshot for slate ranking
     budget = {"left": int(os.environ.get("AI_MAX_PER_REQUEST", "10"))}
@@ -5520,10 +5566,6 @@ def best_bets(date: str | None = None, sport: str | None = None,
             continue
         if p["prob"] < min_prob:
             continue
-        try:
-            _enrich_odds(p)                 # market_odds + edge_pct (every sport)
-        except Exception:
-            pass
         if min_edge > 0 and (p.get("edge_pct") is None or p.get("edge_pct", 0) < min_edge):
             continue                        # edge filter (needs a captured market line)
         try:
@@ -5539,10 +5581,17 @@ def best_bets(date: str | None = None, sport: str | None = None,
         p.pop("score_key", None)
         p.pop("ctx", None)
         out.append(p)
-    # log the unfiltered top board (so the record reflects the view's real picks)
+    # log the posted PLAYS (so the Best Bets record reflects real bets, not chalk)
     if not sport and min_prob == 0.0 and min_edge == 0.0:
-        _log_shown_picks("best", target, out)
-    return {"date": target.isoformat(), "count": len(out), "picks": out}
+        _log_shown_picks("best", target, [p for p in out if p.get("is_play")])
+    res = {"date": target.isoformat(), "count": len(out), "picks": out,
+           "plays": sum(1 for p in out if p.get("is_play"))}
+    _best_cache[ck] = (_tm.time(), res)
+    return res
+
+
+_best_cache = {}
+_BEST_TTL = 300
 
 
 _HC_DEFAULT = {"nba": 2.5, "wnba": 2.5, "nfl": 2.0, "ncaaf": 2.5,

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=37">
+<link rel="stylesheet" href="/app.css?v=38">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -4929,7 +4929,7 @@ function renderHelp(){
   const items=[
     ["\u{1F3DF}\uFE0F","The board","Pick a sport from the menu or the home grid. Each game shows the model\u2019s predicted winner, a win-probability bar and the projected score. Live games refresh on their own every ~10\u201315s with a pulsing \u201CLive\u201D tag \u2014 tap any game for the full prediction, box score and props, and use the date bar to review finished games or scout upcoming slates."],
     ["\u{1F4CA}","Model \u00b7 Market \u00b7 Edge","The core of it: every game shows the model\u2019s fair price, the sportsbook market price, how many books are in, and the edge \u2014 the model\u2019s win % minus the market\u2019s implied %. A positive edge means the model likes a side more than the market does, and that\u2019s where the value is. \u201CAwaiting market\u201D just means no book has posted odds yet."],
-    ["\u2b50","Free Picks &amp; Best Bets","Free Picks are the day\u2019s few highest-confidence plays. Best Bets is the fuller board with deeper AI write-ups. Both grade themselves with a green check or red x as games finish, and carry a rolling 30-day record."],
+    ["\u2b50","Free Picks &amp; Best Bets","Free Picks are the day\u2019s four biggest edges at a real sportsbook price. Best Bets is the fuller board with deeper write-ups \u2014 value plays are marked, and the rest show why there\u2019s no edge at today\u2019s price. Both grade themselves with a green check or red x as games finish, and carry a rolling 30-day record."],
     ["\u{1F3AF}","Player props","Open a game and tap Props. Each row shows Projected (model) \u00b7 Line (book) \u00b7 Actual (after the game), a HIT/MISS badge and the model\u2019s over/under lean. Filter by stat (Points, Strikeouts, Rushing Yds\u2026) and tap a row for the player\u2019s last-10 game log."],
     ["\u{1F3AB}","Parlays","One locked set of model parlays per day — a safer two-leg, a value three-leg and a longshot — each staked in units and settled win/loss, with a 30-day unit P/L and ROI. They lock when first viewed so they don’t drift."],
     ["\u{1F4CB}","Stat Sheets","Matchup grids and power ratings, auto-updating and exportable to CSV: Defense vs Position (what each NFL/NBA defense gives up by position) and opponent-adjusted Team Ratings for college football &amp; basketball \u2014 a KenPom-style strength ranking (SRS), accounting for who you played."],
@@ -5585,7 +5585,7 @@ async function renderPicks(){
   if(view==="free"){
     let d;try{d=await getJSON("/api/picks/free?date="+ymd(selected));}catch(e){d={picks:[]};}
     if(view!=="free")return;
-    let html='<div class="picks-head">\u2b50 Free Picks'+head30+'</div><div class="picks-sub">The four best plays of the day \u2014 the model\u2019s highest-confidence picks across every sport. Results shown as games finish.</div>'+recBanner;
+    let html='<div class="picks-head">\u2b50 Free Picks'+head30+'</div><div class="picks-sub">The day\u2019s four best VALUE plays \u2014 the biggest edges at a real sportsbook price (between \u2212250 and +250), not just the likeliest winners. Spreads for football &amp; hoops, moneylines elsewhere. Results shown as games finish.</div>'+recBanner;
     if(!d.picks||!d.picks.length)html+='<div class="empty">No games to grade today \u2014 check back when more games are posted.</div>';
     else html+=d.picks.map(p=>pickCardHTML(p,true)).join("");
     html+=discordCtaHTML();
@@ -5955,7 +5955,8 @@ function pickCardHTML(p,isFree){const pct=Math.round(p.prob*100);const slabel=(S
   else if(p.result==="push")resultBadge='<span class="pick-result pending">PUSH</span>';
   else if(isFree)resultBadge='<span class="pick-result pending">PENDING</span>';
   const isSpread=p.kind==="spread";
-  const kindChip=isSpread?'<span class="pick-kind">Spread</span>':'';
+  const kindChip=(isSpread?'<span class="pick-kind">Spread</span>':'')+
+    (p.is_play===true?'<span class="pick-kind play">Value play</span>':(p.is_play===false&&!isFree?'<span class="pick-kind dim">No edge at this price</span>':''));
   const mlNote=(isSpread&&p.win_prob!=null&&p.win_pick)?'<div class="pick-ml">Straight up: '+String(p.win_pick).replace(/ to win$/,"")+' '+Math.round(p.win_prob*100)+'% to win'+((p.ats&&p.ats.cur_line_str&&p.ats.cur_line_str!==p.ats.line_str)?' \u00b7 line now '+p.ats.cur_line_str+' (graded at the opener)':'')+'</div>':'';
   let premiumBlock="";
   if(!isFree&&p.premium&&p.premium.text){
