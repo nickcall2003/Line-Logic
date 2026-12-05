@@ -122,7 +122,7 @@ def _service_worker():
     so every client fetches the new shell once and the redesign finally appears.
     """
     js = """
-const CACHE = "ll-shell-v153";   // bumped: ATS-led team sports (spread picks, verdict, record)
+const CACHE = "ll-shell-v154";   // bumped: ATS-led team sports (spread picks, verdict, record)
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["/"])).catch(()=>{}));
@@ -133,6 +133,29 @@ self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks =>
     Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
+});
+
+// Play alerts (Web Push): one notification per batch of newly posted plays.
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : "" }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Line Logic", {
+    body: d.body || "New plays are posted.",
+    icon: "/icon-180.png", badge: "/icon-180.png",
+    tag: d.tag || "plays", renotify: true,
+    data: { url: d.url || "/#plays" }
+  }));
+});
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "/#plays";
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(cs => {
+    for (const c of cs) {
+      if ("focus" in c) { try { c.navigate(url); } catch (_) {} return c.focus(); }
+    }
+    return self.clients.openWindow(url);
+  }));
 });
 
 function put(key, res) {

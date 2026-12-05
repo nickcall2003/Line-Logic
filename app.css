@@ -2338,3 +2338,12 @@ a{color:var(--gold)}
 .sport-tag:empty{display:none}
 .pr-card .pr-line{font-size:15px;color:var(--ink);margin:6px 0 4px}
 .pr-card .pr-line .pos{color:#3fd98a}.pr-card .pr-line .neg{color:#ef6a5b}
+/* play alerts row (Today's Plays) */
+.pl-alert{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 4px;min-width:0}
+.pl-alert:empty{display:none}
+.pl-alert-btn{font:inherit;font-weight:700;font-size:14px;padding:9px 14px;border-radius:10px;cursor:pointer;
+  background:var(--gold,#e8b04a);color:#15120a;border:1px solid var(--gold,#e8b04a)}
+.pl-alert-btn.ghost{background:transparent;color:var(--gold,#e8b04a);font-weight:600;padding:7px 12px}
+.pl-alert-btn:disabled{opacity:.6;cursor:default}
+.pl-alert-on{font-weight:700;color:var(--ink)}
+.pl-alert-note{font-size:13px;color:var(--muted,#9a9a9a);line-height:1.4;min-width:0}

@@ -568,3 +568,17 @@ class PageView(Base):
     day: Mapped[str] = mapped_column(String(10), index=True)        # YYYY-MM-DD (UTC)
     path: Mapped[str] = mapped_column(String(80), index=True)       # our own path, e.g. /nfl-predictions
     ref: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)  # referrer host only
+
+
+class PushSub(Base):
+    """A browser that opted in to play alerts (Web Push). No personal data: the
+    push endpoint and its encryption keys only."""
+    __tablename__ = "push_subs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint: Mapped[str] = mapped_column(String(800), unique=True, index=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    last_sent: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    fails: Mapped[int] = mapped_column(Integer, default=0)

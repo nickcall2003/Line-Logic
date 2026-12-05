@@ -11,3 +11,4 @@ curl_cffi>=0.7
 Pillow>=10.0
 pandas>=2.0
 pyarrow>=14.0
+pywebpush>=1.14   # play alerts (Web Push); VAPID keys are generated on the /data volume

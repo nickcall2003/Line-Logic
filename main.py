@@ -1289,6 +1289,12 @@ async def lifespan(app: FastAPI):
                     best_bets(date=_ct, sport=None, min_prob=0.0, min_edge=0.0)
                 except Exception as e:
                     print(f"[best] warm failed: {e}")
+                try:
+                    import push
+                    if push._load_queue() and not push.quiet_now():
+                        push.flush(SessionLocal)      # overnight plays -> morning digest
+                except Exception as e:
+                    print(f"[push] flush failed: {e}")
                 _t.sleep(max(60, _BEST_TTL - 60))
         _thr_elo.Thread(target=_best_warmer, daemon=True).start()
 
@@ -2194,6 +2200,83 @@ def rest_diag(sport: str = "nba", date: str = ""):
         import traceback
         return JSONResponse({"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-700:]},
                             status_code=500)
+
+
+@app.get("/api/push/key")
+def push_key():
+    import push
+    if not push.enabled():
+        return JSONResponse({"enabled": False}, status_code=404)
+    try:
+        return JSONResponse({"enabled": True, "key": push.public_key()})
+    except Exception as e:
+        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=500)
+
+
+@app.post("/api/push/subscribe")
+async def push_subscribe(request: Request):
+    """Store a browser's push subscription (endpoint + keys only)."""
+    from models import PushSub
+    try:
+        body = await request.json()
+        sub = body.get("subscription") or body
+        ep, keys = str(sub.get("endpoint") or ""), sub.get("keys") or {}
+        if not ep.startswith("https://") or len(ep) > 800 or not keys.get("p256dh") or not keys.get("auth"):
+            return JSONResponse({"ok": False, "error": "bad subscription"}, status_code=400)
+        with SessionLocal() as db:
+            row = db.query(PushSub).filter_by(endpoint=ep).first()
+            if row is None:
+                row = PushSub(endpoint=ep, created_at=dt.datetime.utcnow(), fails=0)
+                db.add(row)
+            row.p256dh, row.auth = str(keys["p256dh"])[:200], str(keys["auth"])[:100]
+            db.commit()
+        return JSONResponse({"ok": True})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}"}, status_code=400)
+
+
+@app.post("/api/push/unsubscribe")
+async def push_unsubscribe(request: Request):
+    from models import PushSub
+    try:
+        body = await request.json()
+        ep = str(body.get("endpoint") or "")
+        with SessionLocal() as db:
+            db.query(PushSub).filter_by(endpoint=ep).delete()
+            db.commit()
+        return JSONResponse({"ok": True})
+    except Exception:
+        return JSONResponse({"ok": False}, status_code=400)
+
+
+@app.post("/api/push/test")
+async def push_test(request: Request):
+    """Send a test alert to the caller's own subscription only."""
+    from models import PushSub
+    import push
+    try:
+        body = await request.json()
+        ep = str(body.get("endpoint") or "")
+        with SessionLocal() as db:
+            row = db.query(PushSub).filter_by(endpoint=ep).first()
+            if row is None:
+                return JSONResponse({"ok": False, "error": "not subscribed"}, status_code=404)
+            r = push.send_one(row, {"title": "Play alerts are on",
+                                    "body": "You'll get one alert when new plays post (never overnight).",
+                                    "url": "/#plays", "tag": "ll-test"})
+        return JSONResponse({"ok": r == "ok", "result": r})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}"}, status_code=400)
+
+
+@app.get("/api/push/stats")
+def push_stats():
+    from models import PushSub
+    import push
+    with SessionLocal() as db:
+        n = db.query(PushSub).count()
+    return JSONResponse({"enabled": push.enabled(), "subscribers": n, "quiet_now": push.quiet_now(),
+                         "queued": len(push._load_queue())})
 
 
 @app.get("/api/admin/relock-spreads")
@@ -3805,6 +3888,11 @@ def _post_plays(target, plays):
         return
     if new:
         _alert_new_plays(target, new)
+        try:
+            import push
+            push.notify(SessionLocal, new)
+        except Exception as e:
+            print(f"[push] notify failed: {e}")
 
 
 def _alert_new_plays(target, plays):

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=50">
+<link rel="stylesheet" href="/app.css?v=51">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -4701,6 +4701,7 @@ function _plPaint(d){
     '<div class="pl-intro"><b>Every play we post, in one place.</b> A play needs a real sportsbook price (\u2212250 to +250) and a real edge at that price. It\u2019s locked the moment it\u2019s posted and graded at that price \u2014 wins, losses, all of it.</div>'+
     '<div class="pl-bank"><label>Your bankroll</label><div class="brc-inwrap">$<input class="brc-in" type="number" inputmode="numeric" placeholder="100" value="'+(bank||"")+'" onchange="plBankSet(this)" onblur="plBankSet(this)"></div>'+
       '<span class="pl-bank-note">Stakes show in dollars (1 unit = 1% of bankroll). Stays on this device.</span></div>'+
+    '<div class="pl-alert" id="pl-alert"></div>'+
     '<div class="pl-stats">'+
       '<div class="pl-stat"><div class="n">'+(d.count||0)+'</div><div class="l">Plays posted</div></div>'+
       '<div class="pl-stat"><div class="n">'+(day.w||0)+'\u2013'+(day.l||0)+'</div><div class="l">Today'+(day.pending?' \u00b7 '+day.pending+' pending':'')+'</div></div>'+
@@ -4717,7 +4718,40 @@ function _plPaint(d){
     if(done.length)h+='<div class="pl-sec">Graded <span>'+done.length+'</span></div><div class="pl-list">'+done.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
   }
   h+='<div class="vb-note">'+esc2(d.rules||"")+' Tracking since '+esc2((rec.since)||"")+'. Not betting advice \u2014 bet what you can afford to lose.</div></div>';
-  list.innerHTML=h;}
+  list.innerHTML=h;plAlertRender();}
+/* ---- play alerts (Web Push) ---- */
+function _b64ToU8(b){var p="=".repeat((4-b.length%4)%4),s=(b+p).replace(/-/g,"+").replace(/_/g,"/"),r=atob(s),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a;}
+function _pushOK(){return ("serviceWorker" in navigator)&&("PushManager" in window)&&("Notification" in window);}
+function _isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent||"");}
+function _isApp(){try{return (window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;}catch(e){return false;}}
+async function plAlertRender(){var el=document.getElementById("pl-alert");if(!el)return;
+  if(!_pushOK()){
+    if(_isIOS()&&!_isApp())el.innerHTML='<span class="pl-alert-note">\ud83d\udd14 Want an alert when plays post? On iPhone tap Share \u2192 <b>Add to Home Screen</b>, open Line Logic from the icon, then turn alerts on here.</span>';
+    else el.style.display="none";
+    return;}
+  if(Notification.permission==="denied"){el.innerHTML='<span class="pl-alert-note">\ud83d\udd15 Notifications are blocked for this site in your browser settings.</span>';return;}
+  var sub=null;try{var reg=await navigator.serviceWorker.ready;sub=await reg.pushManager.getSubscription();}catch(e){}
+  if(sub)el.innerHTML='<span class="pl-alert-on">\ud83d\udd14 Play alerts are on</span><button class="pl-alert-btn ghost" onclick="plAlertTest()">Send a test</button><button class="pl-alert-btn ghost" onclick="plAlertOff()">Turn off</button>';
+  else el.innerHTML='<button class="pl-alert-btn" onclick="plAlertOn(this)">\ud83d\udd14 Alert me when plays post</button><span class="pl-alert-note">Free \u00b7 one alert per batch of new plays \u00b7 never overnight</span>';}
+async function plAlertOn(btn){
+  try{btn.disabled=true;btn.textContent="Turning on\u2026";
+    var perm=await Notification.requestPermission();
+    if(perm==="granted"){
+      var reg=await navigator.serviceWorker.ready;var k=await getJSON("/api/push/key");
+      var sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:_b64ToU8(k.key)});
+      await fetch("/api/push/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subscription:sub.toJSON()})});
+    }
+  }catch(e){console.warn("[alerts]",e);}
+  plAlertRender();}
+async function plAlertOff(){
+  try{var reg=await navigator.serviceWorker.ready;var sub=await reg.pushManager.getSubscription();
+    if(sub){await fetch("/api/push/unsubscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe();}
+  }catch(e){}
+  plAlertRender();}
+async function plAlertTest(){
+  try{var reg=await navigator.serviceWorker.ready;var sub=await reg.pushManager.getSubscription();
+    if(sub)await fetch("/api/push/test",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint})});
+  }catch(e){}}
 async function renderPlays(silent){
   var list=document.getElementById("list");
   if(!silent)list.innerHTML='<div class="empty">Loading today\u2019s plays\u2026</div>';
@@ -6416,6 +6450,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     if(h.indexOf("#m")===0){view="sport";sport="tennis";document.getElementById("home").classList.remove("show");document.getElementById("main").style.display="";toTop();await reload();openDetail(parseInt(h.slice(2)));}
     else if(h.indexOf("#g")===0){setSport("mlb");openMLBDetail(h.slice(2));}
     else if(h.indexOf("#t")===0){openHome();}
+    else if(h==="#plays"){openPlays();}
     else if(h.length>1&&{mlb:1,tennis:1,nba:1,golf:1,nfl:1,ncaabb:1,nhl:1,ncaaf:1,ncaab:1,wncaab:1,soccer:1,ufc:1}[h.slice(1)]){setSport(h.slice(1));}
     else{openHome();}
   }catch(e){
