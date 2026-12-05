@@ -18,6 +18,9 @@ on:
         required: false
         default: ""
 
+permissions:
+  contents: write
+
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -38,6 +41,16 @@ jobs:
           SCRIPT: ${{ inputs.script }}
           ARGS: ${{ inputs.args }}
         run: python "$SCRIPT" $ARGS
+      - name: Push outputs to the 'shots' branch (readable via git)
+        if: always()
+        run: |
+          if [ -d shots ] && [ "$(ls -A shots)" ]; then
+            cd shots
+            git init -q && git checkout -q -b shots
+            git config user.name "analysis-bot" && git config user.email "actions@github.com"
+            git add -A && git commit -qm "outputs ${{ github.run_id }}"
+            git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shots
+          fi
       - name: Upload outputs
         if: always()
         uses: actions/upload-artifact@v4
