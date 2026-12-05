@@ -258,6 +258,9 @@ def _new_state():
             # opp td landed/att, sub att, ctrl secs, opp ctrl secs, kd, kd absorbed
             "S": {k: 0.0 for k in ("t", "sl", "satt", "sab", "oatt", "tdl", "tda", "otdl",
                                    "otda", "sub", "ctrl", "octrl", "kd", "kda")},
+            # undecayed UFC career sums (minutes with round stats only) for the
+            # tale of the tape - the same figures ufcstats.com prints
+            "C": {k: 0.0 for k in ("t", "sl", "satt", "sab", "oatt", "tdl", "tda", "otdl", "otda", "sub")},
             "wc": ""}
 
 
@@ -304,6 +307,13 @@ def _update(st, mine, theirs, res, method, secs, when):
     S["t"] += mins
     st["min"] += mins
     if mine and theirs:
+        C = st.setdefault("C", {k: 0.0 for k in ("t", "sl", "satt", "sab", "oatt", "tdl", "tda",
+                                                  "otdl", "otda", "sub")})
+        C["t"] += mins
+        for k, v in (("sl", mine["sl"]), ("satt", mine["sa"]), ("sab", theirs["sl"]),
+                     ("oatt", theirs["sa"]), ("tdl", mine["tdl"]), ("tda", mine["tda"]),
+                     ("otdl", theirs["tdl"]), ("otda", theirs["tda"]), ("sub", mine["sub"])):
+            C[k] += v
         S["sl"] += mine["sl"]
         S["satt"] += mine["sa"]
         S["sab"] += theirs["sl"]
@@ -439,6 +449,8 @@ _alias = {}
 def _snap_json(st, tt):
     s = dict(st)
     s["S"] = {k: round(v, 3) for k, v in st["S"].items()}
+    if st.get("C"):
+        s["C"] = {k: round(v, 1) for k, v in st["C"].items()}
     s["last"] = st["last"].isoformat() if st["last"] else None
     t = dict(tt or {})
     if t.get("dob"):
@@ -729,7 +741,22 @@ def predict(name_a, name_b, when=None, top=4, allow_debut=True, wc=None):
                 "tddef": round(s["tddef"], 3), "sub15": round(s["sub15"], 2),
                 "kd15": round(s["kd15"], 2), "age": round(s["age"], 1) if s.get("age") else None,
                 "reach": s.get("reach"), "height": s.get("height"), "stance": s.get("stance") or None,
-                "layoff_days": s.get("layoff"), "streak": s["streak"]}
+                "layoff_days": s.get("layoff"), "streak": s["streak"],
+                "career": career(j)}
+
+    def career(j):
+        C = j.get("C") or {}
+        t = C.get("t") or 0
+        if t < 5:
+            return None
+
+        def r(a, b, k=1.0):
+            return round(a / b * k, 3) if b else None
+        return {"minutes": round(t), "slpm": r(C["sl"], t), "acc": r(C["sl"], C["satt"]),
+                "sapm": r(C["sab"], t), "def": (round(1 - C["sab"] / C["oatt"], 3) if C["oatt"] else None),
+                "td15": r(C["tdl"], t, 15), "tdacc": r(C["tdl"], C["tda"]),
+                "tddef": (round(1 - C["otdl"] / C["otda"], 3) if C["otda"] else None),
+                "sub15": r(C["sub"], t, 15)}
     ca, cb = card(sa, ja), card(sb, jb)
     ca["debut"], cb["debut"] = bool(ja.get("debut")), bool(jb.get("debut"))
     return {"p_a": round(p, 4), "z": round(z, 3), "reasons": reasons,

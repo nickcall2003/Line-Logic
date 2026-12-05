@@ -2976,7 +2976,7 @@ function ufcModelHTML(g,pickName,pickPct){
   body='<div class="ufm-rows">'+rows+'</div>'+
     (rs?'<div class="ufm-sub">What moves the number</div><ul class="ufm-list">'+rs+'</ul>':"")+
     (deb.length?'<div class="ufm-note">'+deb.join(" and ")+(deb.length>1?" are":" is")+' making a UFC debut \u2014 the model treats a debut as a small negative and has no fight data to scout.</div>':"")+
-    '<div class="ufm-note">'+((g.tale&&g.tale.stats_source!=="model")?"Rates weight recent fights more, so they can differ from the career numbers in the tale of the tape. ":"Rates weight recent fights more. ")+'UFC fights through '+esc(m.through||"the last card")+'.</div>';
+    '<div class="ufm-note">'+"Rates weight recent fights more, so they can differ from the career numbers in the tale of the tape. "+'UFC fights through '+esc(m.through||"the last card")+'.</div>';
   return '<div class="panel" style="margin-top:12px"><div class="el-lab">How the model read this</div>'+body+'</div>';
 }
 function renderUFCDetail(g){

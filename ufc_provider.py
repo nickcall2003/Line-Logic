@@ -541,18 +541,26 @@ def tale_from_model(g, tale):
             row["stance"] = str(cd["stance"]).title()
         if not row.get("age") and cd.get("age"):
             row["age"] = int(cd["age"])
-    if not any((r.get("stats") or {}) for r in rows) and all(c and not c.get("debut") for c in cards):
+    if not any((r.get("stats") or {}) for r in rows) and all(c and c.get("career") for c in cards):
+        # UFC career figures from the ufcstats fight data the model is built on
+        # (the live ufcstats.com page scrape is blocked from the server).
+        def pct(v):
+            return "" if v is None else f"{v * 100:.0f}%"
+
+        def num(v):
+            return "" if v is None else f"{v:.2f}"
         for row, cd in zip(rows, cards):
-            row["stats"] = {
-                "Sig. strikes landed /min": f"{cd['slpm']:.2f}",
-                "Striking accuracy": f"{cd['acc'] * 100:.0f}%",
-                "Sig. strikes absorbed /min": f"{cd['sapm']:.2f}",
-                "Striking defense": f"{cd['def'] * 100:.0f}%",
-                "Takedowns /15 min": f"{cd['td15']:.2f}",
-                "Takedown defense": f"{cd['tddef'] * 100:.0f}%",
-                "Submissions /15 min": f"{cd['sub15']:.2f}",
-                "Knockdowns /15 min": f"{cd['kd15']:.2f}",
-            }
-        tale["stats_source"] = "model"
-        tale["source"] = ((tale.get("source") or "") + " + UFC Stats (recent fights weighted)").strip(" +")
+            c = cd["career"]
+            row["stats"] = {k: v for k, v in {
+                "Sig. strikes landed /min": num(c.get("slpm")),
+                "Striking accuracy": pct(c.get("acc")),
+                "Sig. strikes absorbed /min": num(c.get("sapm")),
+                "Striking defense": pct(c.get("def")),
+                "Takedowns /15 min": num(c.get("td15")),
+                "Takedown accuracy": pct(c.get("tdacc")),
+                "Takedown defense": pct(c.get("tddef")),
+                "Submissions /15 min": num(c.get("sub15")),
+            }.items() if v}
+        tale["stats_source"] = "career"
+        tale["source"] = ((tale.get("source") or "") + " + UFC Stats").strip(" +")
     return tale
