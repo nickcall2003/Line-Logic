@@ -6482,6 +6482,14 @@ def best_bets(date: str | None = None, sport: str | None = None,
     target = dt.date.fromisoformat(date) if date else dt.date.today()
     ck = (target.isoformat(), sport or "", float(min_prob), float(min_edge))
     hit = _best_cache.get(ck)
+    if hit is None and ck[1:] == ("", 0.0, 0.0):
+        try:                                 # warm start after a deploy
+            with open("/data/best_cache.json") as f:
+                d = json.load(f)
+            if d.get("date") == ck[0] and _tm.time() - float(d.get("ts", 0)) < 6 * _BEST_TTL:
+                hit = _best_cache[ck] = (float(d["ts"]), d["res"])
+        except Exception:
+            pass
     if hit and _tm.time() - hit[0] < _BEST_TTL:
         return hit[1]
     if hit and _tm.time() - hit[0] < 6 * _BEST_TTL and not getattr(_best_local, "force", False):
@@ -6542,6 +6550,12 @@ def best_bets(date: str | None = None, sport: str | None = None,
     res = {"date": target.isoformat(), "count": len(out), "picks": out,
            "plays": sum(1 for p in out if p.get("is_play"))}
     _best_cache[ck] = (_tm.time(), res)
+    if ck[1:] == ("", 0.0, 0.0):            # the default board survives restarts
+        try:
+            with open("/data/best_cache.json", "w") as f:
+                json.dump({"ts": _best_cache[ck][0], "date": ck[0], "res": res}, f, default=str)
+        except Exception:
+            pass
     return res
 
 

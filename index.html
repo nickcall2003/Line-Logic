@@ -4783,7 +4783,9 @@ function _plPaint(d){
     '<div class="pl-stats">'+
       '<div class="pl-stat"><div class="n">'+(d.count||0)+'</div><div class="l">Plays posted</div></div>'+
       '<div class="pl-stat"><div class="n">'+(day.w||0)+'\u2013'+(day.l||0)+'</div><div class="l">Today'+(day.pending?' \u00b7 '+day.pending+' pending':'')+'</div></div>'+
-      '<div class="pl-stat"><div class="n '+(recU>=0?"pos":"neg")+'">'+(recU>=0?"+":"")+recU.toFixed(1)+'u</div><div class="l">All posted plays'+((rec.w||rec.l)?' \u00b7 '+rec.w+'\u2013'+rec.l:'')+(rec.beat_close_pct!=null?' \u00b7 beat close '+rec.beat_close_pct+'%':'')+'</div></div>'+
+      ((rec.w||rec.l||rec.pushes)
+        ?'<div class="pl-stat"><div class="n '+(recU>=0?"pos":"neg")+'">'+(recU>=0?"+":"")+recU.toFixed(1)+'u</div><div class="l">All posted plays \u00b7 '+rec.w+'\u2013'+rec.l+(rec.beat_close_pct!=null?' \u00b7 beat close '+rec.beat_close_pct+'%':'')+'</div></div>'
+        :'<div class="pl-stat"><div class="n">\u2014</div><div class="l">All-time record starts as the first games finish</div></div>')+
     '</div>';
   if(!d.count){
     h+='<div class="empty" style="margin-top:12px">No plays posted for this slate yet. The model only posts when it finds a real edge at a real price \u2014 on an efficient day that can be zero. Check back closer to game time.</div>';
