@@ -1233,6 +1233,7 @@ async def lifespan(app: FastAPI):
                     except Exception as e:
                         _ELO_BUILD["running"] = False
                         print(f"[elo] auto-rebuild {sp} failed: {e}")
+                # (Best Bets warming lives in its own faster loop below.)
                 # NHL goals for/against: refresh from the NHL public API daily
                 # in season (the committed file dated from June 2026).
                 try:
@@ -1254,6 +1255,20 @@ async def lifespan(app: FastAPI):
         import threading as _thr_elo
         _thr_elo.Thread(target=_elo_refresher, daemon=True).start()
         print("[elo] daily refresher started")
+
+        def _best_warmer():
+            """Keep today's Best Bets (default filters) built so the page loads
+            instantly instead of the ~30s cold build visitors were seeing."""
+            import time as _t
+            _t.sleep(150)
+            while True:
+                try:
+                    _ct = (dt.datetime.utcnow() - dt.timedelta(hours=6)).date().isoformat()
+                    best_bets(date=_ct, sport=None, min_prob=0.0, min_edge=0.0)
+                except Exception as e:
+                    print(f"[best] warm failed: {e}")
+                _t.sleep(max(60, _BEST_TTL - 60))
+        _thr_elo.Thread(target=_best_warmer, daemon=True).start()
 
     if run_bg and os.environ.get("DVP_WARM", "1").strip().lower() not in ("0", "false", "no"):
         def _dvp_warmer():
