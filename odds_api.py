@@ -28,7 +28,26 @@ BASE = "https://api.the-odds-api.com/v4"
 # key), so it is the heaviest consumer; the ceiling keeps it safe.
 _DAILY_MAX = int(os.environ.get("ODDS_DAILY_MAX", "30"))   # requests/day, all sports
 _MIN_REMAINING = 20    # stop calling if the API says this few are left this month
-_spend = {"day": None, "count": 0}
+# Persist across restarts on the /data volume: every deploy used to reset the
+# daily counter AND empty the odds cache, so a day of deploys re-bought the same
+# lines several times over and tripped the monthly pace guard.
+_DATA = "/data" if os.path.isdir("/data") else "."
+_SPEND_FILE = os.path.join(_DATA, "odds_spend.json")
+try:
+    import json as _j0
+    with open(_SPEND_FILE) as _f0:
+        _spend = _j0.load(_f0) or {"day": None, "count": 0}
+except Exception:
+    _spend = {"day": None, "count": 0}
+
+
+def _spend_save():
+    try:
+        import json as _j1
+        with open(_SPEND_FILE, "w") as f:
+            _j1.dump(_spend, f)
+    except Exception:
+        pass
 
 # --- attributed credit accounting ----------------------------------------
 # The Odds API bills CREDITS = markets x regions per request, so a props call
@@ -37,7 +56,7 @@ _spend = {"day": None, "count": 0}
 # running monthly total, so "where did the 20k credits go?" is answerable
 # instead of guessed. Best-effort file; survives restarts, resets each month.
 import json as _json
-_USAGE_FILE = os.environ.get("ODDS_USAGE_FILE", "odds_usage.json")
+_USAGE_FILE = os.environ.get("ODDS_USAGE_FILE", os.path.join(_DATA, "odds_usage.json"))
 _usage = {}
 
 
@@ -65,6 +84,7 @@ def _charge(category, credits=1):
     """Count one API request against the daily cap AND attribute its credit cost
     (markets x regions) to a category for the month, so usage is observable."""
     _spend["count"] = _spend.get("count", 0) + 1
+    _spend_save()
     try:
         mkey = dt.date.today().strftime("%Y-%m")
         u = _usage.setdefault(mkey, {})
@@ -91,7 +111,7 @@ def usage(month=None):
 # already used more than today's pro-rated share (plus slack), hold paid calls
 # until the pace catches up. ODDS_MONTHLY_PLAN = your plan's monthly credits.
 _MONTHLY_PLAN = int(os.environ.get("ODDS_MONTHLY_PLAN", "20000"))
-_PACE_SLACK = float(os.environ.get("ODDS_PACE_SLACK", "1.20"))  # allow 20% ahead
+_PACE_SLACK = float(os.environ.get("ODDS_PACE_SLACK", "1.35"))  # allow 35% ahead (the daily cap bounds the month)
 
 
 def _over_pace():
@@ -144,6 +164,7 @@ def _quota_ok():
 
 def _spend_one():
     _spend["count"] = _spend.get("count", 0) + 1
+    _spend_save()
 
 SPORT_KEY = {
     "mlb": "baseball_mlb",
@@ -246,6 +267,10 @@ def get_odds(sport: str):
     if not API_KEY or sport not in SPORT_KEY:
         return {}
     c = _cache.get(sport)
+    if c is None:
+        c = _disk_get(sport)
+        if c:
+            _cache[sport] = c
     if c and time.time() - c[0] < _TTL:
         return c[1]
     if not _quota_ok():
@@ -364,7 +389,31 @@ def get_odds(sport: str):
         out[_norm(home) + "|" + _norm(away)] = rec
         out[_norm(away) + "|" + _norm(home)] = rec
     _cache[sport] = (time.time(), out)
+    _disk_put(sport, _cache[sport])
     return out
+
+
+def _disk_get(sport, max_age=12 * 3600):
+    """Last game-odds pull for a league from /data (survives deploys)."""
+    try:
+        import json as _jd
+        with open(os.path.join(_DATA, f"odds_game_{sport}.json")) as f:
+            d = _jd.load(f)
+        ts = float(d.get("ts") or 0)
+        if time.time() - ts > max_age:
+            return None
+        return (ts, d.get("data") or {})
+    except Exception:
+        return None
+
+
+def _disk_put(sport, entry):
+    try:
+        import json as _jd
+        with open(os.path.join(_DATA, f"odds_game_{sport}.json"), "w") as f:
+            _jd.dump({"ts": entry[0], "data": entry[1]}, f)
+    except Exception:
+        pass
 
 
 SOCCER_SPORTKEYS = {
