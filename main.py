@@ -4180,9 +4180,10 @@ def _post_plays(target, plays):
 
 
 def _alert_new_plays(target, plays):
-    """Discord digest of newly posted plays. OFF unless PLAY_ALERTS=1 (posting
-    to the community is Nick's call). One message per scan, newest edges first."""
-    if os.environ.get("PLAY_ALERTS", "0") != "1":
+    """Discord digest of newly posted plays. ON by default since Dec 5, 2026
+    (Nick's call); PLAY_ALERTS=0 turns it off. One message per scan, biggest
+    edges first."""
+    if os.environ.get("PLAY_ALERTS", "1") != "1":
         return
     hook = os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
     if not hook:

@@ -148,12 +148,22 @@ def _check_discord():
     return _ok("discord", "credentials present")
 
 
+def _check_play_alerts():
+    on = os.environ.get("PLAY_ALERTS", "1") == "1"
+    hook = bool(os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip())
+    if not on:
+        return _warn("play_alerts", "off (PLAY_ALERTS=0)")
+    if not hook:
+        return _warn("play_alerts", "on, but no PLAY_ALERTS_WEBHOOK / DISCORD_WEBHOOK_URL on the web service")
+    return _ok("play_alerts", "on: new posted plays go to the Discord webhook")
+
+
 @router.get("/api/ops/health")
 def ops_health(quiet: int = 0):
     """Everything at once. `quiet=1` returns only what isn't ok — the version
     worth bookmarking, because a healthy system answers with an empty list."""
     checks = [_check_db(), _check_odds_api(), _check_sgo(), _check_ai(),
-              _check_discord()]
+              _check_discord(), _check_play_alerts()]
     checks.extend(_check_model_files())
 
     order = {"fail": 0, "warn": 1, "ok": 2}
