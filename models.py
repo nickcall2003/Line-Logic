@@ -187,6 +187,34 @@ class PostedPlay(Base):
     __table_args__ = (UniqueConstraint("sport", "ref", "kind", name="uq_posted_play"),)
 
 
+class TrackedBet(Base):
+    """A bet a visitor tracked from a game (tracker.py): market, side, line and
+    price filled in from the board, graded automatically from the final score.
+    owner = 'u:<user id>' when signed in, else 'd:<device id>' (sync code)."""
+    __tablename__ = "tracked_bets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner: Mapped[str] = mapped_column(String(80), index=True)
+    sport: Mapped[str] = mapped_column(String(10), index=True)
+    ref: Mapped[str] = mapped_column(String(40), index=True)
+    market: Mapped[str] = mapped_column(String(12))          # spread | moneyline | total
+    side: Mapped[str] = mapped_column(String(8))             # home | away | over | under | draw
+    line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    odds: Mapped[int] = mapped_column(Integer)
+    book: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    stake_u: Mapped[float] = mapped_column(Float)
+    label: Mapped[str] = mapped_column(String(120))
+    match: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    start_iso: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    game_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    status: Mapped[str] = mapped_column(String(8), default="pending", index=True)
+    final: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    close_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    close_odds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class LedgerEntry(Base):
     """
     Append-only, hash-chained public record of every posted play (ledger.py).

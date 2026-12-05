@@ -1306,6 +1306,8 @@ async def lifespan(app: FastAPI):
                 except Exception as e:
                     print(f"[push] flush failed: {e}")
                 _morning_tasks()                      # daily receipts + ledger anchor
+                _splits_warm()                        # DK betting splits
+                _track_tick()                         # tracked bets: closing lines + grading
                 _t.sleep(max(60, _BEST_TTL - 60))
         _thr_elo.Thread(target=_best_warmer, daemon=True).start()
 
@@ -1474,6 +1476,135 @@ def _prewarm_ncaabb():
 
 
 app = FastAPI(title="Tennis Predictions", lifespan=lifespan)
+
+# Automatic bet tracker (tracker.py).
+try:
+    from tracker import router as tracker_router
+    app.include_router(tracker_router)
+except Exception as _trk_err:
+    print(f"[startup] tracker router not loaded: {_trk_err}")
+
+
+@app.get("/api/splits/{sport}")
+def splits_board(sport: str):
+    """Raw DraftKings betting splits for a league (next 7 days)."""
+    import splits as _spl
+    return {"sport": sport, "events": _spl.fetch(sport), "source": "DraftKings Sportsbook (DK Network)"}
+
+
+@app.get("/api/splits/{sport}/match")
+def splits_match(sport: str, home: str = "", away: str = "", home_abbr: str = "", away_abbr: str = "",
+                 home_loc: str = "", away_loc: str = ""):
+    import splits as _spl
+    g = {"home": {"name": home, "abbr": home_abbr, "location": home_loc},
+         "away": {"name": away, "abbr": away_abbr, "location": away_loc}}
+    return _spl.match(sport, g) or {"markets": {}, "sharp": [], "none": True}
+
+
+def _track_final(sport, ref, game_date):
+    """Final score for a tracked bet's game, or None while it isn't final."""
+    from models import PickResult
+    d = dt.date.fromisoformat(game_date) if game_date else _ct_today()
+    s = sports.get(sport)
+    g = None
+    for day in (d, d + dt.timedelta(days=1), d - dt.timedelta(days=1)):
+        try:
+            if sport == "nhl":
+                from nhl_games import get_games as _nhg
+                g = next((x for x in _nhg(day) if str(x["id"]) == str(ref)), None)
+            elif s and s.game:
+                g = s.game(day, ref)
+        except Exception:
+            g = None
+        if g:
+            break
+    if g:
+        if g.get("status") != "finished":
+            return None
+        sc = g.get("score") or {}
+        hs = sc.get("home") if sc.get("home") is not None else (g.get("home") or {}).get("score")
+        as_ = sc.get("away") if sc.get("away") is not None else (g.get("away") or {}).get("score")
+        try:
+            return {"home": int(hs), "away": int(as_), "winner": g.get("winner")}
+        except (TypeError, ValueError):
+            # no score (a fight): the result alone grades the moneyline
+            return {"home": None, "away": None, "winner": g.get("winner")} if g.get("winner") else None
+    with SessionLocal() as db:                    # moneyline-only sports: graded winner
+        r = db.query(PickResult).filter_by(sport=sport, ref=str(ref)).first()
+        if r is not None and r.actual in ("home", "away", "draw"):
+            return {"home": None, "away": None, "winner": r.actual}
+    return None
+
+
+_TRACK_CLOSE = {}
+
+
+def _track_close(sport, ref):
+    c = dict(_TRACK_CLOSE.get((sport, str(ref))) or {})
+    if c.get("spread_home") is None or (c.get("ml_home") is None and c.get("ml_away") is None):
+        from models import OddsSnapshot
+        with SessionLocal() as db:
+            s = db.query(OddsSnapshot).filter_by(sport=sport, ref=str(ref)).first()
+            if s is not None:
+                if c.get("spread_home") is None and s.last_spread is not None:
+                    c["spread_home"] = s.last_spread
+                if s.last_odds is not None:
+                    c.setdefault("ml_home" if s.side == "home" else "ml_away", s.last_odds)
+    return c
+
+
+def _track_tick():
+    """Every warm cycle: remember the latest pre-game number for tracked games
+    starting soon (the closing line), then grade whatever went final."""
+    try:
+        import tracker
+        from models import TrackedBet
+        now = dt.datetime.utcnow()
+        soon = {}
+        with SessionLocal() as db:
+            for b in db.query(TrackedBet).filter(TrackedBet.status == "pending").all():
+                try:
+                    st = dt.datetime.fromisoformat(str(b.start_iso).replace("Z", "+00:00")).replace(tzinfo=None)
+                except Exception:
+                    continue
+                if now - dt.timedelta(minutes=5) <= st <= now + dt.timedelta(minutes=40):
+                    soon.setdefault((b.sport, b.game_date), set()).add(str(b.ref))
+        for (sp, gd), refs in soon.items():
+            try:
+                games = (nhl_slate(date=gd) if sp == "nhl" else ufc_games(date=gd) if sp == "ufc"
+                         else soccer_games(date=gd) if sp == "soccer" else team_games(sp, gd))
+                if hasattr(games, "body"):                  # nhl_slate answers with a JSONResponse
+                    games = json.loads(games.body)
+                games = games.get("games") if isinstance(games, dict) else games
+                for g in games or []:
+                    if str(g.get("id")) in refs and g.get("status") not in ("live", "finished") and g.get("odds"):
+                        o = g["odds"]
+                        _TRACK_CLOSE[(sp, str(g["id"]))] = {"spread_home": o.get("spread_home"), "total": o.get("total"),
+                                                           "ml_home": o.get("ml_home"), "ml_away": o.get("ml_away")}
+            except Exception as e:
+                print(f"[track] close capture {sp} failed: {e}")
+        n = tracker.grade(_track_final, _track_close)
+        if n:
+            print(f"[track] graded {n}")
+    except Exception as e:
+        print(f"[track] tick failed: {e}")
+
+
+def _splits_warm():
+    """Refresh betting splits for leagues in season (10-minute cache)."""
+    try:
+        import splits as _spl
+        mo = dt.date.today().month
+        for sp in _spl.LEAGUES:
+            try:
+                if mo not in SPORT_SEASON.get(sp, set(range(1, 13))):
+                    continue
+            except Exception:
+                pass
+            _spl.fetch(sp)
+    except Exception as e:
+        print(f"[splits] warm failed: {e}")
+
 
 # User accounts, sessions, synced bet log, storage health — see accounts.py.
 try:
@@ -7220,6 +7351,7 @@ def ufc_games(date: str | None = None):
     games = ufc_provider.get_games(target)
     _attach_odds("ufc", games)
     _settle_ufc(games)
+    _attach_splits("ufc", games)
     label = games[0]["event_label"] if games else "UFC"
     return {"games": games, "event": label}
 
@@ -7440,7 +7572,22 @@ def team_games(sport: str, date: str | None = None, debug: int = 0):
         game_store.save_games(sport, target, games)
     except Exception:
         pass
+    _attach_splits(sport, games)
     return games
+
+
+def _attach_splits(sport, games):
+    """Betting splits on each unfinished game (cached; warmed in the background)."""
+    try:
+        import splits as _spl
+        if sport in _spl.LEAGUES:
+            for g in games:
+                if g.get("status") != "finished":
+                    m = _spl.match(sport, g, fetch_ok=False)
+                    if m:
+                        g["splits"] = m
+    except Exception as e:
+        print(f"[splits] {sport} attach skipped: {e}")
 
 
 @app.get("/api/ncaabb/ping")
@@ -7742,6 +7889,7 @@ def nhl_slate(date: str | None = None, debug: int = 0):
         game_store.save_games("nhl", target, games)
     except Exception:
         pass
+    _attach_splits("nhl", games)
     _NOCACHE = {"Cache-Control": "no-cache, no-store, must-revalidate",
                 "Pragma": "no-cache", "Expires": "0"}
     if debug:
