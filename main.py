@@ -2275,8 +2275,13 @@ def push_stats():
     import push
     with SessionLocal() as db:
         n = db.query(PushSub).count()
+    try:
+        import pywebpush  # noqa: F401
+        lib = True
+    except Exception:
+        lib = False
     return JSONResponse({"enabled": push.enabled(), "subscribers": n, "quiet_now": push.quiet_now(),
-                         "queued": len(push._load_queue())})
+                         "queued": len(push._load_queue()), "pywebpush": lib})
 
 
 @app.get("/api/admin/relock-spreads")
