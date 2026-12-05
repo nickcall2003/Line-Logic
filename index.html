@@ -5959,25 +5959,20 @@ async function loadHotPick(){
     lineMoveHTML(p)+
     '</div>';
   if(p.result==="win"){var hk="hot"+(d.date||"");if(!_confettiSeen[hk]){_confettiSeen[hk]=1;try{confettiBurst();}catch(e){}}}}
-// Record-summary card shown in place of a lost hot pick: rolls up the model's
-// win/loss (and units when priced) across the last 7 days from /api/accuracy.
+// Shown in place of a finished hot pick: the posted-plays record for the last
+// 7 days (the bets we actually put out, graded at their prices) - not the
+// every-game straight-up model hit rate, which counts heavy favorites nobody bets.
 async function renderHotRecord(host){
-  let a;try{a=await getJSON("/api/accuracy?days=7");}catch(e){host.innerHTML="";return;}
-  const s=(a&&a.overall)?a.overall:a;
-  if(!s){host.innerHTML="";return;}
-  const w=(s.wins_7d!=null?s.wins_7d:(s.wins!=null?s.wins:s.correct));
-  const l=(s.losses_7d!=null?s.losses_7d:(s.losses!=null?s.losses:((s.picks||0)-(s.correct||0))));
-  if(w==null||l==null||(w+l)===0){host.innerHTML="";return;}
-  const acc=Math.round(w/(w+l)*100);
-  const u=(s.units_7d!=null?s.units_7d:s.units_pl);
-  const roi=(s.roi_7d!=null?s.roi_7d:s.roi_pct);
-  const uStr=(u!=null)?'<span class="hp-stat '+(u>=0?"":"neg")+'" title="Net units at a flat 1u stake, last 7 days">'+(u>=0?"+":"")+u+'u'+(roi!=null?' \u00b7 '+(roi>=0?"+":"")+roi+'% ROI':'')+'</span>':"";
-  host.innerHTML='<div class="hot-pick rec" onclick="openPicks(\'best\')">'+
-    '<div class="hp-flag"><span class="hp-flame">\u{1F4C8}</span> Model Report \u00b7 Last 7 Days</div>'+
-    '<div class="hp-pick">'+w+"\u2013"+l+' <span style="font-size:16px;color:var(--muted);font-weight:400">('+acc+'% win rate)</span></div>'+
-    '<div class="hp-stats">'+uStr+
-      '<span class="hp-stat">'+(w+l)+' graded plays</span></div>'+
-    '<div class="hp-cta">See today\u2019s full model board \u2192</div>'+
+  let a;try{a=await getJSON("/api/plays/recent?days=7");}catch(e){host.innerHTML="";return;}
+  const s=a&&a.summary;
+  if(!s||(s.w+s.l)===0){host.innerHTML="";return;}
+  const w=s.w,l=s.l,u=s.units;
+  const uStr='<span class="hp-stat '+(u>=0?"":"neg")+'">'+(u>=0?"+":"")+u+'u</span>';
+  host.innerHTML='<div class="hot-pick rec" onclick="openResults()">'+
+    '<div class="hp-flag"><span class="hp-flame">'+llIcon('receipt')+'</span> Posted plays \u00b7 last 7 days</div>'+
+    '<div class="hp-pick">'+w+"\u2013"+l+'</div>'+
+    '<div class="hp-stats">'+uStr+'<span class="hp-stat">graded at the posted price</span></div>'+
+    '<div class="hp-cta">Every result, day by day \u2192</div>'+
     '</div>';}
 async function renderPicks(){
   const list=document.getElementById("list");list.innerHTML='<div class="empty">Loading picks&hellip; <span style="opacity:.6">(first load after idle can take ~30s)</span></div>';
