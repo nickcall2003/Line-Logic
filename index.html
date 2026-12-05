@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=53">
+<link rel="stylesheet" href="/app.css?v=54">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -658,7 +658,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v3.7</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v3.8</span>
   </footer>
 </div>
 <script>
@@ -825,7 +825,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v3.7";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v3.8";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -2952,6 +2952,33 @@ async function refreshUFCDetail(id){
   if(detailId!=="ufc"+id||(g&&g.error))return;
   calDisplay("ufc",g);ufcGame=g;byId["ufc"+id]=g;keepScroll(function(){renderUFCDetail(g);});
 }
+// Fighter-model read: model %, market %, the blend, and the biggest reasons
+// either way (from ufc_model.py). Rates weight recent fights more, so they can
+// differ from the career numbers in the tale of the tape.
+function ufcModelHTML(g,pickName,pickPct){
+  const m=g.model, esc=function(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});};
+  const ln=function(f){return ((f&&(f.short||f.name))||"").split(" ").pop();};
+  const hN=ln(g.home),aN=ln(g.away);
+  let body="";
+  if(!m){
+    body=(g.odds?"Neither fighter has a UFC fight in our data yet, so this is the market\u2019s number with the margin removed. ":"No UFC history on either fighter and no line yet \u2014 a rough read from pro records only. ")+
+      'Leans <b>'+esc(pickName)+'</b> at '+pickPct+'%.';
+    return '<div class="panel" style="margin-top:12px"><div class="el-lab">How the model read this</div><div class="ufm-note">'+body+'</div></div>';
+  }
+  const pct=function(p){return p==null?"\u2014":Math.round(p*100)+"%";};
+  const ph=g.prob_home, pf=(g.prob_home_model!=null?g.prob_home_model:m.p_a), pmk=g.prob_home_market;
+  const row=function(lab,p,hint){if(p==null)return "";return '<div class="ufm-row"><span class="ufm-l">'+lab+(hint?'<span class="ufm-h">'+hint+'</span>':'')+'</span><span class="ufm-v">'+esc(aN)+' '+pct(1-p)+' \u00b7 '+esc(hN)+' '+pct(p)+'</span></div>';};
+  let rows=row("Fighter model",pf,"Elo, strike &amp; grappling rates, age, reach")+row("Market (no-vig)",pmk,"")+
+    (g.ml_blended==="stack"?row("Our number",ph,"market + model, fitted on 2015-26 prices"):"");
+  const rs=(m.reasons||[]).map(function(r){const who=(r.side==="a"?g.home:g.away);
+    return '<li><span class="ufm-dot '+(r.side==="a"?"h":"a")+'"></span>'+esc(r.text)+'</li>';}).join("");
+  const deb=[g.home,g.away].filter(function(f,i){return (i===0?m.home:m.away)&&(i===0?m.home:m.away).debut;}).map(function(f){return esc(f.name);});
+  body='<div class="ufm-rows">'+rows+'</div>'+
+    (rs?'<div class="ufm-sub">What moves the number</div><ul class="ufm-list">'+rs+'</ul>':"")+
+    (deb.length?'<div class="ufm-note">'+deb.join(" and ")+(deb.length>1?" are":" is")+' making a UFC debut \u2014 the model treats a debut as a small negative and has no fight data to scout.</div>':"")+
+    '<div class="ufm-note">Rates weight recent fights more, so they can differ from the career numbers in the tale of the tape. Data through '+esc(m.through||"the last card")+'.</div>';
+  return '<div class="panel" style="margin-top:12px"><div class="el-lab">How the model read this</div>'+body+'</div>';
+}
 function renderUFCDetail(g){
   const fin=g.status==="finished";
   const wcTxt=(g.weight_class||"")+(g.is_main?(g.weight_class?" \u00b7 ":"")+"Main Event":"");
@@ -2961,9 +2988,7 @@ function renderUFCDetail(g){
   const fighters='<div class="soc-row big">'+ufcFighter(g.away,winAway)+'<div class="soc-mid">'+mid+'</div>'+ufcFighter(g.home,winHome)+'</div>';
   const edge='<div class="panel" style="margin-top:12px">'+edgeLineHTML(g,g.prob_home)+'</div>';
   const pickName=(g.prob_home>=g.prob_away?g.home.name:g.away.name),pickPct=Math.round(Math.max(g.prob_home,g.prob_away)*100);
-  const reason='<div class="panel" style="margin-top:12px"><div class="el-lab">How the model read this</div><div style="margin-top:6px;color:var(--muted);font-size:13px;line-height:1.5">'+
-    (g.odds?("Win probability is market-implied from the moneyline, de-vigged, then compared to the model’s own number. "):("Estimated from career records — no market line posted yet. "))+
-    'Model leans <b>'+pickName+'</b> at '+pickPct+'%.</div></div>';
+  const reason=ufcModelHTML(g,pickName,pickPct);
   let rest="";
   const others=(ufcGames||[]).filter(b=>String(b.id)!==String(g.id));
   if(others.length){rest='<div class="panel" style="margin-top:12px"><div class="el-lab">Rest of the card</div>'+
@@ -4867,7 +4892,7 @@ function renderTransparency(){
         "<b>College basketball</b> \u2014 tempo-free efficiency ratings (points per 100 possessions) refreshed daily, plus home court and rest.",
         "<b>College football</b> \u2014 SP+ efficiency ratings blended with results, home field and injuries.",
         "<b>NHL</b> \u2014 goals for/against with the probable starting goalies, blended 60% toward the market price.",
-        "<b>UFC</b> \u2014 fighter records blended 80% toward the market price.",
+        "<b>UFC</b> \u2014 a fighter model built from every UFC fight since 1994 (an Elo rating where finishes count more than split decisions, recent-weighted striking and grappling rates per minute, knockdowns absorbed, age, reach, layoff), stacked on the de-vigged price. Over 4,900 priced fights (2015\u201326) the mix beat the market price on log-loss; a play needs a 3-point edge.",
         "<b>MLB</b> \u2014 run projections from lineups, probable starters, bullpens, park and weather.",
         "<b>Soccer</b> \u2014 the market\u2019s own three-way price before kickoff (it beat every goals model we tested); a goals model updates it live.",
         "<b>Tennis</b> \u2014 surface-aware Elo from years of match history (wagers paused until it beats the closing line)."])+
@@ -4883,7 +4908,7 @@ function renderTransparency(){
         "<b>Checked against the close.</b> Every play shows whether it beat the closing line \u2014 the fastest honest signal that an edge is real."]));
   h+=sec("How the probabilities are calibrated","<p>Each sport is tuned against its own graded history, not a guess:</p>"+
     li(["<b>Spread cover %</b> is shrunk sport by sport by how much the model\u2019s disagreement with the opening line has actually predicted covers (1,000+ graded games). NBA earns the least trust right now, college football and NFL the most.",
-        "<b>Moneylines</b> blend toward the market where the market has proven sharper (UFC 80%, NHL 60%).",
+        "<b>Moneylines</b> blend toward the market where the market has proven sharper: NHL 60%; UFC keeps the market\u2019s full number and lets the fighter model move it by a weight fitted on 12 years of market prices.",
         "<b>Player props</b> start from the books\u2019 consensus no-vig price and let the projection tilt it \u2014 graded props showed the line itself is the strongest single predictor.",
         "<b>Soccer draws</b> are calibrated to real draw rates by how even a match is (9,215 matches, 7 leagues). The 3-way pick names the likeliest result, a draw included; in 9,215 matches no kind of match drew more than ~29% of the time, so a draw is rarely the single likeliest outcome and calling more draws lowered accuracy. A <b>draw risk</b> tag flags matches where it\u2019s 28%+.",
         "<b>Injuries</b> are weighted by the player (NBA scoring, the NFL\u2019s actual starting QB), by how likely he is to sit, and by how long he\u2019s been out \u2014 an absence the team rating has already absorbed counts for less."]));
@@ -4901,6 +4926,11 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"3.8", date:"2026-12-05", items:[
+    "UFC has a real fighter model. It replays every UFC fight since 1994 and tracks each fighter\u2019s rating, striking and grappling rates per minute (recent fights weighted more), knockdowns landed and absorbed, age, reach, layoff and stance. On its own it picks 62% of winners; stacked on the no-vig price it beat the market price on log-loss across 4,900 fights from 2015\u201326, so UFC moneyline plays are back on, at 3+ points of edge.",
+    "Every fight page shows the model\u2019s number, the market\u2019s, the blend, and the four things moving it most (\u201Cabsorbs 2.8 significant strikes a minute to 5.0\u201D, \u201Ca 5\u2033 reach edge\u201D).",
+    "College basketball win totals: two Mississippi schools were matched to Ole Miss\u2019s rating and projected to win nearly every game (Mississippi Valley State at 25-8 from 0-7). Team matching is now exact, and \u2018State\u2019 and \u2018St.\u2019 spellings resolve to the same school.",
+  ]},
   {v:"3.7", date:"2026-12-05", items:[
     "One set of numbers everywhere. A game\u2019s detail page now shows the same projected margin, spread play and cover % as its board card (the detail page had been skipping the market-anchoring step), and the board shows the posted play at the number it was posted.",
     "Moneyline sports (NHL, MLB, UFC, women\u2019s college hoops) now display the same calibrated win probability the posted plays are priced on, so a card\u2019s edge and a play\u2019s edge can\u2019t disagree. Spread sports show the spread edge instead of a competing moneyline edge.",
@@ -4960,7 +4990,7 @@ var CALIB={};
 // plays are priced on, everywhere (bars, model odds, edges). Spread sports keep
 // the raw model number, which is what their projected margin implies; their bet
 // is the spread, with its own calibrated cover %.
-var CAL_DISPLAY={nhl:1,mlb:1,ufc:1,wncaab:1,ncaabb:1};
+var CAL_DISPLAY={nhl:1,mlb:1,wncaab:1,ncaabb:1};   // UFC: already calibrated server-side (model + market stack)
 function calDisplay(sp,g){
   if(!g||!CAL_DISPLAY[sp]||!CALIB[sp]||g.prob_home==null||g._cal)return g;
   var ph=+g.prob_home,fav=ph>=0.5?ph:1-ph,c=Math.max(0.5,calProb(sp,fav));

@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import json
 import math
+import re
 import unicodedata
 
 _PATH = (os.environ.get("NCAAB_RATINGS_PATH")
@@ -45,6 +46,57 @@ def _norm(s: str) -> str:
     return "".join(c for c in s.lower() if c.isalnum())
 
 
+def _canon(s: str) -> str:
+    """Name key that survives both ratings spellings: Torvik writes "Ohio St." and
+    "Saint Mary's", CBBD writes "Ohio State" / "St. Mary's", ESPN "Ohio State"."""
+    s = unicodedata.normalize("NFKD", s or "")
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower().replace("&", " and ")
+    toks = re.sub(r"[^a-z0-9]+", " ", s).split()
+    toks = ["st" if t in ("state", "saint") else t for t in toks]
+    if len(toks) > 1 and toks[-1] == "university":
+        toks = toks[:-1]
+    return "".join(toks)
+
+
+# canon(ESPN location) -> canon(ratings name), for schools the two spell differently.
+# Exact matches only: a prefix rule here once sent every "Mississippi ..." school
+# (State, Valley State) to Ole Miss's rating.
+_CANON_ALIASES = {
+    "olemiss": ("mississippi",), "mississippi": ("olemiss",),
+    "uconn": ("connecticut",), "connecticut": ("uconn",),
+    "appst": ("appalachianst",), "appalachianst": ("appst",),
+    "nccentral": ("northcarolinacentral",), "northcarolinacentral": ("nccentral",),
+    "longisland": ("liu", "liubrooklyn"), "liu": ("longisland",),
+    "kansascity": ("umkc", "missourikansascity"), "umkc": ("kansascity",),
+    "iuindianapolis": ("iupui", "iuindy"), "iupui": ("iuindianapolis",),
+    "lsuneworleans": ("neworleans",), "neworleans": ("lsuneworleans",),
+    "floridainternational": ("fiu",), "fiu": ("floridainternational",),
+    "loyolamaryland": ("loyolamd",), "loyolamd": ("loyolamaryland",),
+    "loyolachicago": ("loyolachi",), "californiabaptist": ("calbaptist",),
+    "calbaptist": ("californiabaptist",), "calstbakersfield": ("csubakersfield", "bakersfield"),
+    "calstfullerton": ("csufullerton", "fullerton"), "calstnorthridge": ("csun", "csunorthridge"),
+    "longbeachst": ("lbst", "longbeach"), "southernmiss": ("southernmississippi",),
+    "southernmississippi": ("southernmiss",), "utrgv": ("utriograndevalley",),
+    "texasriograndevalley": ("utriograndevalley", "utrgv"), "ulmonroe": ("louisianamonroe",),
+    "louisianamonroe": ("ulmonroe",), "seattleu": ("seattle",), "ncstate": ("northcarolinast",),
+    "northcarolinast": ("ncstate",), "pennsylvania": ("penn",), "penn": ("pennsylvania",),
+    "ualbany": ("albany",), "albany": ("ualbany",), "sfaustin": ("stephenfaustin",),
+    "stephenfaustin": ("sfaustin",), "grambling": ("gramblingst",), "gramblingst": ("grambling",),
+    "mcneese": ("mcneesest",), "mcneesest": ("mcneese",), "nicholls": ("nichollsst",),
+    "nichollsst": ("nicholls",), "southeasternlouisiana": ("selouisiana",),
+    "umassamherst": ("umass", "massachusetts"), "massachusetts": ("umass",), "umass": ("massachusetts",),
+    "miamioh": ("miamiohio",), "miamiohio": ("miamioh",), "miami": ("miamifl",),
+    "queens": ("queensnc",), "omaha": ("nebraskaomaha",), "nebraskaomaha": ("omaha",),
+    "purduefortwayne": ("fortwayne",), "fortwayne": ("purduefortwayne",),
+    "littlerock": ("arkansaslittlerock",), "arkansaslittlerock": ("littlerock",),
+    "sandiegost": ("sdsu",), "texasam": ("texasaandm",), "texasaandm": ("texasam",),
+    "texasamcorpuschristi": ("texasaandmcorpuschristi", "amcorpuschristi"),
+    "prairieviewam": ("prairieviewaandm", "prairieview"), "floridaam": ("floridaaandm",),
+    "alabamaam": ("alabamaaandm",), "northcarolinaat": ("ncaandt", "northcarolinaaandt"),
+}
+_idx = None
+
+
 def _load():
     global _data
     if _data is None:
@@ -57,9 +109,20 @@ def _load():
 
 
 def reload():
-    global _data
+    global _data, _idx
     _data = None
+    _idx = None
     return _load()
+
+
+def _index():
+    global _idx
+    if _idx is None:
+        idx = {}
+        for k, v in (_load().get("teams") or {}).items():
+            idx.setdefault(_canon((v or {}).get("name") or k), v)
+        _idx = idx
+    return _idx
 
 
 def _lookup(name):
@@ -70,8 +133,15 @@ def _lookup(name):
     n = _norm(name)
     if n in teams:
         return teams[n]
+    idx = _index()
+    c = _canon(name)
+    if c in idx:
+        return idx[c]
+    for alt in _CANON_ALIASES.get(c, ()):
+        if alt in idx:
+            return idx[alt]
     for ak, av in _ALIASES.items():
-        if (n == ak or n.startswith(ak)) and av in teams:
+        if n == ak and av in teams:
             return teams[av]
     best = None
     for k, v in teams.items():

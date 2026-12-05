@@ -193,6 +193,8 @@ def _full_schedule(sport, team_id, season=None):
         out.append({
             "me_abbr": (me.get("team") or {}).get("abbreviation") or "",
             "me_name": (me.get("team") or {}).get("displayName") or "",
+            "me_loc": (me.get("team") or {}).get("location") or "",
+            "opp_loc": (opp.get("team") or {}).get("location") or "",
             "opp_id": str((opp.get("team") or {}).get("id")),
             "opp_name": (opp.get("team") or {}).get("displayName")
                         or (opp.get("team") or {}).get("abbreviation") or "Opponent",
@@ -273,7 +275,11 @@ def project_team(sport, team_id, team_name, line=None, season=None):
     missing_ratings = 0
     injuries_applied = 0
     eff_games = 0                    # games priced by the efficiency model
-    my_name = team_name
+    # The efficiency models key on the SCHOOL ("Mississippi Valley State"), not
+    # ESPN's display name with the mascot. Passing display names once made every
+    # "Mississippi ..." school match Ole Miss and win ~97% against opponents
+    # that then failed to match (read as non-D1).
+    my_name = (sched[0].get("me_loc") if sched else "") or team_name
     my_abbr = sched[0].get("me_abbr") if sched else ""
     for g in sched:
         opp_rating = espn_elo.lookup(sport, g["opp_id"])
@@ -291,10 +297,11 @@ def project_team(sport, team_id, team_name, line=None, season=None):
         home = g["home"]
         # predict() bakes home-field into its FIRST arg, so pass the real home
         # team first: if we're home it's (us, opp); if away it's (opp, us).
+        opp_key = g.get("opp_loc") or g["opp_name"]
         if home:
-            eff_home_p = _efficiency_prob(sport, my_name, g["opp_name"], my_abbr, g["opp_abbr"])
+            eff_home_p = _efficiency_prob(sport, my_name, opp_key, my_abbr, g["opp_abbr"])
         else:
-            eff_home_p = _efficiency_prob(sport, g["opp_name"], my_name, g["opp_abbr"], my_abbr)
+            eff_home_p = _efficiency_prob(sport, opp_key, my_name, g["opp_abbr"], my_abbr)
         eff_p = None
         if eff_home_p is not None:
             # eff_home_p is P(home wins). Our team's prob depends on our side.

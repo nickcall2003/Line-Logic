@@ -6,8 +6,10 @@ providers' game dicts (id, sport, status, home, away, prob_home/away, odds,
 winner, ...) so the existing board/detail/odds/settlement plumbing reuses it.
 "home" = red corner (first competitor), "away" = blue corner (second).
 
-Win probability is market-derived when odds are attached upstream; with no
-odds we fall back to a record-based estimate. UFC's schedule is sparse (~weekly,
+Win probability comes from the fighter model (ufc_model.py: Elo + per-minute
+striking/grappling rates, age, reach, layoff) and, once a moneyline is attached
+upstream, is blended with the de-vigged price (main._blend_ml_market). With
+neither fighter known we fall back to a record-based estimate. UFC's schedule is sparse (~weekly,
 usually Saturdays), so when a requested day has no card we surface the NEXT
 upcoming card instead of an empty board.
 """
@@ -77,6 +79,25 @@ def _bout_winprob(h, a, odds):
     return ph, 1.0 - ph
 
 
+def _fighter_model(h, a, event, wc):
+    """Fighter-model read for home (red) vs away (blue); None if it can't score it."""
+    try:
+        import ufc_model
+        when = None
+        try:
+            when = dt.date.fromisoformat((event.get("date") or "")[:10])
+        except ValueError:
+            pass
+        r = ufc_model.predict(h["name"], a["name"], when, wc=wc)
+        if not r:
+            return None
+        return {"p_a": r["p_a"], "reasons": r["reasons"], "home": r["a"], "away": r["b"],
+                "through": r.get("through"), "version": r.get("model")}
+    except Exception as ex:
+        print(f"[ufc] model read failed: {ex}")
+        return None
+
+
 def _imp(o):
     try:
         o = float(o)
@@ -120,9 +141,15 @@ def _build_bout(comp, event, idx, total):
         elif cs[1].get("winner"):
             win = "away"
     ph, pa = _bout_winprob(h, a, None)
+    model = _fighter_model(h, a, event, _weight_class(comp))
+    if model:
+        ph = model["p_a"]
+        pa = 1.0 - ph
     top = max(ph, pa)
     conf = "high" if top >= 0.66 else "medium" if top >= 0.56 else "low"
     return {
+        "model": model,                       # fighter model read (None -> record fallback)
+        "prob_home_fighter": round(ph, 4) if model else None,
         "id": str(comp.get("id") or ""),
         "sport": "ufc",
         "event_name": event.get("shortName") or event.get("name") or "UFC",

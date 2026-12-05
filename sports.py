@@ -175,7 +175,7 @@ SPORTS: dict[str, Sport] = {
         games=_soccer_games, game=_find_by_id(_soccer_games)),
     "ufc": Sport(
         key="ufc", label="UFC", emoji="\U0001F94A", color="#c8412f",
-        kind="mma", source="ESPN MMA + market model",
+        kind="mma", source="ESPN MMA + fighter model (ufcstats)",
         blurb="Fight cards \u00b7 moneyline",
         games=_ufc_games, game=_ufc_game),
 }

@@ -1255,6 +1255,14 @@ async def lifespan(app: FastAPI):
                         print(f"[injuries] nfl QB map: {n} QBs ({yr})")
                 except Exception as e:
                     print(f"[injuries] nfl QB map failed: {e}")
+                # UFC fighter model: rebuild every fighter's state from ufcstats
+                # (upstream CSVs refresh weekly; this is a no-op when < 20h old).
+                try:
+                    import ufc_model
+                    r = ufc_model.refresh()
+                    print(f"[ufc-model] {r}")
+                except Exception as e:
+                    print(f"[ufc-model] refresh failed: {e}")
                 # (Best Bets warming lives in its own faster loop below.)
                 # NHL goals for/against: refresh from the NHL public API daily
                 # in season (the committed file dated from June 2026).
@@ -3415,10 +3423,13 @@ def _odds_rec_spreads(home_name, o):
 
 
 # Moneyline sports whose own model is weaker than the market: the shown win
-# probability is blended toward the de-vigged price. Weights from the Dec 2026
-# audit (log-loss by market weight): UFC's record-based model was best at
-# ~90% market, so it gets 80% — edges remain possible, but only real ones.
-ML_MARKET_BLEND = {"ufc": 0.8, "nhl": 0.6}   # NHL: market log-loss best at ~70-80% weight (small n)
+# probability is blended toward the de-vigged price. NHL: linear, 60% market
+# (Dec 2026 log-loss audit). UFC: the fighter model (ufc_model.py) is stacked
+# on the price in log-odds space with weights fitted on 2012-26 market prices
+# (ufc_model_coef.json) — the market keeps ~all its weight and the model adds a
+# measured nudge. A bout the fighter model can't read is shown at the market.
+ML_MARKET_BLEND = {"ufc": 1.0, "nhl": 0.6}
+UFC_MIN_EDGE = 3.0      # UFC plays need 3+ pts: in the 2015-26 test the 2-3 pt band was ~break-even
 
 
 def _blend_ml_market(sport, g):
@@ -3432,6 +3443,22 @@ def _blend_ml_market(sport, g):
         if not ih or not ia:
             return
         mh = ih / (ih + ia)
+        if sport == "ufc":
+            pf = g.get("prob_home_fighter")
+            g["prob_home_market"] = round(mh, 4)
+            if pf is not None:
+                import ufc_model
+                g["prob_home_model"] = round(float(pf), 4)
+                g["prob_home"] = round(ufc_model.blend(float(pf), mh), 4)
+                g["ml_blended"] = "stack"
+            else:
+                g["prob_home_model"] = None
+                g["prob_home"] = round(mh, 4)
+                g["ml_blended"] = 1.0
+            g["prob_away"] = round(1 - g["prob_home"], 4)
+            top = max(g["prob_home"], g["prob_away"])
+            g["confidence"] = "high" if top >= 0.66 else "medium" if top >= 0.56 else "low"
+            return
         ph = float(g["prob_home"])
         g["prob_home_model"] = round(ph, 4)
         g["prob_home"] = round(w * mh + (1 - w) * ph, 4)
@@ -4028,6 +4055,8 @@ def _is_value_play(p):
                 return False
             return (SOCCER_DRAW_MIN_EDGE <= float(e) <= PLAY_MAX_EDGE
                     and 0 < mo <= SOCCER_DRAW_MAX_ODDS)
+        if p.get("sport") == "ufc" and (p.get("ml_blended") != "stack" or float(e) < UFC_MIN_EDGE):
+            return False                     # UFC: fighter-model reads only, 3+ pts
         if not (PLAY_MIN_EDGE <= float(e) <= PLAY_MAX_EDGE):
             return False
         if mo < 0 and mo < PLAY_ODDS_RANGE[0]:
@@ -4077,7 +4106,8 @@ def _post_plays(target, plays):
                 ap = p.get("ats") or {}
                 prob = float(p.get("cal_prob") or p.get("prob") or 0)
                 side = (ap.get("side") if kind == "spread" else
-                        "draw" if kind == "draw" else (p.get("ctx") or {}).get("pick_side"))
+                        "draw" if kind == "draw" else
+                        (p.get("pick_side") or (p.get("ctx") or {}).get("pick_side")))
                 if side is None and kind == "moneyline" and " @ " in (p.get("match") or ""):
                     aw, hm = [x.strip().lower() for x in p["match"].split(" @ ", 1)]
                     pk = re.sub(r"\s+to\s+win\s*$", "", str(p.get("pick") or ""), flags=re.I).strip().lower()
@@ -5140,8 +5170,74 @@ def _gather_plays_uncached(target: dt.date):
                 pass
     except Exception as e:
         print(f"[picks] soccer gather failed: {e}")
+    # --- UFC: fighter model stacked on the price; bouts on this (Central) day ---
+    try:
+        plays.extend(_ufc_plays(target))
+    except Exception as e:
+        print(f"[picks] ufc gather failed: {e}")
     plays.sort(key=lambda p: -p["score_key"])
     return plays
+
+
+def _ct_date_of(iso):
+    try:
+        from zoneinfo import ZoneInfo
+        t = dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=dt.timezone.utc)
+        return t.astimezone(ZoneInfo("America/Chicago")).date()
+    except Exception:
+        return None
+
+
+def _ufc_plays(target):
+    """Play candidates for a UFC card on `target`: each priced bout, on the side
+    the stacked (fighter model + market) number likes better than the price."""
+    import ufc_provider
+    from clv import american_to_prob
+    games = [g for g in (ufc_provider.get_games(target) or [])
+             if _ct_date_of(g.get("kickoff_iso")) == target]
+    if not games:
+        return []
+    _attach_odds("ufc", games)
+    out = []
+    for g in games:
+        if str(g.get("status") or "").lower() not in _PRE_STATES:
+            continue
+        o = g.get("odds") or {}
+        if o.get("ml_home") is None or o.get("ml_away") is None:
+            continue
+        ih, ia = american_to_prob(o["ml_home"]), american_to_prob(o["ml_away"])
+        if not ih or not ia:
+            continue
+        ph = float(g["prob_home"])
+        side = "home" if (ph - ih) >= ((1 - ph) - ia) else "away"
+        me, op = (g["home"], g["away"]) if side == "home" else (g["away"], g["home"])
+        p_side = ph if side == "home" else 1 - ph
+        mo = o["ml_home"] if side == "home" else o["ml_away"]
+        imp = ih if side == "home" else ia
+        pf, pm = g.get("prob_home_model"), g.get("prob_home_market")
+        m = g.get("model") or {}
+        out.append({
+            "sport": "ufc", "id": g["id"], "kind": "moneyline",
+            "match": f"{g['away']['name']} vs {g['home']['name']}",
+            "tournament": " · ".join(x for x in (g.get("event_label"), g.get("weight_class")) if x),
+            "pick": f"{me['name']} to win", "pick_side": side,
+            "prob": round(p_side, 3), "confidence": g.get("confidence") or "low",
+            "event_time": g.get("event_time"),
+            "market_odds": mo, "edge_pct": round((p_side - imp) * 100, 1),
+            "ml_blended": g.get("ml_blended"),
+            "ctx": {"pick_side": side, "opponent": op["name"], "fighter": me["name"],
+                    "p_model": (None if pf is None else round(pf if side == "home" else 1 - pf, 3)),
+                    "p_market": (None if pm is None else round(pm if side == "home" else 1 - pm, 3)),
+                    "reasons": [r for r in (m.get("reasons") or [])],
+                    "me": m.get(side) or {}, "op": m.get("away" if side == "home" else "home") or {},
+                    "weight_class": g.get("weight_class"), "is_main": g.get("is_main"),
+                    "event": g.get("event_label"), "record_me": me.get("record"),
+                    "record_op": op.get("record")},
+            "score_key": p_side + (0.2 if g.get("ml_blended") == "stack" else 0),
+        })
+    return out
 
 
 def _enrich_odds(p):
@@ -5276,7 +5372,8 @@ def _enrich_odds(p):
         with SessionLocal() as db:
             snap = db.query(OddsSnapshot).filter_by(sport=p["sport"], ref=str(p["id"])).first()
         if (snap and snap.open_odds is not None and snap.last_odds is not None
-                and snap.open_odds != snap.last_odds):
+                and snap.open_odds != snap.last_odds
+                and (not p.get("pick_side") or not snap.side or snap.side == p["pick_side"])):
             op = american_to_prob(snap.open_odds)
             lp = american_to_prob(snap.last_odds)
             if op is not None and lp is not None:
@@ -5292,7 +5389,7 @@ def _enrich_odds(p):
     try:
         w = ML_MARKET_BLEND.get(p["sport"])
         mo = p.get("market_odds")
-        if (w and p.get("kind") not in ("spread", "draw") and not p.get("ml_blended")
+        if (w and p["sport"] != "ufc" and p.get("kind") not in ("spread", "draw") and not p.get("ml_blended")
                 and mo is not None and prob):
             mimp = american_to_prob(mo)
             if mimp:
@@ -5891,6 +5988,30 @@ def _long_reason(p):
         s.append(f"Confidence: {p['confidence']}. Soccer carries genuine draw risk, so this is a "
                  f"moneyline lean rather than a lock — the three-way split shows how much the "
                  f"draw absorbs.")
+    elif p["sport"] == "ufc":
+        opp = ctx.get("opponent", "the opponent")
+        pmod, pmk = ctx.get("p_model"), ctx.get("p_market")
+        wc = (ctx.get("weight_class") or "").replace(" Bout", "")
+        if p.get("ml_blended") == "stack" and pmod is not None and pmk is not None:
+            s.append(f"{name} is a {pct}% pick over {opp}{' at ' + wc.lower() if wc else ''}. "
+                     f"The price says {round(pmk * 100)}% with the margin removed; the fighter model "
+                     f"says {round(pmod * 100)}%. We keep almost all of the market's number and let the "
+                     f"model move it — the mix that beat the market price over 4,900 UFC fights from 2015-26.")
+        else:
+            s.append(f"{name} is a {pct}% pick over {opp}, straight from the de-vigged price "
+                     f"— the fighter model has no UFC history on one of them, so it stays out.")
+        rs = [r for r in (ctx.get("reasons") or [])
+              if (r.get("side") == "a") == (ctx.get("pick_side") == "home")]
+        against = [r for r in (ctx.get("reasons") or []) if r not in rs]
+        if rs:
+            s.append("For " + name + ": " + "; ".join(r["text"] for r in rs[:3]) + ".")
+        if against:
+            s.append("Against: " + against[0]["text"] + ".")
+        me = ctx.get("me") or {}
+        if me.get("ufc_record"):
+            s.append(f"UFC record {me['ufc_record']}"
+                     + (f", career {ctx['record_me']}" if ctx.get("record_me") else "") + ".")
+        s.append("MMA is high-variance: one punch flips any fight, so stakes stay small.")
     else:  # team sports on the moneyline (NHL, women's college hoops, ...)
         league = {"wncaab": "women's college basketball", "nhl": "NHL", "ncaab": "college basketball",
                   "ncaaf": "college football", "nba": "NBA", "nfl": "NFL",
@@ -6902,6 +7023,23 @@ def ufc_game(game_id: str, date: str | None = None):
         except Exception as e:
             print(f"[ufc] tale failed: {e}")
     return g or {"error": "not found"}
+
+
+@app.get("/api/ufc/model")
+def ufc_model_status(a: str = "", b: str = "", wc: str = "", refresh: int = 0):
+    """Fighter-model status (build date, fights, blend weights, 2015-26 backtest,
+    names it couldn't match), or a head-to-head read: ?a=Fighter A&b=Fighter B."""
+    import ufc_model
+    out = {}
+    if refresh:
+        out["refresh"] = ufc_model.refresh(max_age_h=1)     # at most hourly from here
+    ufc_model.ensure()
+    if a and b:
+        r = ufc_model.predict(a, b, wc=wc or None)
+        out["read"] = r if r else {"error": "fighter not found", "a": bool(ufc_model.find(a, wc or None)),
+                                   "b": bool(ufc_model.find(b, wc or None))}
+    out["status"] = ufc_model.status()
+    return out
 
 
 @app.get("/api/mma/raw/{endpoint}")

@@ -92,9 +92,15 @@ def calib_params(sport):
     return a, b, n
 
 
+# Sports whose shown probability is already calibrated upstream: UFC's is the
+# fighter model stacked on the de-vigged price, fit on ~6,000 priced fights, so
+# shrinking it again toward 50% would only throw away the measured signal.
+_PRECALIBRATED = {"ufc"}
+
+
 def calibrate(sport, p):
     """Raw model prob -> calibrated (honest) prob for a sport."""
-    if p is None:
+    if p is None or sport in _PRECALIBRATED:
         return p
     try:
         a, b, _ = calib_params(sport)
