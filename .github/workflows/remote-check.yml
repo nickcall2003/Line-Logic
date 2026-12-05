@@ -10,6 +10,10 @@ on:
         description: "Space-separated paths on thelinelogic.com to fetch"
         required: false
         default: "/healthz /api/probe/sources"
+      max_bytes:
+        description: "Max bytes printed per response"
+        required: false
+        default: "8000"
 
 jobs:
   check:
@@ -31,10 +35,11 @@ jobs:
       - name: Fetch
         env:
           PATHS: ${{ inputs.paths }}
+          MAXB: ${{ inputs.max_bytes }}
         run: |
           for p in $PATHS; do
             case "$p" in http*) u="$p" ;; *) u="https://thelinelogic.com$p" ;; esac
             echo "===== GET $u ====="
-            curl -sS -m 170 -w "\n[http=%{http_code} bytes=%{size_download} t=%{time_total}s]\n" "$u" | head -c 8000
+            curl -sS -m 170 -w "\n[http=%{http_code} bytes=%{size_download} t=%{time_total}s]\n" "$u" | head -c "${MAXB:-8000}"
             echo
           done

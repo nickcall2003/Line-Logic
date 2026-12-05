@@ -7067,6 +7067,26 @@ def ats_log(sport: str | None = None, days: int = 0, limit: int = 200,
         return {"error": str(e), "count": 0, "rows": []}
 
 
+@app.get("/api/ats/rows")
+def ats_rows(sport: str = "nba", days: int = 0):
+    """Raw graded ATS rows for model diagnostics: date, teams, model margin,
+    opening spread, final margin (all home-relative), side and result."""
+    from models import ATSResult
+    try:
+        with SessionLocal() as db:
+            q = db.query(ATSResult).filter(ATSResult.sport == sport)
+            if days:
+                q = q.filter(ATSResult.settled_date >= dt.datetime.utcnow() - dt.timedelta(days=days))
+            rows = q.order_by(ATSResult.settled_date).all()
+            return {"sport": sport, "n": len(rows), "cols": ["date", "ref", "home", "away", "model", "open", "actual", "side", "result"],
+                    "rows": [[r.settled_date.strftime("%Y-%m-%d") if r.settled_date else None, r.ref,
+                              getattr(r, "home_name", None), getattr(r, "away_name", None),
+                              round(r.model_margin, 2), r.open_spread, r.actual_margin,
+                              r.pick_side, r.result] for r in rows]}
+    except Exception as e:
+        return {"error": str(e)}
+
+
 @app.get("/api/ats/calibration")
 def ats_calibration(days: int = 0):
     """How the ATS cover rate actually moves with the model's edge vs the opener,
