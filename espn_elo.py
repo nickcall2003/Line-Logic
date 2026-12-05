@@ -31,7 +31,7 @@ _HFA = {"nba": 70.0, "wnba": 68.0, "nfl": 50.0, "ncaaf": 65.0, "ncaab": 75.0, "w
 
 # How far to regress a team's rating toward the mean at each season boundary
 # (carryover). Football turns over rosters more, so it regresses harder.
-_REGRESS = {"nba": 0.25, "wnba": 0.28, "nfl": 0.33, "ncaaf": 0.35, "ncaab": 0.30, "wncaab": 0.30}
+_REGRESS = {"nba": 0.50, "wnba": 0.28, "nfl": 0.33, "ncaaf": 0.35, "ncaab": 0.30, "wncaab": 0.30}
 
 # Reasonable season windows (month, day) -> (month, day) for "most recent season"
 # when explicit start/end aren't given. End-exclusive of next season.
@@ -43,6 +43,12 @@ _SEASON = {
     "ncaab": ((11, 1), (4, 10)),
     "wncaab": ((11, 1), (4, 10)),
 }
+
+# Per-sport K (rating speed). NBA uses 30 with 50% offseason regression: in a
+# walk-forward test over all 277 graded 2026-27 games this was the best of the
+# four rebuilt variants (52.9% ATS vs 48.5% for the frozen file; every rebuilt
+# variant cut the error vs the final margin from 12.8 to ~11.7-11.9 pts).
+_K = {"nba": 30.0}
 
 _cache: dict[str, dict] = {}   # sport -> {team_id: rating}
 
@@ -175,11 +181,11 @@ def build(sport, start=None, end=None, seasons=2, progress=None):
                 ratings[tid] = ELO_BASE + (ratings[tid] - ELO_BASE) * (1.0 - regress)
         report["seasons"].append({"start": ws.isoformat(), "end": we.isoformat()})
         report["start"], report["end"] = ws.isoformat(), we.isoformat()
-        _train_window(ep, sport, ws, we, ratings, names, hfa, K, report, progress)
+        _train_window(ep, sport, ws, we, ratings, names, hfa, _K.get(sport, K), report, progress)
 
     out = {"sport": sport, "updated": dt.datetime.utcnow().isoformat() + "Z",
            "windows": report["seasons"], "games": report["games"],
-           "k": K, "hfa": hfa, "regress": regress, "mov": True,
+           "k": _K.get(sport, K), "hfa": hfa, "regress": regress, "mov": True,
            "ratings": ratings, "names": names}
     try:
         with open(_path(sport), "w") as f:

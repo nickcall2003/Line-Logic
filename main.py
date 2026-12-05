@@ -3139,6 +3139,12 @@ ATS_BREAKEVEN = 0.5238          # -110 juice
 # claims, so the displayed probability is shrunk toward 50% and capped.
 ATS_CAL_K = 0.35
 ATS_CAL_CAP = 0.60
+# Per-sport shrink, from how much each model's disagreement with the opener has
+# actually predicted the result (fit on graded games, pulled toward 0.35). The
+# NBA model has shown no edge over the market yet, so its cover % stays near
+# 50% and it rarely produces a play until it earns one.
+ATS_CAL_K_SPORT = {"nba": 0.15, "wnba": 0.15, "ncaab": 0.30, "ncaaf": 0.30,
+                   "nfl": 0.45, "nhl": 0.45}
 # Beyond these model-vs-opener gaps (points; goals for NHL) the model has been
 # WRONG more than right: NBA games with 9+ points of disagreement covered 36%
 # (-17.8u). A gap that big usually means news the model can't see (injuries,
@@ -3147,8 +3153,9 @@ ATS_MAX_EDGE = {"nba": 8.0, "wnba": 8.0, "nfl": 7.0, "ncaab": 9.0,
                 "ncaaf": 14.0, "nhl": 2.0}
 
 
-def _ats_cal(p_raw):
-    return min(ATS_CAL_CAP, max(1 - ATS_CAL_CAP, 0.5 + ATS_CAL_K * (p_raw - 0.5)))
+def _ats_cal(p_raw, sport=None):
+    k = ATS_CAL_K_SPORT.get(sport, ATS_CAL_K)
+    return min(ATS_CAL_CAP, max(1 - ATS_CAL_CAP, 0.5 + k * (p_raw - 0.5)))
 # Free/Best pick logs on or after this date are graded ATS for team sports;
 # earlier logs keep their original straight-up grading (no retroactive rewrite).
 ATS_PICKS_CUTOVER = dt.datetime(2026, 12, 5)
@@ -3186,7 +3193,7 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
         sig = _ATS_SIGMA.get(sport, 12.0)
         p_home = 0.5 * (1 + math.erf(((float(em) + float(op)) / sig) / math.sqrt(2)))
         cp_raw = p_home if side == "home" else 1 - p_home
-        cp = _ats_cal(cp_raw)
+        cp = _ats_cal(cp_raw, sport)
         team = g.get("home") if side == "home" else g.get("away")
         team = team or {}
         line = float(op) if side == "home" else -float(op)
@@ -3202,7 +3209,7 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
             out["cur_line"] = round(cl, 1)
             out["cur_line_str"] = _fmt_spread(cl)
             ph2 = 0.5 * (1 + math.erf(((float(em) + float(cur)) / sig) / math.sqrt(2)))
-            out["cur_cover_prob"] = round(_ats_cal(ph2 if side == "home" else 1 - ph2), 3)
+            out["cur_cover_prob"] = round(_ats_cal(ph2 if side == "home" else 1 - ph2, sport), 3)
         return out
     except Exception:
         return None
