@@ -158,6 +158,26 @@ class ATSResult(Base):
     __table_args__ = (UniqueConstraint("sport", "ref", name="uq_ats_sport_ref"),)
 
 
+class PregameLock(Base):
+    """
+    The model's pick as it stood BEFORE the game: side, win probability and
+    projected margin, refreshed on every pre-game view and frozen once the game
+    starts. Grading uses this, never a projection recomputed after the result
+    (post-game records/ratings already contain the result — look-ahead).
+    """
+    __tablename__ = "pregame_locks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sport: Mapped[str] = mapped_column(String(10), index=True)
+    ref: Mapped[str] = mapped_column(String(40), index=True)
+    side: Mapped[str] = mapped_column(String(8))
+    prob: Mapped[float | None] = mapped_column(Float, nullable=True)
+    exp_margin: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+    __table_args__ = (UniqueConstraint("sport", "ref", name="uq_pregame_sport_ref"),)
+
+
 class ATSPlay(Base):
     """
     A RECOMMENDED spread play, logged BEFORE the game the first time the model

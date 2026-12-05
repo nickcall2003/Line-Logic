@@ -3045,12 +3045,14 @@ def _attach_odds(sport, games):
                 except Exception:
                     pass
     _attach_ats_picks(sport, games)
+    _lock_pregame(sport, games)
     return games
 
 
 def _attach_odds_one(sport, g):
     _attach_odds_one_inner(sport, g)
     _attach_ats_picks(sport, [g])
+    _lock_pregame(sport, [g])
     return g
 
 
@@ -3104,6 +3106,66 @@ def _attach_odds_one_inner(sport, g):
         except Exception:
             pass
     return g
+
+
+_PRE_STATES = ("scheduled", "pre", "upcoming", "not_started", "ns", "")
+
+
+def _lock_pregame(sport, games):
+    """Upsert each not-yet-started game's model pick into pregame_locks. A game
+    that has started is never touched again, so grading always sees the last
+    pre-game read. Best-effort; never raises."""
+    if not games or sport == "tennis":
+        return
+    rows = []
+    for g in games:
+        try:
+            if str(g.get("status") or "").lower() not in _PRE_STATES:
+                continue
+            ph = g.get("prob_home")
+            if ph is None or g.get("id") is None:
+                continue
+            pd_ = g.get("prob_draw")
+            pa = g.get("prob_away", 1 - ph)
+            if pd_ is not None:
+                probs = {"home": ph, "draw": pd_, "away": pa}
+                side = max(probs, key=probs.get)
+            else:
+                side = "home" if ph >= pa else "away"
+                probs = {"home": ph, "away": pa}
+            rows.append((str(g["id"]), side, float(probs[side]),
+                         g.get("exp_margin")))
+        except Exception:
+            continue
+    if not rows:
+        return
+    try:
+        from models import PregameLock
+        now = dt.datetime.utcnow()
+        with SessionLocal() as db:
+            have = {r.ref: r for r in db.query(PregameLock).filter(
+                PregameLock.sport == sport, PregameLock.ref.in_([r[0] for r in rows])).all()}
+            for ref, side, prob, em in rows:
+                lk = have.get(ref)
+                if lk is None:
+                    db.add(PregameLock(sport=sport, ref=ref, side=side, prob=prob,
+                                       exp_margin=(float(em) if em is not None else None),
+                                       updated_at=now))
+                else:
+                    lk.side, lk.prob, lk.updated_at = side, prob, now
+                    if em is not None:
+                        lk.exp_margin = float(em)
+            db.commit()
+    except Exception as e:
+        print(f"[lock] {sport} pregame lock failed: {e}")
+
+
+def _pregame(db, sport, ref):
+    try:
+        from models import PregameLock
+        return db.query(PregameLock).filter_by(sport=sport, ref=str(ref)).first()
+    except Exception:
+        return None
 
 
 def _snapshot_odds(sport, ref, side, odds, prob=None, subcat=None, gate=None,
@@ -3419,6 +3481,9 @@ def _grade_ats(db, sport, g):
     if hs is None or as_ is None:
         return None
     model_margin = g.get("exp_margin")
+    lock = _pregame(db, sport, ref)
+    if lock is not None and lock.exp_margin is not None:
+        model_margin = lock.exp_margin      # the pre-game projection, not a post-game one
     if model_margin is None:
         return None
     try:
@@ -3787,16 +3852,25 @@ def _record_result(db, sport, ref, predicted, actual):
     if exists:
         _recorded_refs.add(memo)
         return
+    # Grade the PRE-GAME pick when we have it. A side recomputed now (after the
+    # final) can lean on post-game records/ratings that already contain this
+    # result — the look-ahead that inflated the UFC record.
+    lock = _pregame(db, sport, ref)
+    if lock is not None and lock.side and str(actual) not in ("canceled", "cancelled"):
+        predicted = lock.side
     taken = close = None
     snap = None
     try:
         snap = db.query(OddsSnapshot).filter_by(sport=sport, ref=ref).first()
-        if snap:
-            taken = snap.open_odds
+        if snap and (not getattr(snap, "side", None) or str(snap.side) == str(predicted)):
+            taken = snap.open_odds     # only price a pick at its OWN side's odds
             close = snap.last_odds
     except Exception:
         pass
-    prob = (snap.prob if snap is not None and getattr(snap, "prob", None) is not None else None)
+    prob = (snap.prob if snap is not None and getattr(snap, "prob", None) is not None
+            and taken is not None else None)
+    if prob is None and lock is not None and lock.prob is not None:
+        prob = float(lock.prob)
     if prob is None:
         prob = _lookup_locked_prob(db, sport, ref)
     subcat = snap.subcat if snap is not None and getattr(snap, "subcat", None) is not None else None
@@ -4188,7 +4262,9 @@ def _gather_plays_uncached(target: dt.date):
     if USE_REAL:
         try:
             from mlb_provider import get_games
-            for g in get_games(target):
+            _mg = get_games(target)
+            _lock_pregame("mlb", _mg)
+            for g in _mg:
                 if g["status"] == "finished":
                     continue
                 prob = max(g["prob_home"], 1 - g["prob_home"])
@@ -4216,6 +4292,7 @@ def _gather_plays_uncached(target: dt.date):
         _sp = sports.get(_key)
         try:
             _gl = _sp.games(target)
+            _lock_pregame(_key, _gl)
             _atsmap = _ats_for_unpriced(_key, [x for x in _gl if x.get("status") != "finished"])
             _log_ats_plays(_key, _gl, picks=_atsmap)
             for g in _gl:
@@ -4244,7 +4321,9 @@ def _gather_plays_uncached(target: dt.date):
     # --- soccer (all 15 leagues, live-today aggregate) ---
     try:
         import soccer_provider
-        for g in soccer_provider.get_today(target):
+        _sg = soccer_provider.get_today(target)
+        _lock_pregame("soccer", _sg)
+        for g in _sg:
             if g.get("status") == "finished":
                 continue
             ph, pdw, pa = g["prob_home"], (g.get("prob_draw") or 0.0), g["prob_away"]
@@ -5723,6 +5802,7 @@ def soccer_games(date: str | None = None, league: str | None = None):
                                 pass
         except Exception as e:
             print(f"[soccer] odds attach failed: {e}")
+    _lock_pregame("soccer", games)
     _settle_soccer(games)
     return {"games": games, "league": ("all" if lg in ("all", "today") else lg),
             "leagues": soccer_provider.leagues()}
