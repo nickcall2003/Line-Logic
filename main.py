@@ -8492,6 +8492,28 @@ def healthz():
     return {"ok": True}
 
 
+@app.get("/api/sgo/diag")
+def sgo_diag(sport: str = "ncaaf"):
+    """Why a team sport has no SportsGameOdds prices: the first scheduled game's
+    match attempt plus the teams SGO actually returned."""
+    try:
+        import sgo_api
+        games = team_games(sport) or []
+        g = next((x for x in games if str(x.get("status") or "").lower() in _PRE_STATES), None)
+        if not g:
+            return JSONResponse({"sport": sport, "note": "no scheduled game today"})
+        d = sgo_api.diag_game(sport, g["home"]["name"], g["away"]["name"])
+        evs = sgo_api._league_events(sgo_api.SGO_LEAGUE.get(sport)) or []
+        d["our_game"] = f"{g['away']['name']} @ {g['home']['name']}"
+        d["all_events"] = [f"{(((e.get('teams') or {}).get('away') or {}).get('names') or {}).get('long')} @ "
+                           f"{(((e.get('teams') or {}).get('home') or {}).get('names') or {}).get('long')} "
+                           f"{(e.get('status') or {}).get('startsAt', '')}" for e in evs[:60]]
+        d["event_limit"] = sgo_api.EVENT_LIMIT
+        return JSONResponse(d, headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=500)
+
+
 @app.get("/api/odds/diag")
 def _odds_diag():
     out = {"odds_api": None, "sgo_enabled": False, "sgo_game_odds_sample": None}
