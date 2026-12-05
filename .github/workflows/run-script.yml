@@ -1,0 +1,37 @@
+name: Run analysis script
+
+# Runs one of the repo's offline analysis / backtest scripts on GitHub's runner
+# (which can reach data sources Railway can't) and prints the output. Manual.
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Script to run, e.g. backtest_nfl.py"
+        required: true
+      packages:
+        description: "Extra pip packages"
+        required: false
+        default: "httpx pandas pyarrow"
+      args:
+        description: "Arguments"
+        required: false
+        default: ""
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        env:
+          PKGS: ${{ inputs.packages }}
+        run: pip install $PKGS
+      - name: Run
+        env:
+          SCRIPT: ${{ inputs.script }}
+          ARGS: ${{ inputs.args }}
+        run: python "$SCRIPT" $ARGS

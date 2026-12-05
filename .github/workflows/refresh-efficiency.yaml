@@ -59,7 +59,7 @@ jobs:
         # Never fail the job over this — NFL is out of season most of the year.
         continue-on-error: true
         run: |
-          pip install "pandas>=2.2,<3" "numpy>=1.26,<2" "nfl_data_py>=0.3.2" || \
+          pip install "pandas>=2.2,<3" "numpy>=1.26,<2" "pyarrow>=15" || \
             echo "NFL deps unavailable — NFL EPA skipped, everything else still runs."
 
       - name: Rebuild NCAAF roster-change file (transfers + recruiting)

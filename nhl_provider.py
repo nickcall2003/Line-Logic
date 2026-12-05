@@ -37,9 +37,32 @@ def _norm(name):
     return n
 
 
-def _load_file():
+LIVE_PATH = "/data/nhl_stats_live.json"     # refreshed daily on the server
+
+
+def _pick_path():
+    """Prefer the server-refreshed file on the data volume when it exists and is
+    newer than the committed/env file (the committed one dated from June)."""
+    best = NHL_STATS_PATH
     try:
-        with open(NHL_STATS_PATH, "r", encoding="utf-8") as f:
+        if os.path.exists(LIVE_PATH) and (not os.path.exists(best) or
+                                          os.path.getmtime(LIVE_PATH) >= os.path.getmtime(best)):
+            best = LIVE_PATH
+    except Exception:
+        pass
+    return best
+
+
+def reload():
+    _loaded["done"] = False
+    _load_file()
+    return len(_cache["stats"])
+
+
+def _load_file():
+    path = _pick_path()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
             raw = json.load(f)
     except FileNotFoundError:
         print(f"[nhl_stats] {NHL_STATS_PATH} not found — model off, fallback")
@@ -82,7 +105,7 @@ def _load_file():
     _cache["stats"] = out
     _cache["ts"] = time.time()
     _loaded["done"] = True
-    print(f"[nhl_stats] loaded {len(out)} team stat rows from {NHL_STATS_PATH}")
+    print(f"[nhl_stats] loaded {len(out)} team stat rows from {path}")
 
 
 def _ensure_loaded():

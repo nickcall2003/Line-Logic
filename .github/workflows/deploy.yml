@@ -11,12 +11,20 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch: {}   # also runnable by hand from the Actions tab
+  # Bot data-refresh commits carry [skip ci], so without this the fresh ratings
+  # sat in the repo until the next code push. Redeploy after each refresh run.
+  workflow_run:
+    workflows: ["Refresh efficiency ratings"]
+    types: [completed]
 
 jobs:
   deploy:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: "20"

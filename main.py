@@ -1233,6 +1233,23 @@ async def lifespan(app: FastAPI):
                     except Exception as e:
                         _ELO_BUILD["running"] = False
                         print(f"[elo] auto-rebuild {sp} failed: {e}")
+                # NHL goals for/against: refresh from the NHL public API daily
+                # in season (the committed file dated from June 2026).
+                try:
+                    import nhl_provider, refresh_nhl_stats
+                    lp = nhl_provider.LIVE_PATH
+                    age = (_t.time() - os.path.getmtime(lp)) / 3600.0 if os.path.exists(lp) else None
+                    mon = dt.date.today().month
+                    if (mon >= 10 or mon <= 6) and (age is None or age > max_age):
+                        teams = refresh_nhl_stats.build(refresh_nhl_stats.fetch(refresh_nhl_stats.STANDINGS_URL))
+                        if len(teams) >= 30:
+                            doc = {"_comment": "server refresh " + dt.datetime.utcnow().isoformat() + "Z",
+                                   "updated": dt.datetime.utcnow().isoformat() + "Z", "teams": teams}
+                            with open(lp, "w", encoding="utf-8") as f:
+                                json.dump(doc, f)
+                            print(f"[nhl] stats refreshed: {nhl_provider.reload()} teams")
+                except Exception as e:
+                    print(f"[nhl] stats refresh failed: {e}")
                 _t.sleep(3600)
         import threading as _thr_elo
         _thr_elo.Thread(target=_elo_refresher, daemon=True).start()
