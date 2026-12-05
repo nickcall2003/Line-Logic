@@ -21,8 +21,10 @@ import asyncio
 import concurrent.futures
 import datetime as dt
 import json
+import math
 import os
 import re
+import threading
 import time
 from contextlib import asynccontextmanager
 
@@ -574,7 +576,7 @@ async def lifespan(app: FastAPI):
                     import win_totals_provider as WTP
                     for _s in sorted(WIN_TOTAL_SPORTS):
                         try:
-                            data = WTP.project_league(_s)
+                            data = _json_clean(WTP.project_league(_s))
                             _wt_cache[_s] = (_t.time(), data)
                             n = len((data or {}).get("teams") or [])
                             print(f"[wintotals] warmed {_s}: {n} teams")
@@ -9966,6 +9968,18 @@ _wt_building: set = set()
 _WT_TTL = int(os.environ.get("WIN_TOTALS_TTL", "3600"))   # schedules move slowly
 
 
+def _json_clean(o):
+    """NaN/inf -> None, recursively. FastAPI refuses non-finite floats with a bare
+    500, so one bad rating in a 365-team build used to blank the whole page."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _json_clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_json_clean(v) for v in o]
+    return o
+
+
 def _wt_build(sport: str):
     """Build one league's projections in the background. Projecting 30-100
     team schedules live takes 30-100s, so this never runs on the request
@@ -9973,11 +9987,13 @@ def _wt_build(sport: str):
     if sport in _wt_building:
         return
     _wt_building.add(sport)
+    # (threading wasn't imported at module level, so this raised a bare 500 on a
+    # cold cache and left the sport flagged "building" until the warmer ran.)
 
     def _go():
         try:
             import win_totals_provider as WTP
-            data = WTP.project_league(sport)
+            data = _json_clean(WTP.project_league(sport))
             _wt_cache[sport] = (time.time(), data)
         except Exception as e:
             print(f"[wintotals] {sport} failed: {e}")
@@ -10022,7 +10038,7 @@ def win_totals_team(sport: str, team_id: str):
         return {"error": "unavailable"}
     if not pr:
         return {"error": "not_found"}
-    return pr
+    return _json_clean(pr)
 
 
 @app.get("/api/picks/quick")
