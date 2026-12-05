@@ -3019,6 +3019,22 @@ ATS_SPORTS = ("nba", "nfl", "ncaab", "ncaaf", "nhl", "wnba")
 _ATS_SIGMA = {"nba": 11.5, "wnba": 11.0, "ncaab": 12.0, "nfl": 13.0,
               "ncaaf": 16.0, "nhl": 1.9}
 ATS_BREAKEVEN = 0.5238          # -110 juice
+# Calibration from /api/ats/calibration (1,000+ graded games, Dec 2026): the raw
+# normal-CDF cover probability is far too confident. Realised cover rates sit
+# around 55-61% for 3-9 point disagreements, not the 61-73% the raw curve
+# claims, so the displayed probability is shrunk toward 50% and capped.
+ATS_CAL_K = 0.35
+ATS_CAL_CAP = 0.60
+# Beyond these model-vs-opener gaps (points; goals for NHL) the model has been
+# WRONG more than right: NBA games with 9+ points of disagreement covered 36%
+# (-17.8u). A gap that big usually means news the model can't see (injuries,
+# rest, lineup) or a bad line. Such games are flagged, never recommended.
+ATS_MAX_EDGE = {"nba": 8.0, "wnba": 8.0, "nfl": 7.0, "ncaab": 9.0,
+                "ncaaf": 14.0, "nhl": 2.0}
+
+
+def _ats_cal(p_raw):
+    return min(ATS_CAL_CAP, max(1 - ATS_CAL_CAP, 0.5 + ATS_CAL_K * (p_raw - 0.5)))
 # Free/Best pick logs on or after this date are graded ATS for team sports;
 # earlier logs keep their original straight-up grading (no retroactive rewrite).
 ATS_PICKS_CUTOVER = dt.datetime(2026, 12, 5)
@@ -3055,22 +3071,24 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                 return None
         sig = _ATS_SIGMA.get(sport, 12.0)
         p_home = 0.5 * (1 + math.erf(((float(em) + float(op)) / sig) / math.sqrt(2)))
-        cp = p_home if side == "home" else 1 - p_home
+        cp_raw = p_home if side == "home" else 1 - p_home
+        cp = _ats_cal(cp_raw)
         team = g.get("home") if side == "home" else g.get("away")
         team = team or {}
         line = float(op) if side == "home" else -float(op)
         out = {"side": side, "team": team.get("name"), "abbr": team.get("abbr"),
                "line": round(line, 1), "line_str": _fmt_spread(line),
-               "cover_prob": round(cp, 3),
+               "cover_prob": round(cp, 3), "cover_prob_raw": round(cp_raw, 3),
                "edge_pct": round((cp - ATS_BREAKEVEN) * 100, 1),
                "edge_pts": round(abs(float(em) + float(op)), 1),
+               "suspect": abs(float(em) + float(op)) > ATS_MAX_EDGE.get(sport, 9.0),
                "result": result}
         if cur is not None:
             cl = float(cur) if side == "home" else -float(cur)
             out["cur_line"] = round(cl, 1)
             out["cur_line_str"] = _fmt_spread(cl)
             ph2 = 0.5 * (1 + math.erf(((float(em) + float(cur)) / sig) / math.sqrt(2)))
-            out["cur_cover_prob"] = round(ph2 if side == "home" else 1 - ph2, 3)
+            out["cur_cover_prob"] = round(_ats_cal(ph2 if side == "home" else 1 - ph2), 3)
         return out
     except Exception:
         return None
@@ -3191,16 +3209,17 @@ def _as_spread_play(p):
     p["win_pick"] = p.get("pick")
     p["pick"] = f"{ap.get('team')} {ap.get('line_str')}"
     p["prob"] = round(cp, 3)
-    conf = ("high" if cp >= 0.60 else "medium" if cp >= 0.555 else "low")
+    conf = ("high" if cp >= 0.575 else "medium" if cp >= 0.545 else "low")
     p["confidence"] = conf
-    # Rank spread plays on a scale comparable to moneyline favourites: 52.4%
-    # cover (break-even) ~ 0.62, 56% ~ 0.73, 60% ~ 0.85 (capped).
-    p["score_key"] = min(0.95, 0.62 + 3 * (cp - ATS_BREAKEVEN)) + 0.05 * _confidence_rank(conf)
-    if cp > 0.72:
-        # A projection this far off the number is almost always a stale or
-        # mismatched line, not a real 70%+ cover — never let it top the board.
-        p["score_key"] -= 0.35
+    # Rank spread plays on a scale comparable to moneyline favourites:
+    # break-even (52.4%) ~ 0.62, 56% ~ 0.75, 60% (the cap) ~ 0.89.
+    p["score_key"] = min(0.95, 0.62 + 3.5 * (cp - ATS_BREAKEVEN)) + 0.05 * _confidence_rank(conf)
+    if ap.get("suspect"):
+        # Model this far off the number has lost money historically (usually
+        # news it can't see) — show it, flagged, but never at the top.
+        p["score_key"] -= 0.5
         p["suspect_line"] = True
+        p["confidence"] = "low"
     return True
 
 
@@ -4614,6 +4633,10 @@ def _spread_reason(p):
     if mg is not None and ctx.get("fav_name"):
         s.append(f"Its projected margin is {ctx['fav_name']} by {abs(mg):.1f}, a "
                  f"{ap.get('edge_pts', 0):.1f}-point gap to the opening number.")
+    if ap.get("suspect"):
+        s.append("Caution: the model is unusually far from this number. Gaps this big have "
+                 "historically lost, because they usually mean news the model can't see "
+                 "(injuries, rest, lineups) or a bad line, so treat this as a flag, not a play.")
     cl = ap.get("cur_line_str")
     if cl and cl != ap.get("line_str"):
         s.append(f"The line has moved to {ap.get('team')} {cl} since it opened; the "
@@ -5003,7 +5026,7 @@ def hot_pick(date: str | None = None):
         prob = p.get("prob") or 0
         if edge is None or edge <= 0 or prob < 0.5:
             continue
-        if p.get("kind") == "spread" and (p.get("suspect_line") or edge > 12):
+        if p.get("kind") == "spread" and p.get("suspect_line"):
             continue
         mo = p.get("market_odds")
         cand = {
@@ -7210,7 +7233,7 @@ def card_pick(sport: str = "", away: str = "", home: str = "", pick: str = "",
               line: str = "", fair: str = "", market: str = "", book: str = "",
               edge: str = "", prob: str = "", date: str = "", vs: int = 0,
               model_spread: str = "", market_spread: str = "",
-              spread_book: str = "", best_book: str = ""):
+              spread_book: str = "", best_book: str = "", kind: str = ""):
     """Render a branded PICK card as a PNG. The frontend passes exactly what's on
     screen (so the image can never drift from the card the user is looking at);
     every field is optional and missing ones render as em dashes. vs=1 shows the
@@ -7224,7 +7247,7 @@ def card_pick(sport: str = "", away: str = "", home: str = "", pick: str = "",
             "book": book, "edge": _f(edge), "prob": _f(prob),
             "event_time": date or None, "vs": bool(vs),
             "model_spread": _f(model_spread), "market_spread": _f(market_spread),
-            "spread_book": spread_book, "best_book": best_book,
+            "spread_book": spread_book, "best_book": best_book, "kind": kind,
         })
     except Exception as e:
         return JSONResponse({"error": str(e)[:200]}, status_code=500)

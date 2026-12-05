@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=36">
+<link rel="stylesheet" href="/app.css?v=37">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -824,7 +824,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v3.3";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v3.4";   // keep in step with CHANGELOG[0].v
 var _lastFetch = 0;
 function freshnessText(){
   if(!_lastFetch) return "";
@@ -849,18 +849,52 @@ async function loadTournaments(){
     it.innerHTML=live+'<span class="tourn" style="flex:1">'+t.name+'</span><span class="cnt">'+t.count+'</span>';
     it.onclick=()=>{tFilter=t.key;render();};el.appendChild(it);});
 }
-let _accData=null,_clvData=null,_wagData=null,_toursData=null,_atsData=null;
-async function loadAccuracy(){try{_accData=await getJSON("/api/accuracy?days=30");}catch(e){}try{_clvData=await getJSON("/api/clv?days=30");}catch(e){}try{_wagData=await getJSON("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25");}catch(e){}try{_toursData=await getJSON("/api/tennis/tours");}catch(e){}try{_atsData=await getJSON("/api/ats");}catch(e){}renderAccuracy();if(view==="home")keepScroll(renderHome);}
+let _accData=null,_clvData=null,_wagData=null,_toursData=null,_atsData=null,_ats30Data=null;
+async function loadAccuracy(){try{_accData=await getJSON("/api/accuracy?days=30");}catch(e){}try{_clvData=await getJSON("/api/clv?days=30");}catch(e){}try{_wagData=await getJSON("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25");}catch(e){}try{_toursData=await getJSON("/api/tennis/tours");}catch(e){}try{_atsData=await getJSON("/api/ats");}catch(e){}try{_ats30Data=await getJSON("/api/ats?days=30");}catch(e){}renderAccuracy();if(view==="home")keepScroll(renderHome);}
 function _recCell(w,l){w=w||0;l=l||0;var cls=(w>l?"pos":(l>w?"neg":""));return '<span class="sb-v '+cls+'">'+w+"–"+l+'</span>';}
 function _uCell(u){if(u==null)return '<span class="sb-dash">—</span>';var cls=(u>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(u>=0?"+":"")+u+'u</span>';}
 function _rCell(r){if(r==null)return '<span class="sb-dash">—</span>';var cls=(r>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(r>=0?"+":"")+r+'%</span>';}
+// Track-record box figures for one sport. Team sports show their ATS record
+// (flat 1u at -110 vs the opener); everything else keeps the moneyline figures.
+function _atsBox(k){var a=_atsData&&_atsData.by_sport&&_atsData.by_sport[k];
+  if(!a||(a.graded||0)<1)return null;
+  var a30=(_ats30Data&&_ats30Data.by_sport&&_ats30Data.by_sport[k])||{covers:0,no_covers:0,graded:0};
+  var acc=(_accData&&_accData.by_sport&&_accData.by_sport[k])||{};
+  return {_ats:true,alltime_wins:a.covers||0,alltime_losses:a.no_covers||0,wins_30d:a30.covers||0,losses_30d:a30.no_covers||0,
+    units_at:atsUnits(a),units_30d:(a30.graded?atsUnits(a30):null),roi_at:atsRoi(a),roi_30d:(a30.graded?atsRoi(a30):null),
+    clv_at_pct:acc.clv_at_pct,today_wins:acc.today_wins,today_losses:acc.today_losses};}
+function boxStat(k){var acc=(_accData&&_accData.by_sport&&_accData.by_sport[k])||null;
+  if(isAtsSport(k)){var b=_atsBox(k);if(b)return b;}
+  return acc;}
+function boxOverall(){var ov=_accData&&_accData.overall;if(!ov)return ov;
+  // Start from the server's overall (it covers off-season sports too) and swap
+  // each team sport's straight-up figures for its ATS figures.
+  var bs=(_accData&&_accData.by_sport)||{};
+  var o={alltime_wins:ov.alltime_wins||0,alltime_losses:ov.alltime_losses||0,
+    wins_30d:(ov.wins_30d!=null?ov.wins_30d:0),losses_30d:(ov.losses_30d!=null?ov.losses_30d:0),
+    units_at:ov.units_at,units_30d:ov.units_30d,today_wins:ov.today_wins,today_losses:ov.today_losses,clv_at_pct:ov.clv_at_pct};
+  // ROI is units over PRICED plays; recover the priced counts from units/ROI.
+  function nP(u,r){return (u!=null&&r)?Math.round(100*u/r):0;}
+  var pA=nP(ov.units_at,ov.roi_at),p3=nP(ov.units_30d,ov.roi_30d);
+  Object.keys(ATS_SPORTS).forEach(function(k){var a=bs[k],t=_atsBox(k);if(!a||!t)return;
+    pA+=(t.alltime_wins+t.alltime_losses)-nP(a.units_at,a.roi_at);
+    p3+=(t.wins_30d+t.losses_30d)-nP(a.units_30d,a.roi_30d);
+    o.alltime_wins+=t.alltime_wins-(a.alltime_wins||0);o.alltime_losses+=t.alltime_losses-(a.alltime_losses||0);
+    o.wins_30d+=t.wins_30d-(a.wins_30d||0);o.losses_30d+=t.losses_30d-(a.losses_30d||0);
+    if(o.units_at!=null)o.units_at+=(t.units_at||0)-(a.units_at||0);
+    if(o.units_30d!=null)o.units_30d+=(t.units_30d||0)-(a.units_30d||0);});
+  if(o.units_at!=null)o.units_at=Math.round(o.units_at*100)/100;
+  if(o.units_30d!=null)o.units_30d=Math.round(o.units_30d*100)/100;
+  o.roi_at=(o.units_at!=null&&pA>0)?Math.round(1000*o.units_at/pA)/10:ov.roi_at;
+  o.roi_30d=(o.units_30d!=null&&p3>0)?Math.round(1000*o.units_30d/p3)/10:ov.roi_30d;
+  return o;}
 function renderAccuracy(){if(!_accData)return;
   // Compact top-right track-record box (Option A): 2-column grid of all-time and
   // last-30d record / units / ROI, with CLV in the header. One source
   // (/api/accuracy), same +10u cap and tour rules as the Track Record page.
   var stat,sportLab;
-  if(view==="sport"){stat=(_accData.by_sport&&_accData.by_sport[sport])||null;sportLab=SPORT_LABEL[sport]||sport.toUpperCase();}
-  else{stat=_accData.overall;sportLab="Overall";}
+  if(view==="sport"){stat=boxStat(sport);sportLab=(SPORT_LABEL[sport]||sport.toUpperCase())+(isAtsSport(sport)&&stat&&stat._ats?" · ATS":"");}
+  else{stat=boxOverall();sportLab="Overall";}
   var tb=document.getElementById("tb-rec");
   if(tb){var tw=(stat&&stat.today_wins)||0,tl=(stat&&stat.today_losses)||0;tb.textContent=(tw||tl)?(tw+"–"+tl):"—";tb.className="tb-rec "+(tw>tl?"pos":(tl>tw?"neg":""));}
   var sp=document.getElementById("sb-sport");if(sp)sp.textContent=sportLab;
@@ -1385,7 +1419,31 @@ async function loadTeam(sp){
   for(const k in byId)delete byId[k];
   (teamGames||[]).forEach(g=>byId[sp+g.id]=g);}
 function teamFiltered(){return teamGames.filter(g=>{if(tabMode==="live")return g.status==="live";if(tabMode==="saved")return isWatched(g.id);return true;});}
-function teamDayStats(list){let p=0,c=0;list.forEach(g=>{if(g.winner){p++;const pick=g.prob_home>=0.5?"home":"away";if(pick===g.winner)c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0};}
+// ===== ATS-led team sports =====
+// Team sports are recommended and graded against the SPREAD (the model's side vs
+// the opening line, flat 1u at -110). Their moneyline record is still kept, but
+// it is no longer the headline. UFC / MLB / tennis / soccer stay moneyline.
+var ATS_SPORTS={nba:1,nfl:1,ncaab:1,ncaaf:1,nhl:1,wnba:1};
+var ATS_MIN_GRADED=25;
+function isAtsSport(sp){return !!ATS_SPORTS[sp];}
+function atsUnits(b){return b?Math.round(((b.covers||0)*0.909-(b.no_covers||0))*100)/100:null;}
+function atsRoi(b){var u=atsUnits(b),n=b?(b.graded||0):0;return n?Math.round(1000*u/n)/10:null;}
+// Graded result for one game's ATS pick: from the server once graded, else
+// computed from the final score against the same opening number.
+function atsGameResult(g){var a=g&&g.ats_pick;if(!a)return null;
+  if(a.result)return a.result;
+  if(g.status!=="finished"||!g.score||g.score.home==null||g.score.away==null||a.line==null)return null;
+  var m=(a.side==="home"?(g.score.home-g.score.away):(g.score.away-g.score.home))+a.line;
+  return m>0?"cover":(m<0?"no":"push");}
+function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return "";
+  var nm=a.abbr||a.team||"",cp=Math.round(a.cover_prob*100),res=atsGameResult(g);
+  var moved=(a.cur_line_str&&a.cur_line_str!==a.line_str)?' <span class="ats-now">now '+a.cur_line_str+'</span>':'';
+  var tag=res==="cover"?'<span class="ats-res ok">✓ Covered</span>':res==="no"?'<span class="ats-res no">✗ No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
+  var flag=(a.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
+  return '<div class="ats-line"><span class="ats-k">Spread pick</span><b>'+nm+' '+a.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+moved+flag+tag+'</div>';}
+function teamDayStats(list){let p=0,c=0;
+  if(isAtsSport(sport)){list.forEach(function(g){var r=atsGameResult(g);if(r==="cover"||r==="no"){p++;if(r==="cover")c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0,ats:true};}
+  list.forEach(g=>{if(g.winner){p++;const pick=g.prob_home>=0.5?"home":"away";if(pick===g.winner)c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0};}
 const TIER_COLOR={mlb:"#3f7fc4",nba:"#c8612f",nfl:"#4f9d6a",ncaabb:"#7b9e3a",nhl:"#5a6b8c",soccer:"#2f9e6f"};
 function teamColHTML(side,win){const sp=side.starter||{};
   let sub="";
@@ -1724,7 +1782,10 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   const winHome=fin&&g.winner==="home",winAway=fin&&g.winner==="away";
   const lc=g.confidence==="low"?'<span class="lowconf">low-confidence</span>':"";
   let mark="";
-  if(fin&&g.winner){const pick=g.prob_home>=0.5?"home":"away";const ok=pick===g.winner;mark='<span class="mark '+(ok?"ok":"no")+'">'+(ok?"\u2713":"\u2717")+'</span>';}
+  var _ar=(fin&&isAtsSport(sport))?atsGameResult(g):null;
+  if(_ar==="cover"||_ar==="no"){mark='<span class="mark '+(_ar==="cover"?"ok":"no")+'" title="Against the spread">'+(_ar==="cover"?"\u2713":"\u2717")+'</span>';}
+  else if(_ar==="push"){mark='<span class="mark" title="Push against the spread">P</span>';}
+  else if(fin&&g.winner){const pick=g.prob_home>=0.5?"home":"away";const ok=pick===g.winner;mark='<span class="mark '+(ok?"ok":"no")+'">'+(ok?"\u2713":"\u2717")+'</span>';}
   else if(live)mark='<span class="live-tag"><span class="pulse"></span>Live</span>';
   // sport-specific middle line under the matchup
   let proj="";
@@ -1733,7 +1794,7 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   // model price always; market + edge + book count when a line exists
   const edgeLine=edgeLineHTML(g,g.prob_home);
   return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+'</span>'+lc+wagerChipC(g.confidence,g.edge_pct)+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
-    '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+proj+edgeLine+whyChipsHTML(g)+injuryNoteHTML(g)+
+    '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+injuryNoteHTML(g)+
     '<div style="margin-top:11px">'+predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status)+'</div>'+
     shareRowHTML(gameCardUrl(g,sport),gameShareText(g,sport));}
 function renderTabsTeam(){const liveCount=teamGames.filter(g=>g.status==="live").length;const savedCount=teamGames.filter(g=>isWatched(g.id)).length;const el=document.getElementById("tabs");el.innerHTML="";
@@ -1742,8 +1803,8 @@ function renderTabsTeam(){const liveCount=teamGames.filter(g=>g.status==="live")
 function renderTeam(){renderDatebar();renderTabsTeam();
   const s=teamDayStats(teamFiltered());
   document.getElementById("bubbles").innerHTML='<div class="bubble"><div class="num">'+teamFiltered().length+'</div><div class="lab">Games</div></div>'+
-    '<div class="bubble won"><div class="num">'+s.c+'</div><div class="lab">Correct</div></div>'+
-    '<div class="bubble acc"><div class="num">'+(s.p?s.acc+"%":"\u2014")+'</div><div class="lab">Day accuracy</div></div>';
+    '<div class="bubble won"><div class="num">'+s.c+'</div><div class="lab">'+(s.ats?"Covered":"Correct")+'</div></div>'+
+    '<div class="bubble acc"><div class="num">'+(s.p?s.acc+"%":"\u2014")+'</div><div class="lab">'+(s.ats?"Day ATS":"Day accuracy")+'</div></div>';
   const list=document.getElementById("list");const shown=teamFiltered();
   if(!shown.length){
     if(tabMode==="saved"){list.innerHTML='<div class="empty">No saved games yet — tap the ★ on any game to follow its projection and line.</div>';return;}
@@ -2190,13 +2251,31 @@ function marginSigma(sp){return {nba:11.5,wnba:11.0,ncaab:12.0,wncaab:12.0,nfl:1
 // home covers when home_margin > -spread_home.
 function coverProbHome(g,sp){
   if(!g||!g.odds||g.odds.spread_home==null||g.exp_margin==null)return null;
-  return normCDF((g.exp_margin + g.odds.spread_home)/marginSigma(sp));
+  // Shrunk toward 50% and capped, matching the server's ATS calibration: the
+  // raw normal curve claimed 61-73% covers where 55-61% actually happened.
+  var raw=normCDF((g.exp_margin + g.odds.spread_home)/marginSigma(sp));
+  return Math.min(0.60,Math.max(0.40,0.5+0.35*(raw-0.5)));
 }
 // One unmistakable top-line read so a beginner knows "is there a bet here?"
 // before the three detailed indicators below. Bands mirror edgeTier (2/5/10),
 // including its honest caution that very large edges are usually a stale line.
+function atsVerdict(g){
+  var a=g.ats_pick;if(!a||a.cover_prob==null)return null;
+  var nm=a.abbr||a.team||"",side=nm+" "+a.line_str,cp=Math.round(a.cover_prob*1000)/10;
+  var res=atsGameResult(g);
+  if(res==="cover")return {label:"COVERED",cls:"v-edge",side:side,sub:"The model\u2019s spread pick covered the opening number."};
+  if(res==="no")return {label:"NO COVER",cls:"v-pass",side:side,sub:"The model\u2019s spread pick missed the opening number. It stays on the record."};
+  if(res==="push")return {label:"PUSH",cls:"v-read",side:side,sub:"Landed exactly on the number \u2014 a push, not counted either way."};
+  if(a.suspect)return {label:"CHECK LINE",cls:"v-lean",side:side,sub:"The model is "+a.edge_pts+" off the opening number. Gaps that big have historically lost \u2014 usually injury or lineup news the model can\u2019t see, or a bad line. Not a recommended play."};
+  var edge=Math.round((a.cover_prob-0.5238)*1000)/10;
+  var moved=(a.cur_line_str&&a.cur_line_str!==a.line_str)?" The line is now "+nm+" "+a.cur_line_str+"; the pick is graded at the opener.":"";
+  if(edge<2)return {label:"NO PLAY",cls:"v-pass",side:side,sub:"The model is too close to the spread to beat \u2212110 juice ("+cp+"% to cover)."+moved};
+  if(edge<5)return {label:"LEAN",cls:"v-lean",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even \u2014 a modest spread edge."+moved};
+  return {label:"STRONG EDGE",cls:"v-edge",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even at \u2212110."+moved};
+}
 function gameVerdict(g,sp){
   if(!g||g.prob_home==null)return null;
+  if(isAtsSport(sp)&&g.ats_pick){var av=atsVerdict(g);if(av)return av;}
   var ph=Math.round(g.prob_home*100),winP=Math.max(ph,100-ph);
   var winTeam=g.prob_home>=0.5?g.home:g.away;
   var winName=(winTeam&&(winTeam.abbr||winTeam.name))||"";
@@ -3389,7 +3468,7 @@ function profitBySportHTML(rows,minN){
       '<span class="pb-val '+(pos?"pos":"neg")+'">'+(pos?"+":"")+r.units.toFixed(2)+'u</span>'+
       '</div>';}).join("");
   return '<div class="chart-card">'+
-    '<div class="chart-h">Profit by sport <span>net units, graded wagers only</span></div>'+
+    '<div class="chart-h">Profit by sport <span>net units \u00b7 team sports ATS, others moneyline</span></div>'+
     '<div class="pb-wrap">'+bars+'</div>'+
     '<div class="chart-foot">Only sports past '+minN+' graded wagers appear \u2014 small samples aren\u2019t a track record.</div>'+
     '</div>';
@@ -3502,11 +3581,11 @@ function atsSectionHTML(ats){
   }).join("");
   var ov=ats.overall||{},ovU=(ov.covers||0)*0.909-(ov.no_covers||0);
   return '<div class="chart-card">'+
-    '<div class="chart-h">Against the spread <span>if we took the spread instead — flat 1u at −110</span></div>'+
+    '<div class="chart-h">Against the spread <span>team sports\u2019 headline record \u2014 flat 1u at \u2212110</span></div>'+
     '<div class="clv-big '+(ovU>=0?"pos":"neg")+'">'+sg(ovU)+'</div>'+
     '<div class="clv-sub">'+(ov.ats_pct!=null?ov.ats_pct+'% cover':'')+(ov.record?' · '+ov.record+' ATS':'')+' vs the opening line</div>'+
     rows+
-    '<div class="chart-foot">The model’s side graded cover / no-cover against the <b>opening</b> spread (pushes excluded from the %). Units assume a flat 1u on every lean at −110 — a what-if, separate from the +EV moneyline units above, which are real recommended plays.</div>'+
+    '<div class="chart-foot">The model’s side on every team-sport game, graded cover / no-cover against the <b>opening</b> spread (pushes excluded from the %). Flat 1u at −110 on every game \u2014 this is the record our spread picks are judged on.</div>'+
     '<button class="ats-all-btn" onclick="openATSLog()">View every graded pick &rarr;</button>'+
     '</div>';
 }
@@ -3945,8 +4024,19 @@ async function renderRecord(){
   const ws=wag.by_sport||{},accs=acc.by_sport||{},ov=acc.overall||{},wov=wag.overall||{};
   const minN=wag.min_sample||25;
   const keys={};Object.keys(accs).forEach(k=>keys[k]=1);Object.keys(ws).forEach(k=>keys[k]=1);
+  const _atsBS=(_ats&&_ats.by_sport)||{};
+  Object.keys(_atsBS).forEach(k=>{if(isAtsSport(k))keys[k]=1;});
   const rows=Object.keys(keys).map(function(k){
     const a=accs[k]||{},w=ws[k]||{};
+    const t=_atsBS[k];
+    if(isAtsSport(k)&&t&&(t.graded||0)>0){
+      // Team sport: the spread record is the headline; ML is kept as a footnote.
+      return {sport:k,ats:true,wins:t.covers||0,losses:t.no_covers||0,pushes:t.pushes||0,
+        pct:t.ats_pct,wager_n:t.graded||0,mature:(t.graded||0)>=ATS_MIN_GRADED,
+        units:((t.graded||0)>=ATS_MIN_GRADED?atsUnits(t):null),roi:((t.graded||0)>=ATS_MIN_GRADED?atsRoi(t):null),
+        clv:null,
+        ml:{wins:(a.alltime_wins||0),losses:(a.alltime_losses||0),units:(w.mature?w.units:null),wagers:(w.wagers||0)}};
+    }
     return {sport:k,
       wins:(a.alltime_wins!=null?a.alltime_wins:0),losses:(a.alltime_losses!=null?a.alltime_losses:0),
       pct:(a.alltime_pct!=null?a.alltime_pct:null),
@@ -3974,9 +4064,17 @@ async function renderRecord(){
       r.wins=te.wins;r.losses=te.losses;r.pct=te.win_pct;r.units=te.units;
       r.roi=te.roi_pct;r.wager_n=te.priced;r.mature=(te.priced>=minN);}
   });
-  let h='<div class="rec-hero"><div class="rec-hero-u">'+tPct+'%</div>'+
-    '<div class="rec-hero-sub">'+tW+'-'+tL+' all-time across '+rows.length+' sports'+(hasU?' &middot; '+sg(tU)+' on graded wagers':'')+'</div></div>'+
-    '<div class="rec-note">Verified prediction accuracy across every graded pick. <b>Betting units are tracked separately, only on recommended +EV wagers</b>, and each sport posts its ROI once it clears '+minN+' graded wagers \u2014 so the units you see are real plays, never \u201Cbet every favorite.\u201D</div>'+
+  const hb=headlineBook(_ats,wag,tours);
+  const heroBig=hb.any?sg(hb.units):(tPct+'%');
+  const heroSub=hb.any
+    ?((hb.ats.sports.length?'Spread '+hb.ats.w+'-'+hb.ats.l+' ATS'+(hb.ats.pct!=null?' ('+hb.ats.pct+'%)':'')+' on team sports':'')+
+      (hb.ats.sports.length&&hb.ml.sports.length?' &middot; ':'')+
+      (hb.ml.sports.length?'Moneyline '+hb.ml.w+'-'+hb.ml.l+' on '+mlSportsLabel(hb.ml.sports):'')+
+      (hb.roi!=null?' &middot; '+(hb.roi>=0?'+':'')+hb.roi+'% ROI':''))
+    :(tW+'-'+tL+' all-time across '+rows.length+' sports'+(hasU?' &middot; '+sg(tU)+' on graded wagers':''));
+  let h='<div class="rec-hero"><div class="rec-hero-u '+(hb.any?(hb.units>=0?'u-pos':'u-neg'):'')+'">'+heroBig+'</div>'+
+    '<div class="rec-hero-sub">'+heroSub+'</div></div>'+
+    '<div class="rec-note"><b>Every sport is graded in the market we recommend it in.</b> Team sports (NFL, NBA, college football &amp; basketball, NHL) are graded <b>against the spread</b> \u2014 the model\u2019s side vs the opening line, flat 1u at \u2212110 on every game. UFC, MLB and tennis are graded on <b>+EV moneyline wagers</b> at the posted price. A sport posts units once it clears '+minN+' graded plays. Straight-up accuracy is still shown for every sport.</div>'+
     clvSummaryHTML(_res)+winRateTrendHTML(_res)+propModelHTML(_pr)+profitBySportHTML(rows,minN)+atsSectionHTML(_ats);
   rows.forEach(function(r){
     if(r.sport==="golf")return;  // golf removed from the record
@@ -3984,6 +4082,15 @@ async function renderRecord(){
     const showClv=(r.clv!=null&&r.wager_n>=20);
     const clv=showClv?('<span class="rec-clv'+(r.clv>=50?' good':'')+'">CLV '+r.clv+'%</span>'):'';
     let right,sub;
+    if(r.ats){
+      right=(r.mature&&r.units!=null)?'<span class="rec-u '+uc(r.units)+'">'+sg(r.units)+'</span>':'<span class="rec-pct">'+(r.pct!=null?r.pct+'%':'\u2014')+'</span>';
+      sub='<span class="rec-roi '+(r.roi!=null?uc(r.roi):'')+'">'+(r.pct!=null?r.pct+'% cover':'')+(r.roi!=null?' \u00b7 '+r.roi+'% ROI':'')+' \u00b7 '+r.wager_n+' graded</span>';
+      const mlu=(r.ml&&r.ml.units!=null)?' '+sg(r.ml.units):'';
+      const mlTxt=r.ml&&(r.ml.wins+r.ml.losses)?'<span class="rec-ml">Straight up '+r.ml.wins+'-'+r.ml.losses+mlu+'</span>':'';
+      h+='<div class="rec-row"><div class="rec-row-top"><span class="rec-sport">'+lbl+' <span class="rec-ml">ATS</span></span>'+right+'</div>'+
+         '<div class="rec-row-sub"><span class="rec-rec">'+r.wins+'-'+r.losses+(r.pushes?'-'+r.pushes:'')+' ATS</span>'+sub+mlTxt+'</div></div>';
+      return;
+    }
     if(r.mature&&r.units!=null){
       right='<span class="rec-u '+uc(r.units)+'">'+sg(r.units)+'</span>';
       sub='<span class="rec-roi '+uc(r.roi)+'">'+r.roi+'% ROI on '+r.wager_n+' wagers</span>';
@@ -4509,7 +4616,7 @@ function renderTransparency(){
   h+=sec("What you see on each game","<p>Every game gets a <b>Prediction Report</b>: the predicted winner, win probability, the model's confidence, an expected score, and \u2014 when a sportsbook line exists \u2014 the model's fair odds versus the market, the resulting edge, and a recommended bet. A bet is only recommended when the model genuinely beats the market price; otherwise it plainly says <i>no play</i>.</p>");
   h+=sec("Calibration","<p>Raw models tend to be <b>overconfident on favorites</b>. We measure this and correct for it \u2014 tennis probabilities, for example, are shrunk toward even so a stated 70% really means 70%. You can audit this yourself on the <b>Model Accuracy</b> page, which plots predicted probability against how often those picks actually win.</p>");
   h+=sec("How performance is tracked","<p>This is where most \u201CAI picks\u201D sites quietly cheat. We don't.</p>"+
-    li(["<b>Every settled pick is logged permanently.</b> Losses are never deleted.","<b>Track Record shows all-time prediction accuracy</b> for every sport \u2014 winners and losers alike.","<b>Betting units count only recommended +EV wagers</b>, not \u201Cbet every favorite.\u201D A sport only posts an ROI once it has 25+ graded wagers, so a hot streak can't masquerade as a proven edge.","<b>Closing Line Value (CLV) is tracked.</b> Beating the closing line is the honest leading indicator that a model truly beats the market \u2014 it matters more than raw win rate.","Impossible or junk odds are excluded so they can't inflate the numbers."]));
+    li(["<b>Every settled pick is logged permanently.</b> Losses are never deleted.","<b>Track Record shows all-time prediction accuracy</b> for every sport \u2014 winners and losers alike.","<b>Team sports are graded against the spread</b> \u2014 the model\u2019s side vs the opening line, flat 1u at \u2212110 on every game. <b>UFC, MLB and tennis units count only recommended +EV moneyline wagers</b>, not \u201Cbet every favorite.\u201D A sport only posts an ROI once it has 25+ graded plays, so a hot streak can't masquerade as a proven edge.","<b>Closing Line Value (CLV) is tracked.</b> Beating the closing line is the honest leading indicator that a model truly beats the market \u2014 it matters more than raw win rate.","Impossible or junk odds are excluded so they can't inflate the numbers."]));
   h+=sec("Where the data comes from",li(["ESPN public feeds \u2014 scores, team stats, injuries, officials, depth charts","api-tennis \u2014 live tennis fixtures, scores and odds","Jeff Sackmann's public ATP/WTA datasets \u2014 tennis match history for ratings","The Odds API \u2014 sportsbook lines for edge and CLV","League data for probable pitchers and lineups"]));
   h+=sec("How often it updates","<p>Live games refresh continuously. Tennis ratings are rebuilt monthly from updated match data; team Elo ratings are rebuilt each season. Calibration and umpire tendencies build forward from live results \u2014 the model gets a little sharper the longer it runs.</p>");
   h+=sec("What we refuse to fake","<p>Honesty means saying what we <i>don't</i> have:</p>"+
@@ -4522,6 +4629,10 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"3.4", date:"2026-12-05", items:[
+    "Team sports now lead with the spread. Every NFL, NBA, college football &amp; basketball and NHL game shows the model\u2019s spread pick, its cover probability and the verdict against \u2212110 juice \u2014 and the record, units and share cards for those sports are graded against the spread (vs the opening line, flat 1u at \u2212110).",
+    "UFC, MLB and tennis stay on the moneyline, where they\u2019re actually bet. Straight-up records for team sports are still shown, just no longer the headline.",
+  ]},
   {v:"3.3", date:"2026-07-24", items:[
     "Win Totals now layer injuries and strength-of-schedule on top of the rating model \u2014 an opponent missing a key player shifts that game\u2019s projection, and each team shows whether its slate is hard or soft.",
     "New Win Totals page: model-projected season wins for every team, walked game by game with a win probability on each. Book lines coming next \u2014 for now it\u2019s the pure projection.",
@@ -5157,24 +5268,43 @@ function toggleHomeSports(el){var g=document.getElementById("home-sportgrid");if
   var show=g.style.display==="none";g.style.display=show?"grid":"none";
   if(el)el.classList.toggle("open",show);
   if(show&&g.scrollIntoView)g.scrollIntoView({behavior:"smooth",block:"nearest"});}
-function homeNetUnits(){
-  var ws=(_wagData&&_wagData.by_sport)||null;if(!ws)return null;
-  var t=0,any=false,teRoll=(_toursData&&_toursData.total_excl_itf)||null;
-  for(var k in ws){var wv=ws[k];
-    if(k==="tennis"){
-      if(teRoll&&teRoll.units!=null&&(teRoll.priced||0)>=((_wagData&&_wagData.min_sample)||25)){t+=teRoll.units;any=true;}
-      else if(wv&&wv.mature&&wv.units!=null){t+=wv.units;any=true;}
-      continue;}
-    if(wv&&wv.mature&&wv.units!=null){t+=wv.units;any=true;}}
-  return any?Math.round(t*100)/100:null;}
+// The headline book: every sport graded in its PRIMARY market. Team sports
+// (NBA/NFL/CBB/CFB/NHL/WNBA) count their against-the-spread record (flat 1u at
+// -110 vs the opener); UFC, MLB, tennis and soccer count their +EV moneyline
+// wagers. A sport joins once it has 25+ graded plays in that market.
+function headlineBook(atsD,wagD,toursD){
+  atsD=atsD||_atsData;wagD=wagD||_wagData;toursD=toursD||_toursData;
+  var minN=(wagD&&wagD.min_sample)||25;
+  var out={units:0,any:false,risked:0,ats:{w:0,l:0,p:0,units:0,n:0,sports:[]},ml:{w:0,l:0,units:0,n:0,sports:[]}};
+  var ab=(atsD&&atsD.by_sport)||{};
+  Object.keys(ab).forEach(function(k){var b=ab[k];if(!isAtsSport(k)||(b.graded||0)<ATS_MIN_GRADED)return;
+    var u=atsUnits(b);out.ats.w+=b.covers||0;out.ats.l+=b.no_covers||0;out.ats.p+=b.pushes||0;
+    out.ats.units+=u;out.ats.n+=b.graded||0;out.ats.sports.push(k);});
+  var ws=(wagD&&wagD.by_sport)||{},teRoll=(toursD&&toursD.total_excl_itf)||null;
+  Object.keys(ws).forEach(function(k){if(isAtsSport(k)||k==="golf")return;var wv=ws[k];
+    if(k==="tennis"&&teRoll&&teRoll.units!=null&&(teRoll.priced||0)>=minN){
+      out.ml.w+=teRoll.wins||0;out.ml.l+=teRoll.losses||0;out.ml.units+=teRoll.units;out.ml.n+=teRoll.priced||0;out.ml.sports.push(k);return;}
+    if(wv&&wv.mature&&wv.units!=null){out.ml.w+=wv.wins||0;out.ml.l+=wv.losses||0;out.ml.units+=wv.units;out.ml.n+=wv.wagers||0;out.ml.sports.push(k);}});
+  out.any=!!(out.ats.sports.length||out.ml.sports.length);
+  out.ats.units=Math.round(out.ats.units*100)/100;out.ml.units=Math.round(out.ml.units*100)/100;
+  out.units=Math.round((out.ats.units+out.ml.units)*100)/100;
+  out.risked=out.ats.n+out.ml.n;
+  out.roi=out.risked?Math.round(1000*out.units/out.risked)/10:null;
+  out.ats.pct=(out.ats.w+out.ats.l)?Math.round(1000*out.ats.w/(out.ats.w+out.ats.l))/10:null;
+  out.ml.pct=(out.ml.w+out.ml.l)?Math.round(1000*out.ml.w/(out.ml.w+out.ml.l))/10:null;
+  return out;}
+function mlSportsLabel(list){var order=["ufc","mlb","tennis","soccer","ncaabb"];
+  return order.filter(function(k){return list.indexOf(k)>=0;}).concat(list.filter(function(k){return order.indexOf(k)<0;}))
+    .map(function(k){return k==="tennis"?"Tennis":k==="soccer"?"Soccer":((SPORT_LABEL[k]||k).toUpperCase());}).join(" · ");}
+function homeNetUnits(){var hb=headlineBook();return hb.any?hb.units:null;}
 function homeHeroHTML(ov){
   var head='<span class="hh-badge"><span class="hh-pulse"></span>Every pick graded · in public</span>'+
     '<h3 class="hh-h">Everyone sells winners.<br><span class="y">We show the receipts.</span></h3>';
   var aw=(ov&&ov.alltime_wins)||0,al=(ov&&ov.alltime_losses)||0,n=aw+al;
   if(!n)return '<div class="hh-hero">'+head+'<div class="hh-loading">Loading the public record…</div></div>';
-  var pct=Math.round(aw/n*100),oU=homeNetUnits();
+  var pct=Math.round(aw/n*100),hb=headlineBook(),oU=hb.any?hb.units:null;
   var clv=(_clvData&&_clvData.beat_close_pct!=null)?_clvData.beat_close_pct:null;
-  var roi=(_clvData&&_clvData.roi_pct!=null)?_clvData.roi_pct:null;
+  var roi=hb.roi;
   // Record differential: straight-up (moneyline) record first, then ATS. Two
   // honest records side by side — the thing a bettor actually weighs.
   var ats=(_atsData&&_atsData.overall)||null;
@@ -5185,10 +5315,15 @@ function homeHeroHTML(ov){
     '<span class="hh-dv'+(vcls?' '+vcls:'')+'">'+v+'</span>'+
     '<span class="hh-ds">'+(sub||'')+'</span></div>';}
   var atsSub=(atsPct!=null?atsPct+'% cover':'')+(atsU!=null?' · '+((atsU>=0?'+':'')+atsU+'u'):'');
+  // Team sports lead with the spread; moneyline is shown only for the sports
+  // that are bet on the moneyline (UFC, MLB, tennis…).
+  var sU=hb.ats.units,mU=hb.ml.units;
   var diff='<div class="hh-diff">'+
-    drow('Moneyline', aw.toLocaleString()+'–'+al.toLocaleString(), (aw>=al?'pos':''),
-         pct+'% win'+(oU!=null?' · '+((oU>=0?'+':'')+oU+'u'):''))+
-    (atsRec?drow('ATS', atsRec, (atsU!=null?(atsU>=0?'pos':'neg'):''), atsSub):'')+
+    (hb.ats.sports.length?drow('Spread', hb.ats.w.toLocaleString()+'–'+hb.ats.l.toLocaleString(), (sU>=0?'pos':'neg'),
+         (hb.ats.pct!=null?hb.ats.pct+'% cover · ':'')+((sU>=0?'+':'')+sU+'u')+' · team sports'):
+      (atsRec?drow('Spread', atsRec, (atsU!=null?(atsU>=0?'pos':'neg'):''), atsSub):''))+
+    (hb.ml.sports.length?drow('Moneyline', hb.ml.w.toLocaleString()+'–'+hb.ml.l.toLocaleString(), (mU>=0?'pos':'neg'),
+         ((mU>=0?'+':'')+mU+'u')+' · '+mlSportsLabel(hb.ml.sports)):'')+
     '</div>'+
     '<a class="hh-atsbtn" onclick="openATSLog()">Take me to all graded picks &rsaquo;</a>';
   function cell(v,k,cls,key){return '<div class="hh-stat'+(key?' key':'')+'"><div class="hh-v'+(cls?' '+cls:'')+'">'+v+'</div><div class="hh-k">'+k+'</div></div>';}
@@ -5253,13 +5388,20 @@ function heroProofHTML(ov){
   function leader(k,v,cls,note){return '<div class="rcpt-line"><span class="rcpt-k">'+k+
     '</span><span class="rcpt-dots"></span><span class="rcpt-v'+(cls?' '+cls:'')+'">'+v+'</span></div>'+
     (note?'<div style="font-size:11px;color:var(--muted);margin:-3px 0 9px;text-align:right">'+note+'</div>':'');}
-  var lines="";
-  // Lead with what anyone understands: the all-time record and win rate.
-  lines+=leader("ALL-TIME RECORD", aw+'\u2013'+al, "big "+(aw>=al?'pos':''));
-  lines+=leader("WIN RATE", pct+'%', aw>=al?'pos':'');
-  // All-sports net units — the whole book behind the flagship number.
-  if(oU!=null) lines+=leader("NET UNITS", (oU>=0?'+':'')+oU+'u', oU>=0?'pos':'neg',
-    "your profit if you\u2019d risked 1 \u201cunit\u201d on every pick");
+  var lines="",hb=headlineBook();
+  if(hb.any){
+    // Every sport in its primary market: team sports against the spread,
+    // UFC / MLB / tennis on the moneyline.
+    if(hb.ats.sports.length)lines+=leader("SPREAD \u00b7 TEAM SPORTS", hb.ats.w+'\u2013'+hb.ats.l, "big "+(hb.ats.w>=hb.ats.l?'pos':''),
+      (hb.ats.pct!=null?hb.ats.pct+'% cover vs the opening line':''));
+    if(hb.ml.sports.length)lines+=leader("MONEYLINE", hb.ml.w+'\u2013'+hb.ml.l, (hb.ml.units>=0?'pos':''), mlSportsLabel(hb.ml.sports));
+    lines+=leader("NET UNITS", (hb.units>=0?'+':'')+hb.units+'u', hb.units>=0?'pos':'neg',
+      "flat 1u per play \u2014 spreads at \u2212110, moneylines at the posted price");
+  }else{
+    lines+=leader("ALL-TIME RECORD", aw+'\u2013'+al, "big "+(aw>=al?'pos':''));
+    lines+=leader("WIN RATE", pct+'%', aw>=al?'pos':'');
+    if(oU!=null) lines+=leader("NET UNITS", (oU>=0?'+':'')+oU+'u', oU>=0?'pos':'neg');
+  }
   // Absolute fallback: if wager units never loaded, at least show the all-time
   // MLB record so the hero is never empty.
   // (record + win rate are always present once the overall data loads)
@@ -5800,7 +5942,11 @@ function pickCardHTML(p,isFree){const pct=Math.round(p.prob*100);const slabel=(S
   let resultBadge="";
   if(p.result==="win")resultBadge='<span class="pick-result win">\u2713 WIN</span>';
   else if(p.result==="loss")resultBadge='<span class="pick-result loss">\u2717 LOSS</span>';
+  else if(p.result==="push")resultBadge='<span class="pick-result pending">PUSH</span>';
   else if(isFree)resultBadge='<span class="pick-result pending">PENDING</span>';
+  const isSpread=p.kind==="spread";
+  const kindChip=isSpread?'<span class="pick-kind">Spread</span>':'';
+  const mlNote=(isSpread&&p.win_prob!=null&&p.win_pick)?'<div class="pick-ml">Straight up: '+String(p.win_pick).replace(/ to win$/,"")+' '+Math.round(p.win_prob*100)+'% to win'+((p.ats&&p.ats.cur_line_str&&p.ats.cur_line_str!==p.ats.line_str)?' \u00b7 line now '+p.ats.cur_line_str+' (graded at the opener)':'')+'</div>':'';
   let premiumBlock="";
   if(!isFree&&p.premium&&p.premium.text){
     const st=p.premium.stake||{};
@@ -5812,10 +5958,10 @@ function pickCardHTML(p,isFree){const pct=Math.round(p.prob*100);const slabel=(S
     '<span class="pick-conf '+p.confidence+'">'+p.confidence+'</span>'+
     wagerChipC(p.confidence,p.edge_pct)+
     resultBadge+
-    '<span class="pick-prob">'+pct+'%</span></div>'+
-    '<div class="pick-name">'+p.pick+'</div>'+
+    '<span class="pick-prob"'+(isSpread?' title="Model probability to cover the spread"':'')+'>'+pct+'%</span></div>'+
+    '<div class="pick-name">'+kindChip+p.pick+'</div>'+
     '<div class="pick-match">'+p.match+(p.tournament?" \u00b7 "+p.tournament:"")+(p.event_time?" \u00b7 "+p.event_time:"")+'</div>'+
-    oddsLine+
+    mlNote+oddsLine+
     '<div class="pick-reason">'+(p.reason||"")+'</div>'+lineMoveHTML(p)+premiumBlock+
     '<div class="pick-acts">'+
       '<button class="pick-track" data-sport="'+p.sport+'" data-odds="'+(p.market_odds!=null?p.market_odds:"")+'" data-desc="'+_attr(p.pick+(p.match?" \u2014 "+p.match:""))+'" onclick="trackPickFromEl(event,this)">+ Track this pick</button>'+
@@ -5845,6 +5991,11 @@ function cardUrl(p){
   add("edge",p.edge_pct);
   add("prob",p.prob);
   add("date",p.event_time);
+  if(p.kind==="spread"&&p.ats){
+    add("kind","spread");
+    if(p.ats.line!=null&&p.ats.edge_pts!=null)add("model_spread",Math.round((p.ats.line-p.ats.edge_pts)*10)/10);
+    add("market_spread",p.ats.cur_line!=null?p.ats.cur_line:p.ats.line);
+  }
   return "/api/card/pick?"+q.join("&");
 }
 // Shared query builder (skips empty values).
@@ -5853,6 +6004,7 @@ function _fairFrom(prob){var mp=prob>=0.5?prob:(1-prob);return mp>=0.5?-Math.rou
 // Team game (mlb/nfl/nba/nhl/ncaa) -> pick card URL, mirroring edgeLineHTML so the
 // image shows the same model/market/edge the card does.
 function gameCardUrl(g,sp){
+  if(isAtsSport(sp)&&g.ats_pick&&g.ats_pick.cover_prob!=null)return atsGameCardUrl(g,sp);
   var favHome=g.prob_home>=0.5,modelProb=favHome?g.prob_home:(1-g.prob_home);
   var o=g.odds||null,mkt=o?(favHome?o.ml_home:o.ml_away):null;
   var book=o?(favHome?o.ml_home_book:o.ml_away_book):null;
@@ -5870,6 +6022,18 @@ function gameCardUrl(g,sp){
     ["market",mkt],["book",book],["edge",edge],["prob",modelProb],["date",g.event_time],
     ["model_spread",modelSpread],["market_spread",marketSpread],["spread_book",spreadBook],
     ["best_book",bestBook]]);
+}
+// Team sport -> the SPREAD pick card (the play the ATS record grades).
+function atsGameCardUrl(g,sp){
+  var a=g.ats_pick,o=g.odds||{},home=a.side==="home";
+  var nm=home?((g.home&&(g.home.name||g.home.abbr))||"Home"):((g.away&&(g.away.name||g.away.abbr))||"Away");
+  var sideM=(g.exp_margin!=null&&!isNaN(g.exp_margin))?(home?g.exp_margin:-g.exp_margin):null;
+  var bk=home?o.spread_home_book:o.spread_away_book;
+  return "/api/card/pick?"+_cq([["sport",sp],["kind","spread"],["away",g.away&&(g.away.name||g.away.abbr)],
+    ["home",g.home&&(g.home.name||g.home.abbr)],["pick",nm+" "+a.line_str],["prob",a.cover_prob],
+    ["edge",a.edge_pct],["date",g.event_time],
+    ["model_spread",sideM!=null?Math.round(-sideM*10)/10:null],
+    ["market_spread",a.cur_line!=null?a.cur_line:a.line],["spread_book",bk],["best_book",bk]]);
 }
 // Tennis match -> pick card URL with the vs separator.
 function matchCardUrl(m){
@@ -5948,6 +6112,11 @@ function shareBtnHTML(url,text,label){
 }
 function shareRowHTML(url,text){return '<div class="cardshare-row">'+shareBtnHTML(url,text)+'</div>';}
 function gameShareText(g,sp){
+  if(isAtsSport(sp)&&g.ats_pick&&g.ats_pick.cover_prob!=null){var a=g.ats_pick;
+    var tn=a.side==="home"?((g.home&&(g.home.name||g.home.abbr))||"Home"):((g.away&&(g.away.name||g.away.abbr))||"Away");
+    return ["📊 "+((SPORT_LABEL[sp]||sp).toUpperCase())+" — "+tn+" "+a.line_str,
+      ((g.away&&(g.away.name||g.away.abbr))||"")+" @ "+((g.home&&(g.home.name||g.home.abbr))||""),
+      "Model "+Math.round(a.cover_prob*100)+"% to cover","","Every pick graded against the spread, win or lose.","thelinelogic.com"].join("\n");}
   var favHome=g.prob_home>=0.5,pct=Math.round((favHome?g.prob_home:1-g.prob_home)*100);
   var pick=favHome?((g.home&&(g.home.name||g.home.abbr))||"Home"):((g.away&&(g.away.name||g.away.abbr))||"Away");
   var L=["📊 "+((SPORT_LABEL[sp]||sp).toUpperCase())+" — "+pick,
@@ -5990,7 +6159,7 @@ function sharePayload(p){
   var sp=((typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[p.sport])||p.sport||"").toUpperCase();
   L.push("\uD83D\uDCCA "+(sp?sp+" \u2014 ":"")+(p.pick||""));
   if(p.match)L.push(p.match);
-  var bits=["Model "+pct+"%"];
+  var bits=["Model "+pct+"%"+(p.kind==="spread"?" to cover":"")];
   if(p.market_odds!=null)bits.push("Market "+fmtOdds(p.market_odds));
   if(p.edge_pct!=null)bits.push((p.edge_pct>=0?"+":"")+p.edge_pct+"% edge");
   L.push(bits.join(" \u00b7 "));

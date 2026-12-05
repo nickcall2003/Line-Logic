@@ -292,8 +292,11 @@ def render_pick_card(d: dict) -> bytes:
     pkf = _fit(draw, pick, "cond", 76 * SS, W * SS - 2 * pad - 68 * SS, min_size=40)
     _text(draw, (pad + 34 * SS, pb_y + 66 * SS), pick, pkf, TEXT)
     # betting line under the pick: the spread when we have one, else the passed line
+    is_spread = (d.get("kind") == "spread")
     pick_line = None
-    if d.get("market_spread") is not None:
+    if is_spread:
+        pick_line = None                    # the line is already in the pick text
+    elif d.get("market_spread") is not None:
         pick_line = _spread(d.get("market_spread"))
     elif d.get("line"):
         pick_line = str(d.get("line"))
@@ -303,7 +306,8 @@ def render_pick_card(d: dict) -> bytes:
     prob = d.get("prob")
     if prob is not None:
         try:
-            ptxt = "MODEL %d%% TO HIT" % round(float(prob) * (100 if float(prob) <= 1 else 1))
+            ptxt = ("MODEL %d%% TO COVER" if is_spread else "MODEL %d%% TO HIT") % round(
+                float(prob) * (100 if float(prob) <= 1 else 1))
         except Exception:
             ptxt = ""
         if ptxt:
@@ -318,7 +322,7 @@ def render_pick_card(d: dict) -> bytes:
     if msp is not None or mksp is not None:
         rows.append(("SPREAD", _spread(msp), _spread(mksp), d.get("spread_book")))
     fair, mkt = d.get("fair"), d.get("market")
-    if fair is not None or mkt is not None:
+    if (fair is not None or mkt is not None) and not (is_spread and rows):
         rows.append(("MONEYLINE", _am(fair), _am(mkt), d.get("book")))
     if not rows:
         rows.append(("MONEYLINE", "—", "—", None))
