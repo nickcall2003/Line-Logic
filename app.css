@@ -2330,3 +2330,5 @@ a{color:var(--gold)}
 .ph-hits-note{flex-basis:100%;font-size:11px;color:var(--muted-2)}
 .pl-clv.ok{color:#3fd98a;font-weight:700}.pl-clv.no{color:var(--muted)}
 .ats-line .ats-mv{font-weight:700}.ats-line .ats-mv.ok{color:#3fd98a}.ats-line .ats-mv.no{color:#ef6a5b}
+.pl-sec{font-family:"Space Mono",monospace;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--clay-bright);margin-top:6px}
+.pl-sec span{color:var(--muted);text-transform:none;letter-spacing:0;font-family:inherit;margin-left:6px}

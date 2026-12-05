@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=47">
+<link rel="stylesheet" href="/app.css?v=48">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -4690,9 +4690,12 @@ function _plPaint(d){
   if(!d.count){
     h+='<div class="empty" style="margin-top:12px">No plays posted for this slate yet. The model only posts when it finds a real edge at a real price \u2014 on an efficient day that can be zero. Check back closer to game time.</div>';
   }else{
-    var order={pend:0,win:1,loss:1,push:1};
     var ps=(d.plays||[]).slice().sort(function(a,b){var ra=a.result?1:0,rb=b.result?1:0;if(ra!==rb)return ra-rb;return b.edge_pct-a.edge_pct;});
-    h+='<div class="pl-list">'+ps.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
+    var pend=ps.filter(function(p){return !p.result;}),done=ps.filter(function(p){return !!p.result;});
+    var top=pend.slice(0,5),rest=pend.slice(5);
+    if(top.length)h+='<div class="pl-sec">Best of the slate <span>biggest edges still to play</span></div><div class="pl-list">'+top.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
+    if(rest.length)h+='<div class="pl-sec">More posted plays <span>'+rest.length+' smaller edges \u00b7 same rules, same record</span></div><div class="pl-list">'+rest.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
+    if(done.length)h+='<div class="pl-sec">Graded <span>'+done.length+'</span></div><div class="pl-list">'+done.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
   }
   h+='<div class="vb-note">'+esc2(d.rules||"")+' Tracking since '+esc2((rec.since)||"")+'. Not betting advice \u2014 bet what you can afford to lose.</div></div>';
   list.innerHTML=h;}

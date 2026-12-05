@@ -2985,7 +2985,7 @@ def _odds_rec_spreads(home_name, o):
 # probability is blended toward the de-vigged price. Weights from the Dec 2026
 # audit (log-loss by market weight): UFC's record-based model was best at
 # ~90% market, so it gets 80% — edges remain possible, but only real ones.
-ML_MARKET_BLEND = {"ufc": 0.8}
+ML_MARKET_BLEND = {"ufc": 0.8, "nhl": 0.6}   # NHL: market log-loss best at ~70-80% weight (small n)
 
 
 def _blend_ml_market(sport, g):
@@ -5310,6 +5310,9 @@ def _log_shown_picks(view, target, picks):
         print(f"[picklog] {view} skipped: {e}")
 
 
+_PLAYS_SCAN = {"running": False}
+
+
 @app.get("/api/plays")
 def todays_plays(date: str | None = None):
     """Every play Line Logic posted for a slate, graded at the posted price and
@@ -5319,12 +5322,21 @@ def todays_plays(date: str | None = None):
         target = dt.date.fromisoformat(date)
     else:
         target = (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()
-    try:
-        # make sure today's board has been scanned (cached; cheap when warm)
-        if target >= (dt.datetime.utcnow() - dt.timedelta(hours=6)).date():
-            best_bets(date=target.isoformat(), sport=None, min_prob=0.0, min_edge=0.0)
-    except Exception as e:
-        print(f"[plays] scan failed: {e}")
+    # Today's board is scanned by the background warmer; never make a visitor
+    # wait on a cold scan. If nothing is cached yet, kick one off in background.
+    if target >= (dt.datetime.utcnow() - dt.timedelta(hours=6)).date():
+        ck = (target.isoformat(), "", 0.0, 0.0)
+        if ck not in _best_cache and not _PLAYS_SCAN["running"]:
+            def _scan():
+                _PLAYS_SCAN["running"] = True
+                try:
+                    best_bets(date=target.isoformat(), sport=None, min_prob=0.0, min_edge=0.0)
+                except Exception as e:
+                    print(f"[plays] scan failed: {e}")
+                finally:
+                    _PLAYS_SCAN["running"] = False
+            import threading
+            threading.Thread(target=_scan, daemon=True).start()
     day = dt.datetime.combine(target, dt.time.min)
     out = []
     with SessionLocal() as db:
