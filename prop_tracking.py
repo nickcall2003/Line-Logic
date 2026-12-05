@@ -314,3 +314,43 @@ def stored_props(db, sport, game_ref):
         out.append(p)
     out.sort(key=lambda p: -(p.get("edge") or 0))
     return out
+
+
+def value_test(db, days=60, sport=None):
+    """Would props have made money as posted plays? Re-prices every graded prop
+    that has BOTH prices (stored from Dec 5, 2026) with prop_value.evaluate - the
+    same edge the Prop Logic Score uses - and grades the best side at its price.
+    The gate for turning props into posted plays: a positive, stable ROI in the
+    edge band we'd post, on a few hundred props at least."""
+    import prop_value as PV
+    since = dt.datetime.now() - dt.timedelta(days=days)
+    q = select(PropResult).where(PropResult.settled_date >= since, PropResult.actual.isnot(None),
+                                 PropResult.odds.isnot(None), PropResult.other_odds.isnot(None))
+    if sport:
+        q = q.where(PropResult.sport == sport)
+    rows = db.execute(q).scalars().all()
+
+    def dec(o):
+        return 1 + o / 100 if o > 0 else 1 + 100 / abs(o)
+    bands = [(-99, 0), (0, 2), (2, 4), (4, 6), (6, 10), (10, 15)]
+    acc = {f"{lo}-{hi}": {"n": 0, "w": 0, "units": 0.0} for lo, hi in bands}
+    for r in rows:
+        ov, un = (r.odds, r.other_odds) if r.lean == "OVER" else (r.other_odds, r.odds)
+        ev = PV.evaluate(r.projection, r.line, r.stat, ov, un)
+        if not ev or r.actual == r.line:
+            continue
+        win = (r.actual > r.line) if ev["side"] == "OVER" else (r.actual < r.line)
+        price = ov if ev["side"] == "OVER" else un
+        for lo, hi in bands:
+            if lo <= ev["edge_pp"] < hi:
+                b = acc[f"{lo}-{hi}"]
+                b["n"] += 1
+                b["w"] += 1 if win else 0
+                b["units"] += (dec(price) - 1) if win else -1.0
+    for b in acc.values():
+        b["win_pct"] = round(100 * b["w"] / b["n"], 1) if b["n"] else None
+        b["roi_pct"] = round(100 * b["units"] / b["n"], 1) if b["n"] else None
+        b["units"] = round(b["units"], 1)
+    return {"days": days, "sport": sport or "all", "graded_with_both_prices": len(rows),
+            "by_edge": acc,
+            "note": "Edge = calibrated probability minus the price's implied probability, in points."}

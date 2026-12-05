@@ -8357,6 +8357,14 @@ def props_record(sport: str | None = None, days: int = 30):
         return {"error": str(e)[:200], "graded": 0}
 
 
+@app.get("/api/props/value-test")
+def props_value_test(days: int = 60, sport: str = ""):
+    """Graded props re-priced at both sides: win % and ROI by edge band."""
+    import prop_tracking as PT
+    with SessionLocal() as db:
+        return PT.value_test(db, days, sport or None)
+
+
 @app.get("/api/props/export")
 def props_export(days: int = 60, sport: str = ""):
     """Graded props with both prices, for the prop-play backtest (read-only)."""
