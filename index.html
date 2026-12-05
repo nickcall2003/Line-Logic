@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=57">
+<link rel="stylesheet" href="/app.css?v=58">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -586,6 +586,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-view="ladder">&#129948; Ladder Challenge</div>
           <div class="menu-item" data-view="wintotals">&#127942; Win Totals</div>
           <div class="menu-item" data-view="transparency">&#128270; How the model works</div>
+          <div class="menu-item" data-view="verify">&#128274; Verify the record</div>
           <div class="menu-item" data-view="stocks">&#128200; Markets</div>
           <div class="menu-item" data-view="help">&#10067; How to use</div>
           <div class="menu-item" data-view="promote" id="promote-nav" style="display:none">&#128227; Promote</div>
@@ -1362,6 +1363,7 @@ function selectMenu(el){
   else if(el.dataset.view==="stocks"){if(typeof openStocks==="function")openStocks();}
   else if(el.dataset.view==="calibration"){openCalibration();}
   else if(el.dataset.view==="transparency"){openTransparency();}
+  else if(el.dataset.view==="verify"){openVerify();}
   else if(el.dataset.view==="simulator"){openSimulator();}
   else if(el.dataset.view==="wintotals"){openWinTotals();}
   else if(el.dataset.view==="value"){openValueBoard();}
@@ -3596,7 +3598,10 @@ function _postedRecHTML(d){
            :'First plays grading today';
   return '<div class="chart-card pr-card"><div class="chart-h">Posted plays <span>since '+esc2(r.since||"")+' \u00b7 locked before the game, graded at the posted price</span></div>'+
     '<div class="pr-line">'+body+(r.beat_close_pct!=null?' \u00b7 beat the close <b>'+r.beat_close_pct+'%</b> ('+r.clv_n+')':'')+'</div>'+
-    '<a class="hh-atsbtn" onclick="openPlays()">See today\u2019s plays \u203a</a></div>';}
+    '<div id="rec-curve"></div>'+
+    '<a class="hh-atsbtn" onclick="openPlays()">See today\u2019s plays \u203a</a>'+
+    '<a class="hh-atsbtn" onclick="openVerify()" style="margin-top:8px">Verify every play (hash-chained ledger) \u203a</a></div>'+
+    (setTimeout(function(){fillCurve("rec-curve",100,false,0);},30),'');}
 function profitBySportHTML(rows,minN){
   var pts=(rows||[]).filter(function(r){
     return r.sport!=="golf" && r.mature && r.units!=null && !isNaN(r.units);});
@@ -4822,7 +4827,8 @@ function _plPaint(d){
       ((rec.w||rec.l||rec.pushes)
         ?'<div class="pl-stat"><div class="n '+(recU>=0?"pos":"neg")+'">'+(recU>=0?"+":"")+recU.toFixed(1)+'u</div><div class="l">All posted plays \u00b7 '+rec.w+'\u2013'+rec.l+(rec.beat_close_pct!=null?' \u00b7 beat close '+rec.beat_close_pct+'%':'')+'</div></div>'
         :'<div class="pl-stat"><div class="n">\u2014</div><div class="l">All-time record starts as the first games finish</div></div>')+
-    '</div>';
+    '</div><div id="pl-curve"></div>';
+  setTimeout(function(){fillCurve("pl-curve",bank||100,true,0);},30);
   if(!d.count){
     h+='<div class="empty" style="margin-top:12px">No plays posted for this slate yet. The model only posts when it finds a real edge at a real price \u2014 on an efficient day that can be zero. Check back closer to game time.</div>';
   }else{
@@ -5578,6 +5584,105 @@ async function loadLadderCard(){
     (st.best_rung_ever?'<div class="lh-best">Best run: rung '+st.best_rung_ever+(st.completed_runs?' \u00b7 '+st.completed_runs+' full ladders':"")+'</div>':"")+
     '</div>';
 }
+// ---- Follow-along bankroll curve (real per-day units from /api/plays/curve) ----
+var _curveData=null,_curveReq=null;
+function loadCurve(){if(_curveData)return Promise.resolve(_curveData);
+  if(!_curveReq)_curveReq=getJSON("/api/plays/curve").then(function(d){_curveData=d;_curveReq=null;return d;}).catch(function(){_curveReq=null;return null;});
+  return _curveReq;}
+function _fmtMoney(v){return "$"+(Math.round(v*100)/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
+function curveCardHTML(c,bank,compact){
+  if(!c||!c.days||!c.days.length)return "";
+  bank=bank||100;
+  var pts=[{d:null,v:bank}].concat(c.days.map(function(x){return {d:x.date,v:bank*(1+x.cum_units/100)};}));
+  var W=600,H=compact?120:160,P=8,vs=pts.map(function(p){return p.v;});
+  var mn=Math.min.apply(null,vs),mx=Math.max.apply(null,vs);var pad=Math.max(1,(mx-mn)*0.15);mn-=pad;mx+=pad;
+  var X=function(i){return P+(W-2*P)*(pts.length===1?0:i/(pts.length-1));},Y=function(v){return P+(H-2*P)*(1-(v-mn)/(mx-mn));};
+  var line=pts.map(function(p,i){return (i?"L":"M")+X(i).toFixed(1)+" "+Y(p.v).toFixed(1);}).join(" ");
+  var area=line+" L"+X(pts.length-1).toFixed(1)+" "+(H-P)+" L"+X(0).toFixed(1)+" "+(H-P)+" Z";
+  var end=pts[pts.length-1].v,up=end>=bank,col=up?"var(--win)":"var(--loss)";
+  var chg=end-bank,pct=100*chg/bank;
+  var svg='<svg class="cv-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-label="Bankroll by day">'+
+    '<defs><linearGradient id="cvg'+(compact?"c":"")+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+(up?"#5FCF86":"#EE6A54")+'" stop-opacity=".28"/><stop offset="1" stop-color="'+(up?"#5FCF86":"#EE6A54")+'" stop-opacity="0"/></linearGradient></defs>'+
+    '<line x1="'+P+'" x2="'+(W-P)+'" y1="'+Y(bank).toFixed(1)+'" y2="'+Y(bank).toFixed(1)+'" stroke="#57584F" stroke-dasharray="4 5" stroke-width="1" vector-effect="non-scaling-stroke"/>'+
+    '<path d="'+area+'" fill="url(#cvg'+(compact?"c":"")+')"/>'+
+    '<path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+
+    '<circle cx="'+X(pts.length-1).toFixed(1)+'" cy="'+Y(end).toFixed(1)+'" r="4" fill="'+col+'"/></svg>';
+  var start=c.start?new Date(c.start+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"}):"";
+  return '<div class="cv-card'+(compact?" compact":"")+'" onclick="openResults()">'+
+    '<div class="cv-top"><div><div class="cv-k">Follow every posted play \u00b7 since '+esc2(start)+'</div>'+
+      '<div class="cv-v"><span>'+_fmtMoney(bank)+'</span> \u2192 <b class="'+(up?"pos":"neg")+'">'+_fmtMoney(end)+'</b></div></div>'+
+      '<div class="cv-chg '+(up?"pos":"neg")+'">'+(chg>=0?"+":"\u2212")+_fmtMoney(Math.abs(chg)).slice(0)+'<span>'+(pct>=0?"+":"")+pct.toFixed(1)+'%</span></div></div>'+
+    svg+
+    '<div class="cv-foot"><span>'+esc2(c.record||"")+'</span>'+(c.roi_pct!=null?'<span>'+(c.roi_pct>=0?"+":"")+c.roi_pct+'% ROI</span>':'')+
+      (c.beat_close_pct!=null?'<span>beat the close '+c.beat_close_pct+'%</span>':'')+'<span>1 unit = '+_fmtMoney(bank/100)+' \u00b7 every play at its posted price</span></div>'+
+    '</div>';}
+function fillCurve(id,bank,compact,minDays){loadCurve().then(function(c){var el=document.getElementById(id);if(!el||!c)return;
+  if(minDays&&(c.days||[]).length<minDays){el.innerHTML="";return;}
+  el.innerHTML=curveCardHTML(c,bank,compact);});}
+// ---- Yesterday's receipts strip (home) ----
+function fillRecap(id){getJSON("/api/plays/recap").then(function(r){var el=document.getElementById(id);if(!el||!r||!r.graded){if(el)el.innerHTML="";return;}
+  var u=r.units,d=new Date(r.date+"T12:00:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+  el.innerHTML='<div class="rc-strip" onclick="openResults()"><span class="rc-k">'+llIcon('receipt')+'Yesterday \u00b7 '+esc2(d)+'</span>'+
+    '<span class="rc-v">'+r.w+'\u2013'+r.l+(r.pushes?'\u2013'+r.pushes:'')+'</span>'+
+    '<span class="rc-u '+(u>=0?"pos":"neg")+'">'+(u>=0?"+":"")+u+'u</span>'+
+    (r.clv_n?'<span class="rc-c">beat the close '+r.beat_close+'/'+r.clv_n+'</span>':'')+
+    '<span class="rc-ar">Receipts \u203a</span></div>';}).catch(function(){});}
+// ---- The ledger: every posted play hash-chained; checked in the reader's browser ----
+function openVerify(){view="verify";if(detailId)closeDetail();
+  document.getElementById("home").classList.remove("show");
+  document.getElementById("main").style.display="";toTop();
+  document.getElementById("detail").style.display="none";
+  document.getElementById("sport-tag").textContent="The ledger";
+  document.querySelectorAll(".menu-item").forEach(function(it){it.classList.toggle("active",it.dataset.view==="verify");});
+  var _ab=document.getElementById("acc-badge");if(_ab)_ab.style.display="none";
+  var _tb=document.getElementById("today-badge");if(_tb)_tb.style.display="none";
+  document.getElementById("side").style.display="none";
+  document.querySelector(".shell").style.gridTemplateColumns="1fr";
+  document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
+  var _db=document.getElementById("datebar");if(_db)_db.innerHTML="";
+  try{history.replaceState(null,"","#verify");}catch(e){}
+  toggleMenu(false);renderVerify();}
+async function _sha256(s){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+  return Array.prototype.map.call(new Uint8Array(b),function(x){return x.toString(16).padStart(2,"0");}).join("");}
+async function renderVerify(){
+  var list=document.getElementById("list");
+  list.innerHTML='<div class="vf-wrap"><div class="empty">Loading the ledger and checking every hash\u2026</div></div>';
+  var d;try{d=await getJSON("/api/ledger");}catch(e){list.innerHTML=netFailHTML("the ledger","openVerify()");return;}
+  if(view!=="verify")return;
+  var es=d.entries||[],prev=d.genesis,bad=null,t0=performance.now();
+  var canHash=!!(window.crypto&&crypto.subtle);
+  if(canHash){for(var i=0;i<es.length;i++){var e=es[i];var h=await _sha256(prev+"|"+e.payload);
+    if(e.prev_hash!==prev||h!==e.hash){bad=e.seq;break;}prev=e.hash;}}
+  var ms=Math.round(performance.now()-t0);
+  var byseq={};es.forEach(function(e){byseq[e.seq]=e;});
+  var anc=(d.anchors||[]).slice().reverse();
+  var status=!canHash?'<div class="vf-status warn">Your browser can\u2019t run the check here \u2014 use the script below.</div>':
+    (bad==null?'<div class="vf-status ok">'+llIcon('lock')+'<div><b>Chain intact</b> \u2014 all '+es.length+' entries re-hashed in your browser just now ('+ms+' ms). Head <code>'+esc2((d.head&&d.head.hash||"").slice(0,16))+'\u2026</code></div></div>':
+     '<div class="vf-status bad"><b>Broken at entry #'+bad+'</b> \u2014 its fingerprint doesn\u2019t match. Something before it was changed after the fact.</div>');
+  var ancHTML=anc.length?anc.map(function(a){var e=byseq[a.seq],m=e&&e.hash===a.hash;
+      return '<div class="vf-anc"><span>'+esc2(a.day)+'</span><span>#'+a.seq+'</span><code>'+esc2(a.hash.slice(0,20))+'\u2026</code><span class="'+(m?"pos":"neg")+'">'+(m?"\u2713 matches":"\u2717 differs")+'</span><span class="vf-ch">'+(a.channel?"posted to "+esc2(a.channel):"recorded")+'</span></div>';}).join(""):
+    '<div class="vf-muted">The first daily fingerprint goes out tomorrow morning.</div>';
+  var rows=es.slice().reverse().slice(0,300).map(function(e){var p={};try{p=JSON.parse(e.payload);}catch(_){}
+    var pl=p.play||{},pr=pl.price;
+    var when=(pl.posted_at||p.logged_at||"").replace("T"," ").replace("Z"," UTC");
+    return '<div class="vf-row"><div class="vf-r1"><span class="vf-seq">#'+e.seq+'</span><span class="vf-kind '+e.kind+'">'+e.kind+'</span>'+
+      '<span class="vf-pick">'+esc2(String(pl.sport||"").toUpperCase())+' \u00b7 '+esc2(pl.pick||"")+(pr!=null?' <b>'+(pr>0?"+":"")+pr+'</b>':'')+'</span></div>'+
+      '<div class="vf-r2"><span>'+esc2(pl.match||"")+'</span>'+(pl.stake_u!=null?'<span>'+pl.stake_u+'u</span>':'')+(pl.edge_pct!=null?'<span>edge '+pl.edge_pct+'%</span>':'')+
+      '<span>'+esc2(when)+'</span>'+(e.kind==="void"&&p.reason?'<span class="neg">'+esc2(p.reason)+'</span>':'')+(e.kind==="amend"&&p.changed?'<span>changed: '+esc2(p.changed.join(", "))+'</span>':'')+'</div>'+
+      '<code class="vf-h">'+esc2(e.hash)+'</code></div>';}).join("");
+  var py='import hashlib, json, urllib.request\nd = json.load(urllib.request.urlopen("https://www.thelinelogic.com/api/ledger"))\nh = d["genesis"]\nfor e in d["entries"]:\n    assert e["prev_hash"] == h and hashlib.sha256((h + "|" + e["payload"]).encode()).hexdigest() == e["hash"], e["seq"]\n    h = e["hash"]\nprint("intact:", len(d["entries"]), "entries, head", h)';
+  list.innerHTML='<div class="vf-wrap">'+
+    '<h2 class="vf-title">The ledger</h2>'+
+    '<p class="vf-lead">Anyone can claim a record. Ours can be checked. Every play we post is written to a public chain the moment it posts, and each entry carries a fingerprint of itself <i>and</i> the entry before it. Edit, delete or back-date any past play and every fingerprint after it stops matching.</p>'+
+    status+
+    '<div class="vf-steps"><div><b>1</b><span>Each play is recorded once, with its pick, line, price, stake and the time it posted.</span></div>'+
+      '<div><b>2</b><span>Its SHA-256 fingerprint covers the previous fingerprint too, so the entries lock together like a chain.</span></div>'+
+      '<div><b>3</b><span>Every morning the newest fingerprint goes to our Discord, a public copy we can\u2019t edit. Corrections (a play pulled before the game) are entries too.</span></div></div>'+
+    '<div class="vf-sec">Daily fingerprints</div><div class="vf-ancs">'+ancHTML+'</div>'+
+    '<div class="vf-sec">Check it yourself</div><p class="vf-muted">Don\u2019t trust this page either: the raw ledger is at <a href="/api/ledger" target="_blank" rel="noopener">/api/ledger</a>. This script re-checks every entry (Python 3, no installs):</p>'+
+    '<pre class="vf-code">'+esc2(py)+'</pre>'+
+    '<div class="vf-sec">Entries <span>newest first</span></div><div class="vf-list">'+(rows||'<div class="vf-muted">No entries yet.</div>')+'</div>'+
+    '</div>';}
 // One stroke-icon set for the home page (replaces emoji: they render differently
 // on every phone and read as clip art next to the data).
 var LL_ICONS={
@@ -5626,6 +5731,8 @@ function renderHome(){
   document.getElementById("home").innerHTML=
     '<div class="hh-tag">Projections for every game \u2014 and a public, timestamped record of every play we post.</div>'+
     homeHeroHTML(ov)+
+    '<div id="hrecap"></div>'+
+    '<div id="hcurve"></div>'+
     '<div id="hotpick"></div>'+
     '<div class="hh-sec">Start here</div>'+
     '<div class="hgw-grid">'+
@@ -5652,7 +5759,7 @@ function renderHome(){
     '</div>'+
     installHintHTML()+
     '<div class="home-foot">Predictions are model estimates for information only \u2014 not betting advice. Sportsbook lines are consensus prices from major US books and move; the model\u2019s own fair line is labeled as such. 21+. If gambling stops being fun, call 1-800-GAMBLER.</div>';
-  loadHotPick();}
+  loadHotPick();fillRecap("hrecap");fillCurve("hcurve",100,true,7);}
 function toggleHomeSports(el){var g=document.getElementById("home-sportgrid");if(!g)return;
   var show=g.style.display==="none";g.style.display=show?"grid":"none";
   if(el)el.classList.toggle("open",show);
@@ -5740,7 +5847,7 @@ function homeHeroHTML(ov){
     (clv!=null?cell(clv+'%','Beat the close','',true):cell(String(SPORTS_META.filter(function(s){return s.active!==false;}).length),'Sports',''))+
     (roi!=null?cell((roi>=0?'+':'')+roi+'%','ROI',roi>=0?'':'neg'):cell(aw+'–'+al,'All-time',''));
   return '<div class="hh-hero"><div class="hh-left">'+head+
-    '<div class="hh-mini"><span class="hh-m">'+llIcon('eye')+'Every loss shown</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">'+llIcon('trend')+'Beats the closing line</span>':'<span class="hh-m">'+llIcon('clock')+'Posted before tip-off</span>')+'<span class="hh-m">'+llIcon('lock')+'Locked at the price</span></div>'+
+    '<div class="hh-mini"><span class="hh-m">'+llIcon('eye')+'Every loss shown</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">'+llIcon('trend')+'Beats the closing line</span>':'<span class="hh-m">'+llIcon('clock')+'Posted before tip-off</span>')+'<a class="hh-m hh-ml" onclick="openVerify()">'+llIcon('lock')+'Hash-verified record</a></div>'+
     '</div><div class="hh-right">'+
     diff+
     '<div class="hh-stats three">'+cells+'</div>'+
@@ -6666,6 +6773,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(h.indexOf("#g")===0){setSport("mlb");openMLBDetail(h.slice(2));}
     else if(h.indexOf("#t")===0){openHome();}
     else if(h==="#plays"){openPlays();}
+    else if(h==="#verify"){openVerify();}
     else if(h.length>1&&{mlb:1,tennis:1,nba:1,golf:1,nfl:1,ncaabb:1,nhl:1,ncaaf:1,ncaab:1,wncaab:1,soccer:1,ufc:1}[h.slice(1)]){setSport(h.slice(1));}
     else{openHome();}
   }catch(e){

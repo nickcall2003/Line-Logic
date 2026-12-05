@@ -187,6 +187,39 @@ class PostedPlay(Base):
     __table_args__ = (UniqueConstraint("sport", "ref", "kind", name="uq_posted_play"),)
 
 
+class LedgerEntry(Base):
+    """
+    Append-only, hash-chained public record of every posted play (ledger.py).
+    Each entry's hash = sha256(previous hash + "|" + payload), so changing,
+    deleting or back-dating any play after the fact breaks every hash after it.
+    kind: 'post' (a play as posted) | 'amend' (its posted fields changed later)
+    | 'void' (removed after posting). Rows are never updated or deleted.
+    """
+    __tablename__ = "ledger_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    seq: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    play_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    payload: Mapped[str] = mapped_column(Text)
+    prev_hash: Mapped[str] = mapped_column(String(64))
+    hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class LedgerAnchor(Base):
+    """The ledger's head hash as published outside our database each day
+    (Discord), so the record can be checked against a copy we don't control."""
+    __tablename__ = "ledger_anchors"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), unique=True)
+    seq: Mapped[int] = mapped_column(Integer)
+    hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    channel: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
 class PregameLock(Base):
     """
     The model's pick as it stood BEFORE the game: side, win probability and

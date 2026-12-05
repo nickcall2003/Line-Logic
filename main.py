@@ -1305,6 +1305,7 @@ async def lifespan(app: FastAPI):
                         push.flush(SessionLocal)      # overnight plays -> morning digest
                 except Exception as e:
                     print(f"[push] flush failed: {e}")
+                _morning_tasks()                      # daily receipts + ledger anchor
                 _t.sleep(max(60, _BEST_TTL - 60))
         _thr_elo.Thread(target=_best_warmer, daemon=True).start()
 
@@ -4167,6 +4168,12 @@ def _post_plays(target, plays):
                     stake_u=_play_stake_units(prob, float(price)), posted_at=now))
                 new.append(p)
             db.commit()
+            if new:
+                try:
+                    import ledger
+                    ledger.reconcile(db)          # chain the new plays right away
+                except Exception as e:
+                    print(f"[ledger] reconcile failed: {e}")
     except Exception as e:
         print(f"[plays] post failed: {e}")
         return
@@ -6100,24 +6107,40 @@ def _log_shown_picks(view, target, picks):
         print(f"[picklog] {view} skipped: {e}")
 
 
-@app.get("/api/plays/recent")
-def plays_recent(days: int = 7):
-    """Graded posted plays for the last N slates, newest first: the betting
-    receipts (graded at the posted price and stake)."""
+def _graded_posted(since=None, until=None):
+    """{slate date iso: [graded posted plays]} at the posted price and stake."""
     from models import PostedPlay
-    days = max(1, min(int(days or 7), 30))
-    since = dt.datetime.combine(dt.date.today() - dt.timedelta(days=days), dt.time.min)
     by = {}
     with SessionLocal() as db:
-        for pp in db.query(PostedPlay).filter(PostedPlay.play_date >= since).all():
+        q = db.query(PostedPlay)
+        if since is not None:
+            q = q.filter(PostedPlay.play_date >= since)
+        if until is not None:
+            q = q.filter(PostedPlay.play_date < until)
+        for pp in q.all():
             res = _posted_result(db, pp)
             if res not in ("win", "loss", "push"):
                 continue
             u = _play_units(pp, res)
+            _cl, beat = (None, None)
+            try:
+                _cl, beat = _posted_clv(db, pp)
+            except Exception:
+                pass
             by.setdefault(pp.play_date.date().isoformat(), []).append({
-                "sport": pp.sport, "kind": pp.kind, "pick": pp.pick, "match": pp.match,
+                "id": pp.id, "sport": pp.sport, "kind": pp.kind, "pick": pp.pick, "match": pp.match,
                 "price": pp.price, "line": pp.line, "edge_pct": round(pp.edge_pct, 1),
-                "stake_u": pp.stake_u, "result": res, "units": round(u, 2)})
+                "stake_u": pp.stake_u, "result": res, "units": round(u, 2), "beat_close": beat})
+    return by
+
+
+@app.get("/api/plays/recent")
+def plays_recent(days: int = 7):
+    """Graded posted plays for the last N slates, newest first: the betting
+    receipts (graded at the posted price and stake)."""
+    days = max(1, min(int(days or 7), 30))
+    since = dt.datetime.combine(dt.date.today() - dt.timedelta(days=days), dt.time.min)
+    by = _graded_posted(since)
     out = []
     for day in sorted(by, reverse=True):
         ps = sorted(by[day], key=lambda x: -x["edge_pct"])
@@ -6131,6 +6154,153 @@ def plays_recent(days: int = 7):
     return JSONResponse({"days": out, "summary": {"w": tw, "l": tl, "units": tu,
                                                  "record": f"{tw}-{tl}"}},
                         headers={"Cache-Control": "no-store"})
+
+
+_CURVE_CACHE = {}
+
+
+@app.get("/api/plays/curve")
+def plays_curve(bankroll: float = 100.0):
+    bankroll = max(1.0, min(float(bankroll or 100.0), 1e7))
+    hit = _CURVE_CACHE.get(bankroll)
+    if hit and time.time() - hit[0] < 120:
+        return JSONResponse(hit[1], headers={"Cache-Control": "no-store"})
+    out = _plays_curve_build(bankroll)
+    _CURVE_CACHE[bankroll] = (time.time(), out)
+    return JSONResponse(out, headers={"Cache-Control": "no-store"})
+
+
+def _plays_curve_build(bankroll):
+    """Follow-along curve: every graded posted play since the record began,
+    cumulative units by day, and what a bankroll would be at 1 unit = 1% of the
+    STARTING bankroll (flat, no compounding - the stakes shown on each play)."""
+    by = _graded_posted()
+    days, cum, staked = [], 0.0, 0.0
+    w = l = p = 0
+    beat = clvn = 0
+    for d in sorted(by):
+        ps = by[d]
+        du = round(sum(x["units"] for x in ps), 2)
+        cum = round(cum + du, 2)
+        staked += sum(float(x["stake_u"] or 0) for x in ps)
+        dw = sum(1 for x in ps if x["result"] == "win")
+        dl = sum(1 for x in ps if x["result"] == "loss")
+        w, l, p = w + dw, l + dl, p + (len(ps) - dw - dl)
+        for x in ps:
+            if x.get("beat_close") is not None:
+                clvn += 1
+                beat += 1 if x["beat_close"] else 0
+        days.append({"date": d, "w": dw, "l": dl, "units": du, "cum_units": cum,
+                     "bankroll": round(bankroll * (1 + cum / 100.0), 2)})
+    return {
+        "start": days[0]["date"] if days else None, "days": days,
+        "record": f"{w}-{l}" + (f"-{p}" if p else ""), "units": cum,
+        "roi_pct": round(100 * cum / staked, 1) if staked else None,
+        "bankroll_start": bankroll, "bankroll_now": round(bankroll * (1 + cum / 100.0), 2),
+        "beat_close_pct": round(100 * beat / clvn, 1) if clvn else None,
+        "note": "1 unit = 1% of the starting bankroll; every posted play at its posted price and stake."}
+
+
+def _ct_today():
+    return (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()
+
+
+@app.get("/api/plays/recap")
+def plays_recap(date: str | None = None):
+    """One slate's receipts (default: yesterday, Central): record, units, the
+    best and worst result, and how many beat the closing number."""
+    d = dt.date.fromisoformat(date) if date else _ct_today() - dt.timedelta(days=1)
+    day0 = dt.datetime.combine(d, dt.time.min)
+    ps = _graded_posted(day0, day0 + dt.timedelta(days=1)).get(d.isoformat(), [])
+    w = sum(1 for x in ps if x["result"] == "win")
+    l = sum(1 for x in ps if x["result"] == "loss")
+    clv = [x["beat_close"] for x in ps if x.get("beat_close") is not None]
+    best = max(ps, key=lambda x: x["units"]) if ps else None
+    return JSONResponse({"date": d.isoformat(), "graded": len(ps), "w": w, "l": l,
+                         "pushes": len(ps) - w - l, "units": round(sum(x["units"] for x in ps), 2),
+                         "beat_close": sum(1 for c in clv if c), "clv_n": len(clv),
+                         "best": best, "plays": sorted(ps, key=lambda x: -x["units"])},
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/ledger")
+def ledger_export(since: int = 0):
+    """The hash-chained public ledger of every posted play (see ledger.py).
+    Anyone can recompute: hash = sha256(prev_hash + '|' + payload)."""
+    import ledger
+    with SessionLocal() as db:
+        try:
+            ledger.reconcile(db)
+        except Exception as e:
+            print(f"[ledger] reconcile failed: {e}")
+        return JSONResponse(ledger.export(db, since_seq=max(0, int(since or 0))),
+                            headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/ledger/verify")
+def ledger_verify():
+    import ledger
+    with SessionLocal() as db:
+        out = ledger.verify(db)
+        out["anchors"] = ledger.export(db, since_seq=10 ** 9)["anchors"]
+        return out
+
+
+def _discord_post(text):
+    hook = os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    if not hook or os.environ.get("PLAY_ALERTS", "1") != "1":
+        return False
+    import httpx
+    r = httpx.post(hook, json={"content": text[:1990]}, timeout=10.0)
+    return r.status_code < 300
+
+
+def _morning_tasks():
+    """Once a day after 9 AM Central: post yesterday's receipts to Discord with
+    the ledger's head hash, and record that hash as the day's anchor."""
+    now_ct = dt.datetime.utcnow() - dt.timedelta(hours=6)
+    if now_ct.hour < 9:
+        return
+    import ledger
+    day = now_ct.date().isoformat()
+    marker = f"/data/recap_sent_{day}" if os.path.isdir("/data") else None
+    if marker and os.path.exists(marker):
+        return
+    try:
+        import json as _j
+        with SessionLocal() as db:
+            ledger.reconcile(db)
+            rc = _j.loads(plays_recap().body)
+            cv = _plays_curve_build(100.0)
+
+            def post(dday, h):
+                lines = []
+                if not rc.get("graded"):
+                    return False              # nothing graded yesterday: anchor quietly
+                if rc.get("graded"):
+                    u = rc["units"]
+                    lines.append(f"**Yesterday's posted plays ({dt.date.fromisoformat(rc['date']).strftime('%b %-d')}): "
+                                 f"{rc['w']}-{rc['l']}{('-' + str(rc['pushes'])) if rc['pushes'] else ''}, "
+                                 f"{'+' if u >= 0 else ''}{u}u**")
+                    for x in rc["plays"][:10]:
+                        mark = "✅" if x["result"] == "win" else ("❌" if x["result"] == "loss" else "➖")
+                        pr = x["price"]
+                        lines.append(f"{mark} {x['sport'].upper()} {x['pick']} ({'+' if pr > 0 else ''}{pr}) "
+                                     f"{'+' if x['units'] >= 0 else ''}{x['units']}u")
+                    if rc.get("clv_n"):
+                        lines.append(f"Beat the closing number on {rc['beat_close']} of {rc['clv_n']}.")
+                if cv.get("start"):
+                    cu = cv["units"]
+                    lines.append(f"Record since {dt.date.fromisoformat(cv['start']).strftime('%b %-d')}: {cv['record']}, "
+                                 f"{'+' if cu >= 0 else ''}{cu}u (${cv['bankroll_start']:.0f} → ${cv['bankroll_now']:.2f}).")
+                lines.append(f"Ledger #{h['seq']} · `{h['hash'][:16]}…` — every play is hash-chained; "
+                             f"verify it yourself: https://www.thelinelogic.com/#verify")
+                return _discord_post("\n".join(lines))
+            ledger.anchor_today(db, post, day)
+        if marker:
+            open(marker, "w").write("1")
+    except Exception as e:
+        print(f"[morning] failed: {e}")
 
 
 _PLAYS_SCAN = {"running": False}
