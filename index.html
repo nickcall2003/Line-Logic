@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=49">
+<link rel="stylesheet" href="/app.css?v=50">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -3476,6 +3476,16 @@ function _picksRefresh(){if(view==="parlays")renderParlays();else if(view==="pla
 
 // Horizontal profit bars, one per sport. Zero sits on a shared centre line so
 // losing sports read as losing at a glance instead of just "smaller".
+// The posted-plays record: what a follower could actually have bet (locked
+// before the game, graded at the posted price and stake).
+function _postedRecHTML(d){
+  var r=d&&d.record;if(!r)return "";
+  var n=(r.w||0)+(r.l||0),u=r.units||0;
+  var body=n?('<b>'+r.w+'\u2013'+r.l+'</b> \u00b7 <span class="'+(u>=0?"pos":"neg")+'">'+(u>=0?"+":"")+u.toFixed(2)+'u</span>'+(r.roi_pct!=null?' \u00b7 '+(r.roi_pct>=0?"+":"")+r.roi_pct+'% ROI':''))
+           :'First plays grading today';
+  return '<div class="chart-card pr-card"><div class="chart-h">Posted plays <span>since '+esc2(r.since||"")+' \u00b7 locked before the game, graded at the posted price</span></div>'+
+    '<div class="pr-line">'+body+(r.beat_close_pct!=null?' \u00b7 beat the close <b>'+r.beat_close_pct+'%</b> ('+r.clv_n+')':'')+'</div>'+
+    '<a class="hh-atsbtn" onclick="openPlays()">See today\u2019s plays \u203a</a></div>';}
 function profitBySportHTML(rows,minN){
   var pts=(rows||[]).filter(function(r){
     return r.sport!=="golf" && r.mature && r.units!=null && !isNaN(r.units);});
@@ -4052,6 +4062,7 @@ async function renderRecord(){
   let _pr=null;try{_pr=await getJSON("/api/props/record?days=30");}catch(e){}
   // against-the-spread record (its own metric — the spread version of the record)
   let _ats=null;try{_ats=await getJSON("/api/ats/official");}catch(e){}
+  let _pl=null;try{_pl=await getJSON("/api/plays");}catch(e){}
   let _atsAll=null;try{_atsAll=await getJSON("/api/ats");}catch(e){}
   const ws=wag.by_sport||{},accs=acc.by_sport||{},ov=acc.overall||{},wov=wag.overall||{};
   const minN=wag.min_sample||25;
@@ -4111,6 +4122,7 @@ async function renderRecord(){
   let h='<div class="rec-hero"><div class="rec-hero-u '+(hb.any?(hb.units>=0?'u-pos':'u-neg'):'')+'">'+heroBig+'</div>'+
     '<div class="rec-hero-sub">'+heroSub+'</div></div>'+
     '<div class="rec-note"><b>Every sport is graded in the market we recommend it in.</b> Football and basketball (NFL, NBA, college football &amp; basketball) are graded <b>against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and from Dec 5 only the plays we post before tip-off (LEAN or better). UFC, MLB, NHL and tennis are graded on <b>+EV moneyline wagers</b> at the posted price. A sport posts units once it clears '+minN+' graded plays. Straight-up accuracy is still shown for every sport.</div>'+
+    _postedRecHTML(_pl)+
     clvSummaryHTML(_res)+winRateTrendHTML(_res)+propModelHTML(_pr)+profitBySportHTML(rows,minN)+atsSectionHTML(_atsAll);
   rows.forEach(function(r){
     if(r.sport==="golf")return;  // golf removed from the record
@@ -4732,10 +4744,21 @@ function renderTransparency(){
     li(["Recent form (last ~10 results)","Fatigue and recent match/game load","Head-to-head history","Rest days between games","Injuries and key absences","Pitcher matchups (MLB)","The market's own implied probability"]));
   h+=sec("What you see on each game","<p>Every game gets a <b>Prediction Report</b>: the predicted winner, win probability, the model's confidence, an expected score, and \u2014 when a sportsbook line exists \u2014 the model's fair odds versus the market, the resulting edge, and a recommended bet. A bet is only recommended when the model genuinely beats the market price; otherwise it plainly says <i>no play</i>.</p>");
   h+=sec("Calibration","<p>Raw models tend to be <b>overconfident on favorites</b>. We measure this and correct for it \u2014 tennis probabilities, for example, are shrunk toward even so a stated 70% really means 70%. You can audit this yourself on the <b>Model Accuracy</b> page, which plots predicted probability against how often those picks actually win.</p>");
+  h+=sec("What counts as a play","<p>The model rates every game. Only a few become <b>posted plays</b>, and those are what our betting record is built on:</p>"+
+    li(["<b>A real price.</b> A sportsbook line between \u2212250 and +250 \u2014 no \u221240000 favorites, no lottery tickets.",
+        "<b>A real edge at that price.</b> 2 to 15 points of win (or cover) probability above what the price implies. Bigger \u201Cedges\u201D are almost always a stale line, so we skip them.",
+        "<b>The right market.</b> Spreads for football and basketball; moneylines for MLB, NHL, UFC and soccer. Tennis is paused until the model beats the closing line.",
+        "<b>Locked before the game.</b> Each play is stamped with the time it was posted and graded at that exact price and stake (quarter-Kelly, 1 unit = 1% of bankroll).",
+        "<b>Checked against the close.</b> Every play shows whether it beat the closing line \u2014 the fastest honest signal that an edge is real."]));
+  h+=sec("How the probabilities are calibrated","<p>Each sport is tuned against its own graded history, not a guess:</p>"+
+    li(["<b>Spread cover %</b> is shrunk sport by sport by how much the model\u2019s disagreement with the opening line has actually predicted covers (1,000+ graded games). NBA earns the least trust right now, college football and NFL the most.",
+        "<b>Moneylines</b> blend toward the market where the market has proven sharper (UFC 80%, NHL 60%).",
+        "<b>Player props</b> start from the books\u2019 consensus no-vig price and let the projection tilt it \u2014 graded props showed the line itself is the strongest single predictor.",
+        "<b>Soccer draws</b> are calibrated to real draw rates by how even a match is (9,215 matches, 7 leagues). The model calls a draw when a draw is the likeliest result."]));
   h+=sec("How performance is tracked","<p>This is where most \u201CAI picks\u201D sites quietly cheat. We don't.</p>"+
     li(["<b>Every settled pick is logged permanently.</b> Losses are never deleted.","<b>Track Record shows all-time prediction accuracy</b> for every sport \u2014 winners and losers alike.","<b>Football and basketball are graded against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and only plays posted before tip-off from Dec 5. <b>UFC, MLB, NHL and tennis units count only recommended +EV moneyline wagers</b>, not \u201Cbet every favorite.\u201D A sport only posts an ROI once it has 25+ graded plays, so a hot streak can't masquerade as a proven edge.","<b>Closing Line Value (CLV) is tracked.</b> Beating the closing line is the honest leading indicator that a model truly beats the market \u2014 it matters more than raw win rate.","Impossible or junk odds are excluded so they can't inflate the numbers."]));
   h+=sec("Where the data comes from",li(["ESPN public feeds \u2014 scores, team stats, injuries, officials, depth charts","api-tennis \u2014 live tennis fixtures, scores and odds","Jeff Sackmann's public ATP/WTA datasets \u2014 tennis match history for ratings","The Odds API \u2014 sportsbook lines for edge and CLV","League data for probable pitchers and lineups"]));
-  h+=sec("How often it updates","<p>Live games refresh continuously. Tennis ratings are rebuilt monthly from updated match data; team Elo ratings are rebuilt each season. Calibration and umpire tendencies build forward from live results \u2014 the model gets a little sharper the longer it runs.</p>");
+  h+=sec("How often it updates","<p>Live games refresh continuously. NBA ratings rebuild daily; college basketball and NHL team stats refresh daily; college football ratings weekly. Every pick is graded against the model\u2019s last read <b>before</b> the game \u2014 never a number recomputed after the result. Tennis ratings are rebuilt monthly from updated match data. Calibration and umpire tendencies build forward from live results \u2014 the model gets a little sharper the longer it runs.</p>");
   h+=sec("What we refuse to fake","<p>Honesty means saying what we <i>don't</i> have:</p>"+
     li(["<b>No \u201Csharp money\u201D or public betting %.</b> That requires paid data feeds; we won't invent it.","<b>No NBA/NFL referee tendencies.</b> There's no reliable free source, so we don't pretend to have one. (MLB umpire data is real and is used.)","Predictions are analytics, <b>not betting advice</b>, and no model wins every time."]));
   h+=sec("Changelog","<p>Model changes that move a number, newest first. The version in the header is the one running right now.</p>"+changelogHTML());

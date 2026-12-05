@@ -2336,3 +2336,5 @@ a{color:var(--gold)}
 .pl-sec{font-family:"Space Mono",monospace;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--clay-bright);margin-top:6px}
 .pl-sec span{color:var(--muted);text-transform:none;letter-spacing:0;font-family:inherit;margin-left:6px}
 .sport-tag:empty{display:none}
+.pr-card .pr-line{font-size:15px;color:var(--ink);margin:6px 0 4px}
+.pr-card .pr-line .pos{color:#3fd98a}.pr-card .pr-line .neg{color:#ef6a5b}
