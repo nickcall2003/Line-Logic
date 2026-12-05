@@ -36,39 +36,13 @@ def _norm(s: str) -> str:
     return "".join(c for c in (s or "").lower() if c.isalnum())
 
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-def _candidates():
-    seen, out = set(), []
-    for p in (_PATH, os.path.join(_HERE, "nfl_stats.json"), "/data/nfl_stats.json"):
-        if p and p not in seen:
-            seen.add(p)
-            out.append(p)
-    return out
-
-
 def _load():
-    """Load the BEST available stats file: a stale copy on the data volume
-    (NFL_STATS_PATH) must never shadow a fresher committed file. Picks the one
-    covering the most teams, then the most recently updated."""
     global _data
     if _data is None:
-        best = None
-        for p in _candidates():
-            try:
-                with open(p) as f:
-                    d = json.load(f)
-                key = (len(d.get("teams") or {}) >= 30, str(d.get("updated") or ""))
-                if best is None or key > best[0]:
-                    best = (key, d, p)
-            except Exception:
-                continue
-        if best:
-            _data = best[1]
-            print(f"[nfl] stats from {best[2]}: {len(_data.get('teams') or {})} teams, "
-                  f"updated {_data.get('updated')}")
-        else:
+        try:
+            with open(_PATH) as f:
+                _data = json.load(f)
+        except Exception:
             _data = {"teams": {}, "lg_off": 0.0, "lg_def": 0.0}
     return _data
 
