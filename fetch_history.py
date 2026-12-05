@@ -159,11 +159,11 @@ if TORVIK:
             except Exception:
                 raw = r.content
             try:
-                data = json.loads(raw)
+                json.loads(raw)
             except Exception:
                 continue
-            with open(f"shots/torvik/{key}.json", "w") as f:
-                json.dump(data, f)
+            with open(f"shots/torvik/{key}.json.gz", "wb") as f:
+                f.write(gzip.compress(raw))
             got += 1
             break
         time.sleep(0.25)
