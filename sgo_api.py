@@ -49,6 +49,44 @@ SGO_SOCCER = {
 }
 
 _events_cache = {}   # league -> (ts, [events])
+# The slate is also saved to the volume, so a deploy doesn't start cold: a cold
+# start used to fire every league at once, trip SGO's 429, and leave the boards
+# without prices for the 30-minute cooldown.
+_DISK_DIR = "/data" if os.path.isdir("/data") else None
+_DISK_MAX_AGE = int(os.environ.get("SGO_DISK_MAX_AGE", str(3 * 3600)))
+
+
+def _disk_file(league):
+    return os.path.join(_DISK_DIR, f"sgo_events_{league}.json") if _DISK_DIR else None
+
+
+def _disk_load(league):
+    fn = _disk_file(league)
+    if not fn:
+        return None
+    try:
+        import json
+        ts = os.path.getmtime(fn)
+        if time.time() - ts > _DISK_MAX_AGE:
+            return None
+        with open(fn) as f:
+            return (ts, json.load(f))
+    except Exception:
+        return None
+
+
+def _disk_save(league, events):
+    fn = _disk_file(league)
+    if not fn:
+        return
+    try:
+        import json
+        tmp = fn + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(events, f, separators=(",", ":"))
+        os.replace(tmp, fn)
+    except Exception as ex:
+        print(f"[sgo] disk save {league} failed: {ex}")
 _cooldown_until = 0.0
 SGO_COOLDOWN = int(os.environ.get("SGO_COOLDOWN_SECONDS", "1800"))  # back off 30 min on 429
 
@@ -118,6 +156,10 @@ def _league_events(league):
     league per CACHE_TTL, reused for every game in that window. Honors a 429
     cooldown so we don't keep hammering SGO when it's rate-limited."""
     c = _events_cache.get(league)
+    if c is None:
+        c = _disk_load(league)
+        if c is not None:
+            _events_cache[league] = c
     if c and time.time() - c[0] < CACHE_TTL:
         return c[1]
     if time.time() < _cooldown_until:        # in 429 backoff — serve stale/empty
@@ -134,6 +176,7 @@ def _league_events(league):
         r.raise_for_status()
         events = (r.json() or {}).get("data") or []
         _events_cache[league] = (time.time(), events)
+        _disk_save(league, events)
         return events
     except Exception as ex:
         print(f"[sgo] events {league} failed: {ex}")
