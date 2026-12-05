@@ -24,9 +24,10 @@ on:
     # NFL — Tue mornings (after Mon-night games settle), Sep through early Feb
     - cron: "0 13 * 9-12 2"
     - cron: "0 13 1-14 1-2 2"
-    # NCAAB — Mon mornings, Nov through early Apr
-    - cron: "0 12 * 11-12 1"
-    - cron: "0 12 * 1-4 1"
+    # NCAAB — DAILY, Nov through early Apr (college hoops ratings move fast;
+    # a week-old file was always behind the market). 11:00 UTC = 5am CT.
+    - cron: "0 11 * 11-12 *"
+    - cron: "0 11 * 1-4 *"
   workflow_dispatch:      # the "Run workflow" button — build on demand anytime
 
 # Let the job push the regenerated JSON back to the repo.
