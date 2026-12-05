@@ -4762,6 +4762,7 @@ def _build_parlays(target):
     """Build (but do NOT persist) the day's parlays from the best plays."""
     try:
         plays = [dict(p) for p in _gather_plays(target)]
+        plays = [p for p in plays if _as_spread_play(p)]   # spreads for football/hoops
     except Exception as e:
         print(f"[parlays] gather failed: {e}")
         return []
@@ -4771,21 +4772,27 @@ def _build_parlays(target):
             _enrich_odds(p)
         except Exception:
             pass
-        prob = p.get("prob")
-        if prob is None or prob < 0.5 or prob > 0.97:
+        # Legs must be bettable value: a real market price and a positive edge
+        # at it (Dec 2026: legs used to include model-priced, no-market chalk).
+        if not _is_value_play(p):
+            continue
+        prob = p.get("cal_prob") or p.get("prob")
+        if prob is None or prob > 0.97:
             continue
         odds = p.get("market_odds")
-        priced = "market" if odds is not None else "model"
-        if odds is None:
-            odds = p.get("fair_odds")
+        priced = "market"
         if odds is None:
             continue
         if int(odds) < PARLAY_LEG_FLOOR:
             continue                          # too chalky to add value
         edge = p.get("edge_pct")
+        _ap = p.get("ats") or {}
         cands.append({
             "sport": p["sport"], "game_id": str(p.get("id")),
             "league": p.get("league"),
+            "kind": "spread" if p.get("kind") == "spread" else "moneyline",
+            "ats_side": _ap.get("side") if p.get("kind") == "spread" else None,
+            "ats_line": _ap.get("line") if p.get("kind") == "spread" else None,
             "match": p.get("match", ""), "pick": p.get("pick", ""),
             "odds": int(odds), "prob": round(prob, 3),
             "edge": edge, "priced": priced, "event_time": p.get("event_time"),
@@ -4904,6 +4911,22 @@ def _save_slips(target, parlays):
         print(f"[parlays] save failed: {e}")
 
 
+def _parlay_spread_leg(db, L):
+    """A settled spread leg as a PickResult-like object (correct / push), or None."""
+    from models import ATSResult
+    from types import SimpleNamespace
+    r = db.query(ATSResult).filter_by(sport=L.get("sport"), ref=str(L.get("game_id"))).first()
+    side, line = L.get("ats_side"), L.get("ats_line")
+    if r is None or side not in ("home", "away") or line is None:
+        return None
+    mg = r.actual_margin if side == "home" else -r.actual_margin
+    d = mg + float(line)
+    if d == 0:
+        return SimpleNamespace(sport=L.get("sport"), correct=False, actual="canceled", predicted=side)
+    return SimpleNamespace(sport=L.get("sport"), correct=d > 0, actual=side if d > 0 else "other",
+                           predicted=side)
+
+
 def _settle_parlays():
     """Grade pending slips once every leg has a settled game result. Soccer legs
     are graded on demand here (other sports settle via their own boards)."""
@@ -4998,11 +5021,15 @@ def _settle_parlays():
                     legs = json.loads(slip.legs_json).get("legs", [])
                 except Exception:
                     continue
-                rows = [res.get((L.get("sport"), str(L.get("game_id")))) for L in legs]
+                rows = []
+                for L in legs:
+                    if L.get("kind") == "spread":
+                        rows.append(_parlay_spread_leg(db, L))
+                    else:
+                        rows.append(res.get((L.get("sport"), str(L.get("game_id")))))
                 if not rows or any(r is None for r in rows):
                     continue                       # not fully settled yet
-                # soccer draws are pushes: the leg is voided, the slip pays on the
-                # remaining legs (draws never sink a parlay).
+                # pushes (and canceled games) void the leg; the slip pays on the rest
                 live = [(L, r) for L, r in zip(legs, rows) if not _is_push(r)]
                 if not live:                       # every leg pushed -> void slip
                     slip.result = "push"
