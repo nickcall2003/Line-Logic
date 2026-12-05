@@ -27,14 +27,21 @@ import espn_provider as _ep
 
 # --- per-position value, in Elo points, if the player is fully OUT -----------
 _POS = {
-    "nfl": {"QB": 190, "RB": 38, "WR": 42, "TE": 26, "LT": 28, "RT": 22, "OT": 24,
-            "G": 16, "OG": 16, "C": 20, "OL": 18, "DE": 34, "EDGE": 34, "DT": 26,
-            "NT": 20, "LB": 22, "ILB": 22, "OLB": 24, "CB": 34, "S": 24, "FS": 24,
-            "SS": 24, "DB": 24, "K": 8, "P": 5, "LS": 3, "FB": 10, "_": 18},
+    # Football: the QB is the one position that moves a line by a touchdown-ish
+    # amount, and only if he is the STARTER (see _QB_SHARE). Everyone else is worth
+    # roughly half a point to a point and a half, and their total is capped
+    # (_OTHER_CAP) so a long injury list can't swing a game by 10 points.
+    "nfl": {"QB": 190, "RB": 14, "WR": 18, "TE": 10, "LT": 14, "RT": 10, "OT": 12,
+            "G": 6, "OG": 6, "C": 8, "OL": 7, "DE": 14, "EDGE": 14, "DT": 10,
+            "NT": 8, "LB": 8, "ILB": 8, "OLB": 10, "CB": 14, "S": 9, "FS": 9,
+            "SS": 9, "DB": 9, "K": 4, "P": 2, "LS": 1, "FB": 3, "_": 7},
     "nba": {"PG": 55, "SG": 50, "SF": 50, "PF": 48, "C": 50, "G": 52, "F": 49, "_": 45},
-    "nhl": {"G": 110, "C": 32, "LW": 28, "RW": 28, "D": 26, "F": 28, "_": 26},
-    "ncaaf": {"QB": 150, "RB": 28, "WR": 30, "TE": 18, "DE": 24, "EDGE": 24,
-              "CB": 24, "S": 18, "LB": 16, "OL": 14, "K": 6, "_": 14},
+    # Hockey: the starting goalie is already in the NHL model (probable starter's
+    # save %), so an injured goalie here is mostly a backup. Skaters are small:
+    # even a star is a few percent of win probability.
+    "nhl": {"G": 8, "C": 10, "LW": 9, "RW": 9, "D": 9, "F": 9, "_": 8},
+    "ncaaf": {"QB": 150, "RB": 10, "WR": 12, "TE": 7, "DE": 10, "EDGE": 10,
+              "CB": 10, "S": 7, "LB": 6, "OL": 6, "K": 3, "_": 6},
     "ncaab": {"G": 45, "F": 42, "C": 44, "_": 40},
     "wncaab": {"G": 45, "F": 42, "C": 44, "_": 40},
     # baseball: pitching dominates and the starter is handled elsewhere, so keep
@@ -42,6 +49,11 @@ _POS = {
     "mlb": {"SP": 22, "P": 12, "RP": 10, "C": 16, "1B": 14, "2B": 14, "3B": 14,
             "SS": 16, "LF": 14, "CF": 16, "RF": 14, "DH": 14, "OF": 14, "IF": 13, "_": 12},
 }
+# Cap on everything except the QB, per team (Elo pts).
+_OTHER_CAP = {"nfl": 70.0, "ncaaf": 60.0}
+_QB_SPORTS = ("nfl", "ncaaf")
+_QB_SHARE = {}                  # sport -> {normalized QB name: share of team pass attempts vs its top QB}
+_QB_UNKNOWN = 0.1               # QB with no passes this season = a backup
 
 # ESPN injuries endpoints for sports NOT in espn_provider.SCOREBOARD
 _EXTRA_URL = {
@@ -57,7 +69,7 @@ _STATUS = {
     "active": 0.0,
 }
 
-_MAX_TEAM = {"mlb": 80.0, "nba": 170.0, "wnba": 170.0}   # everything else below
+_MAX_TEAM = {"mlb": 80.0, "nba": 170.0, "wnba": 170.0, "nhl": 70.0}   # everything else below
 _MAX_DEFAULT = 230.0
 
 # --- how long an absence has already been "priced in" by the team rating -------
@@ -114,9 +126,69 @@ def _status_factor(s):
     return 0.3
 
 
+def load_qb(sport):
+    import json
+    try:
+        with open(f"/data/{sport}_qb.json") as f:
+            _QB_SHARE[sport] = {k: float(v) for k, v in (json.load(f).get("qb") or {}).items()}
+    except Exception:
+        _QB_SHARE[sport] = {}
+    return len(_QB_SHARE.get(sport) or {})
+
+
+def build_qb(sport="nfl", season=None):
+    """Who actually starts at QB: each QB's season pass attempts as a share of his
+    team's busiest QB. Writes /data/{sport}_qb.json. Returns (n, season)."""
+    import datetime as _dt, json
+    lg = {"nfl": "nfl", "ncaaf": "college-football"}.get(sport)
+    if not lg:
+        return 0, None
+    t = _dt.date.today()
+    yr = season or (t.year if t.month >= 8 else t.year - 1)
+    url = f"https://site.web.api.espn.com/apis/common/v3/sports/football/{lg}/statistics/byathlete"
+    rows = []
+    for page in range(1, 5):
+        d = _ep._get(url, {"region": "us", "lang": "en", "isqualified": "false", "page": page,
+                           "limit": 100, "category": "offense:passing",
+                           "sort": "passing.passingYards:desc", "season": yr, "seasontype": 2})
+        aths = d.get("athletes") or []
+        for r in aths:
+            a = r.get("athlete") or {}
+            att = None
+            for c in (r.get("categories") or []):
+                if c.get("name") == "passing":
+                    v = c.get("values") or []
+                    att = v[1] if len(v) > 1 else None
+            team = a.get("teamShortName") or ((a.get("teams") or [{}])[0].get("abbreviation"))
+            if a.get("displayName") and att is not None and team:
+                rows.append((_norm(a["displayName"]), str(team).upper(), float(att or 0)))
+        pg = d.get("pagination") or {}
+        if not aths or page >= int(pg.get("pages") or 1):
+            break
+    top = {}
+    for n, tm, att in rows:
+        top[tm] = max(top.get(tm, 0.0), att)
+    qb = {n: round(max(_QB_UNKNOWN, min(1.0, att / top[tm])) if top.get(tm) else _QB_UNKNOWN, 3)
+          for n, tm, att in rows}
+    if len(qb) >= 20:
+        with open(f"/data/{sport}_qb.json", "w") as f:
+            json.dump({"sport": sport, "season": yr, "qb": qb}, f)
+        _QB_SHARE[sport] = qb
+    return len(qb), yr
+
+
 def _player_value(sport, pos, status, name=None):
     table = _POS.get(sport, {})
     base = table.get((pos or "").upper(), table.get("_", 25))
+    if sport in _QB_SPORTS and (pos or "").upper() == "QB":
+        qm = _QB_SHARE.get(sport)
+        if qm is None:
+            load_qb(sport)
+            qm = _QB_SHARE.get(sport)
+        # Without the starter map, assume a listed QB is a backup unless he's the
+        # only thing we know -- a half-weight hedge.
+        share = (qm.get(_norm(name), _QB_UNKNOWN) if qm else 0.5)
+        return base * _status_factor(status) * share
     mult = 1.0
     um = _USAGE.get(sport)
     if um is None:                      # lazy-load once per process
@@ -216,6 +288,7 @@ def _build(sport):
         tabbr = (team.get("abbreviation") or blk.get("abbreviation")
                  or ath_team.get("abbreviation") or "")
         pen = 0.0
+        other = 0.0
         notable = []
         for it in items:
             ath = it.get("athlete") or {}
@@ -228,8 +301,12 @@ def _build(sport):
                 continue
             aw, days_out = _age_weight(sport, ath.get("displayName") or "", it.get("date"))
             val *= aw
+            if sport in _OTHER_CAP and pos.upper() != "QB":
+                room = max(0.0, _OTHER_CAP[sport] - other)
+                val = min(val, room)
+                other += val
             pen += val
-            if val >= 12:
+            if val >= {"nhl": 5, "nfl": 8, "ncaaf": 8}.get(sport, 12):
                 notable.append({"name": ath.get("displayName", "?"), "pos": pos,
                                 "status": status, "impact": round(val),
                                 "days": days_out, "priced_in": round(1 - aw, 2)})

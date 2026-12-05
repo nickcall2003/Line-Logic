@@ -1244,6 +1244,17 @@ async def lifespan(app: FastAPI):
                         print(f"[injuries] nba usage rebuilt: {getattr(r, 'body', b'')[:120]}")
                 except Exception as e:
                     print(f"[injuries] usage rebuild failed: {e}")
+                # NFL starting-QB map (an injured backup QB costs nothing).
+                try:
+                    import injuries as _injm
+                    qp = "/data/nfl_qb.json"
+                    qage = (_t.time() - os.path.getmtime(qp)) / 3600.0 if os.path.exists(qp) else None
+                    if qage is None or qage > 20:
+                        n, yr = _injm.build_qb("nfl")
+                        _injm.reload("nfl")
+                        print(f"[injuries] nfl QB map: {n} QBs ({yr})")
+                except Exception as e:
+                    print(f"[injuries] nfl QB map failed: {e}")
                 # (Best Bets warming lives in its own faster loop below.)
                 # NHL goals for/against: refresh from the NHL public API daily
                 # in season (the committed file dated from June 2026).
@@ -2155,6 +2166,22 @@ def rest_diag(sport: str = "nba", date: str = ""):
         import traceback
         return JSONResponse({"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()[-700:]},
                             status_code=500)
+
+
+@app.get("/api/injuries/qb/build")
+def injuries_qb_build(sport: str = "nfl", confirm: str = ""):
+    """Rebuild the starting-QB share map for football injury weights."""
+    if confirm != "yes":
+        return JSONResponse({"note": "append ?confirm=yes", "supported": ["nfl", "ncaaf"]})
+    try:
+        import injuries
+        n, yr = injuries.build_qb((sport or "nfl").lower())
+        injuries.reload((sport or "nfl").lower())
+        top = sorted((injuries._QB_SHARE.get(sport) or {}).items(), key=lambda kv: -kv[1])
+        return JSONResponse({"sport": sport, "qbs": n, "season": yr,
+                             "backups": [k for k, v in top if v < 0.5][:20]})
+    except Exception as e:
+        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=500)
 
 
 @app.get("/api/injuries/diag")
