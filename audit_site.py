@@ -81,8 +81,14 @@ async def run(prof, ctx_kw):
             if "/api/" in r.url and r.status >= 400:
                 bad_api.append(f"{r.status} {r.url.replace(BASE, '')[:120]}")
         page.on("response", on_resp)
-        await page.goto(BASE, wait_until="networkidle", timeout=90000)
-        await page.wait_for_function("() => typeof openPlays === 'function'", timeout=60000)
+        for attempt in range(6):
+            try:
+                await page.goto(BASE, wait_until="networkidle", timeout=90000)
+                await page.wait_for_function("() => typeof openPlays === 'function'", timeout=45000)
+                break
+            except Exception as e:
+                print("load retry", attempt, str(e)[:120])
+                await page.wait_for_timeout(30000)
         await page.wait_for_timeout(4000)
         for name, js in MENU:
             try:
