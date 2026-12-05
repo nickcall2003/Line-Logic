@@ -26,10 +26,15 @@ from __future__ import annotations
 import math
 import re
 
-# multiplicative bias on the raw projection (actual/projection on priced props)
-BIAS = {"default": 0.93}
-# weight on the model vs the book line after bias removal (0 = pure line)
-MODEL_WEIGHT = 0.5
+# Fit Dec 2026 on 5,613 graded, PRICED book props (/api/props/calib): the book
+# line alone beat the raw projection on log-loss for every family (points
+# 0.693 vs 0.966). Best weights were ~0 for points/rebounds and 0.25 for
+# assists, so the projection only TILTS the market here — shrunk further for
+# safety. The edge left is mostly real price: the best book vs the consensus
+# no-vig fair price (line shopping), plus that small model tilt.
+BIAS = {"assists": 1.04, "default": 1.0}
+MODEL_WEIGHT = 0.25
+WEIGHT = {"points": 0.15, "rebounds": 0.10, "assists": 0.30, "threes": 0.20}
 # outcome spread as a fraction of the mean, by stat family
 CV = {"points": 0.30, "rebounds": 0.40, "assists": 0.45, "threes": 0.60,
       "pra": 0.26, "pr": 0.28, "pa": 0.28, "ra": 0.35,
@@ -83,8 +88,9 @@ def _poisson_over(lam, line):
 
 
 def calibrated_mean(proj, line, stat=None, bias=None, weight=None):
-    b = BIAS.get(stat_family(stat), BIAS["default"]) if bias is None else bias
-    w = MODEL_WEIGHT if weight is None else weight
+    fam = stat_family(stat)
+    b = BIAS.get(fam, BIAS["default"]) if bias is None else bias
+    w = WEIGHT.get(fam, MODEL_WEIGHT) if weight is None else weight
     return line + w * (float(proj) * b - line)
 
 
@@ -118,27 +124,37 @@ def no_vig(over_odds, under_odds):
     return 0.5, 0.5
 
 
-def evaluate(proj, line, stat=None, over_odds=None, under_odds=None):
-    """Best side for one prop: dict(side, p, edge_pp, fair_over, mean) or None."""
+def evaluate(proj, line, stat=None, over_odds=None, under_odds=None,
+             over_best=None, under_best=None):
+    """Best side for one prop. Fair probability = the consensus no-vig price,
+    tilted by the calibrated projection; edge = that probability minus the
+    implied probability of the BEST available price on the side.
+    Returns dict(side, p, p_over, edge_pp, mean, odds) or None."""
     try:
         proj, line = float(proj), float(line)
     except (TypeError, ValueError):
         return None
-    mean = calibrated_mean(proj, line, stat)
-    po = p_over(mean, line, stat)
     nvo, nvu = no_vig(over_odds, under_odds)
-    eo, eu = po - nvo, (1 - po) - nvu
+    mean = calibrated_mean(proj, line, stat)
+    # the model tilt is applied around the market's own fair probability
+    tilt = p_over(mean, line, stat) - p_over(line, line, stat)
+    po = max(0.02, min(0.98, nvo + tilt))
+    io = implied(over_best if over_best is not None else over_odds) or nvo * 1.045
+    iu = implied(under_best if under_best is not None else under_odds) or nvu * 1.045
+    eo, eu = po - io, (1 - po) - iu
     side = "OVER" if eo >= eu else "UNDER"
     edge = eo if side == "OVER" else eu
     return {"side": side, "p": round(po if side == "OVER" else 1 - po, 3),
             "p_over": round(po, 3), "edge_pp": round(100 * edge, 1),
-            "mean": round(mean, 2), "odds": over_odds if side == "OVER" else under_odds}
+            "mean": round(mean, 2),
+            "odds": (over_best if over_best is not None else over_odds) if side == "OVER"
+            else (under_best if under_best is not None else under_odds)}
 
 
 def value_score(edge_pp, matchup=None):
-    """0-100 bet quality. 50 = no edge; each point of edge ~ 4.5 score points;
-    a small matchup tilt (opportunity percentile) breaks ties."""
-    s = 50.0 + 4.5 * float(edge_pp)
+    """0-100 bet quality at the best price. 50 = break-even after the vig;
+    each point of edge ~ 5 score points; a small matchup tilt breaks ties."""
+    s = 50.0 + 5.0 * float(edge_pp)
     if matchup is not None:
         s += 0.08 * (float(matchup) - 50.0)
     return round(max(1.0, min(99.0, s)), 1)
@@ -186,9 +202,8 @@ def rescore_cards(cards, props, sport=None):
                         continue
                     if not any(w in lab for w in want) or p.get("line") is None:
                         continue
-                    oo = p.get("over_best_odds", p.get("over_odds"))
-                    uo = p.get("under_best_odds", p.get("under_odds"))
-                    ev = evaluate(val, p["line"], key, oo, uo)
+                    ev = evaluate(val, p["line"], key, p.get("over_odds"), p.get("under_odds"),
+                                  p.get("over_best_odds"), p.get("under_best_odds"))
                     if ev and (best is None or ev["edge_pp"] > best["edge_pp"]):
                         best = dict(ev, stat=key, label=p.get("label") or key, line=p["line"],
                                     book=(p.get("over_book") if ev["side"] == "OVER" else p.get("under_book")))
