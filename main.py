@@ -3153,7 +3153,7 @@ def _snapshot_odds(sport, ref, side, odds, prob=None, subcat=None, gate=None,
 # record is kept but no longer the headline. UFC/MLB/tennis/soccer stay on the
 # moneyline (no meaningful spread market). The ats_pick below is the exact play
 # the ATS record grades: the model's side vs the OPENING spread.
-ATS_SPORTS = ("nba", "nfl", "ncaab", "ncaaf", "nhl", "wnba")
+ATS_SPORTS = ("nba", "nfl", "ncaab", "ncaaf", "wnba")   # NHL: puck line isn't a -110 market
 _ATS_SIGMA = {"nba": 11.5, "wnba": 11.0, "ncaab": 12.0, "nfl": 13.0,
               "ncaaf": 16.0, "nhl": 1.9}
 ATS_BREAKEVEN = 0.5238          # -110 juice

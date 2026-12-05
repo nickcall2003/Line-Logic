@@ -1423,7 +1423,7 @@ function teamFiltered(){return teamGames.filter(g=>{if(tabMode==="live")return g
 // Team sports are recommended and graded against the SPREAD (the model's side vs
 // the opening line, flat 1u at -110). Their moneyline record is still kept, but
 // it is no longer the headline. UFC / MLB / tennis / soccer stay moneyline.
-var ATS_SPORTS={nba:1,nfl:1,ncaab:1,ncaaf:1,nhl:1,wnba:1};
+var ATS_SPORTS={nba:1,nfl:1,ncaab:1,ncaaf:1,wnba:1};   // NHL: puck line is ~-200, so hockey stays on the moneyline
 var ATS_MIN_GRADED=25;
 function isAtsSport(sp){return !!ATS_SPORTS[sp];}
 function atsUnits(b){return b?Math.round(((b.covers||0)*0.909-(b.no_covers||0))*100)/100:null;}
@@ -3469,7 +3469,7 @@ function profitBySportHTML(rows,minN){
       '<span class="pb-val '+(pos?"pos":"neg")+'">'+(pos?"+":"")+r.units.toFixed(2)+'u</span>'+
       '</div>';}).join("");
   return '<div class="chart-card">'+
-    '<div class="chart-h">Profit by sport <span>net units \u00b7 team sports ATS, others moneyline</span></div>'+
+    '<div class="chart-h">Profit by sport <span>net units \u00b7 football &amp; hoops ATS, others moneyline</span></div>'+
     '<div class="pb-wrap">'+bars+'</div>'+
     '<div class="chart-foot">Only sports past '+minN+' graded wagers appear \u2014 small samples aren\u2019t a track record.</div>'+
     '</div>';
@@ -3566,7 +3566,7 @@ function clvSummaryHTML(res){
 function atsSectionHTML(ats){
   if(!ats||!ats.by_sport)return "";
   var bs=ats.by_sport;
-  var keys=Object.keys(bs).filter(function(k){return (bs[k].graded||0)>=10;});
+  var keys=Object.keys(bs).filter(function(k){return isAtsSport(k)&&(bs[k].graded||0)>=10;});
   if(!keys.length)return "";
   function U(b){return (b.covers||0)*0.909-(b.no_covers||0);}   // flat 1u @ -110
   var sg=function(u){return (u>0?"+":"")+u.toFixed(2)+"u";};
@@ -3580,7 +3580,9 @@ function atsSectionHTML(ats){
       '<div class="rec-row-sub"><span class="rec-rec">'+b.record+' ATS</span>'+
       '<span class="rec-roi">'+(b.ats_pct!=null?b.ats_pct+'% cover':'')+' · '+b.graded+' graded</span></div></div>';
   }).join("");
-  var ov=ats.overall||{},ovU=(ov.covers||0)*0.909-(ov.no_covers||0);
+  var ov={covers:0,no_covers:0,pushes:0,graded:0};keys.forEach(function(k){var b=bs[k];ov.covers+=b.covers||0;ov.no_covers+=b.no_covers||0;ov.pushes+=b.pushes||0;ov.graded+=b.graded||0;});
+  ov.ats_pct=ov.graded?Math.round(1000*ov.covers/ov.graded)/10:null;ov.record=ov.covers+'-'+ov.no_covers+(ov.pushes?'-'+ov.pushes:'');
+  var ovU=(ov.covers||0)*0.909-(ov.no_covers||0);
   return '<div class="chart-card">'+
     '<div class="chart-h">Model side on every game <span>diagnostic \u2014 flat 1u at \u2212110, not the official record</span></div>'+
     '<div class="clv-big '+(ovU>=0?"pos":"neg")+'">'+sg(ovU)+'</div>'+
@@ -3592,7 +3594,7 @@ function atsSectionHTML(ats){
 }
 
 // ===== Public ATS results log — the scrollable proof-of-work feed =====
-var ATSLOG_SPORTS=[["","All"],["nfl","NFL"],["ncaaf","CFB"],["nba","NBA"],["ncaab","CBB"],["nhl","NHL"],["mlb","MLB"]];
+var ATSLOG_SPORTS=[["","All"],["nfl","NFL"],["ncaaf","CFB"],["nba","NBA"],["ncaab","CBB"]];
 var _atsLogSport="",_atsLogResult="";
 function openATSLog(){view="atslog";if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
@@ -4069,14 +4071,14 @@ async function renderRecord(){
   const hb=headlineBook(_ats,wag,tours);
   const heroBig=hb.any?sg(hb.units):(tPct+'%');
   const heroSub=hb.any
-    ?((hb.ats.sports.length?'Spread '+hb.ats.w+'-'+hb.ats.l+' ATS'+(hb.ats.pct!=null?' ('+hb.ats.pct+'%)':'')+' on team sports':'')+
+    ?((hb.ats.sports.length?'Spread '+hb.ats.w+'-'+hb.ats.l+' ATS'+(hb.ats.pct!=null?' ('+hb.ats.pct+'%)':'')+' on football &amp; basketball':'')+
       (hb.ats.sports.length&&hb.ml.sports.length?' &middot; ':'')+
       (hb.ml.sports.length?'Moneyline '+hb.ml.w+'-'+hb.ml.l+' on '+mlSportsLabel(hb.ml.sports):'')+
       (hb.roi!=null?' &middot; '+(hb.roi>=0?'+':'')+hb.roi+'% ROI':''))
     :(tW+'-'+tL+' all-time across '+rows.length+' sports'+(hasU?' &middot; '+sg(tU)+' on graded wagers':''));
   let h='<div class="rec-hero"><div class="rec-hero-u '+(hb.any?(hb.units>=0?'u-pos':'u-neg'):'')+'">'+heroBig+'</div>'+
     '<div class="rec-hero-sub">'+heroSub+'</div></div>'+
-    '<div class="rec-note"><b>Every sport is graded in the market we recommend it in.</b> Team sports (NFL, NBA, college football &amp; basketball, NHL) are graded <b>against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and from Dec 5 only the plays we post before tip-off (LEAN or better). UFC, MLB and tennis are graded on <b>+EV moneyline wagers</b> at the posted price. A sport posts units once it clears '+minN+' graded plays. Straight-up accuracy is still shown for every sport.</div>'+
+    '<div class="rec-note"><b>Every sport is graded in the market we recommend it in.</b> Football and basketball (NFL, NBA, college football &amp; basketball) are graded <b>against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and from Dec 5 only the plays we post before tip-off (LEAN or better). UFC, MLB, NHL and tennis are graded on <b>+EV moneyline wagers</b> at the posted price. A sport posts units once it clears '+minN+' graded plays. Straight-up accuracy is still shown for every sport.</div>'+
     clvSummaryHTML(_res)+winRateTrendHTML(_res)+propModelHTML(_pr)+profitBySportHTML(rows,minN)+atsSectionHTML(_atsAll);
   rows.forEach(function(r){
     if(r.sport==="golf")return;  // golf removed from the record
@@ -4618,7 +4620,7 @@ function renderTransparency(){
   h+=sec("What you see on each game","<p>Every game gets a <b>Prediction Report</b>: the predicted winner, win probability, the model's confidence, an expected score, and \u2014 when a sportsbook line exists \u2014 the model's fair odds versus the market, the resulting edge, and a recommended bet. A bet is only recommended when the model genuinely beats the market price; otherwise it plainly says <i>no play</i>.</p>");
   h+=sec("Calibration","<p>Raw models tend to be <b>overconfident on favorites</b>. We measure this and correct for it \u2014 tennis probabilities, for example, are shrunk toward even so a stated 70% really means 70%. You can audit this yourself on the <b>Model Accuracy</b> page, which plots predicted probability against how often those picks actually win.</p>");
   h+=sec("How performance is tracked","<p>This is where most \u201CAI picks\u201D sites quietly cheat. We don't.</p>"+
-    li(["<b>Every settled pick is logged permanently.</b> Losses are never deleted.","<b>Track Record shows all-time prediction accuracy</b> for every sport \u2014 winners and losers alike.","<b>Team sports are graded against the spread</b> \u2014 the model\u2019s side vs the opening line, flat 1u at \u2212110 on every game. <b>UFC, MLB and tennis units count only recommended +EV moneyline wagers</b>, not \u201Cbet every favorite.\u201D A sport only posts an ROI once it has 25+ graded plays, so a hot streak can't masquerade as a proven edge.","<b>Closing Line Value (CLV) is tracked.</b> Beating the closing line is the honest leading indicator that a model truly beats the market \u2014 it matters more than raw win rate.","Impossible or junk odds are excluded so they can't inflate the numbers."]));
+    li(["<b>Every settled pick is logged permanently.</b> Losses are never deleted.","<b>Track Record shows all-time prediction accuracy</b> for every sport \u2014 winners and losers alike.","<b>Football and basketball are graded against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and only plays posted before tip-off from Dec 5. <b>UFC, MLB, NHL and tennis units count only recommended +EV moneyline wagers</b>, not \u201Cbet every favorite.\u201D A sport only posts an ROI once it has 25+ graded plays, so a hot streak can't masquerade as a proven edge.","<b>Closing Line Value (CLV) is tracked.</b> Beating the closing line is the honest leading indicator that a model truly beats the market \u2014 it matters more than raw win rate.","Impossible or junk odds are excluded so they can't inflate the numbers."]));
   h+=sec("Where the data comes from",li(["ESPN public feeds \u2014 scores, team stats, injuries, officials, depth charts","api-tennis \u2014 live tennis fixtures, scores and odds","Jeff Sackmann's public ATP/WTA datasets \u2014 tennis match history for ratings","The Odds API \u2014 sportsbook lines for edge and CLV","League data for probable pitchers and lineups"]));
   h+=sec("How often it updates","<p>Live games refresh continuously. Tennis ratings are rebuilt monthly from updated match data; team Elo ratings are rebuilt each season. Calibration and umpire tendencies build forward from live results \u2014 the model gets a little sharper the longer it runs.</p>");
   h+=sec("What we refuse to fake","<p>Honesty means saying what we <i>don't</i> have:</p>"+
@@ -4632,8 +4634,8 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"3.4", date:"2026-12-05", items:[
-    "Team sports now lead with the spread. Every NFL, NBA, college football &amp; basketball and NHL game shows the model\u2019s spread pick, its cover probability and the verdict against \u2212110 juice \u2014 and the record, units and share cards for those sports are graded against the spread (vs the opening line, flat 1u at \u2212110).",
-    "UFC, MLB and tennis stay on the moneyline, where they\u2019re actually bet. Straight-up records for team sports are still shown, just no longer the headline.",
+    "Team sports now lead with the spread. Every NFL, NBA, college football &amp; basketball game shows the model\u2019s spread pick, its cover probability and the verdict against \u2212110 juice \u2014 and the record, units and share cards for those sports are graded against the spread (vs the opening line, flat 1u at \u2212110).",
+    "UFC, MLB, NHL and tennis stay on the moneyline, where they\u2019re actually bet (hockey\u2019s puck line is priced near \u2212200, not \u2212110). Straight-up records for team sports are still shown, just no longer the headline.",
   ]},
   {v:"3.3", date:"2026-07-24", items:[
     "Win Totals now layer injuries and strength-of-schedule on top of the rating model \u2014 an opponent missing a key player shifts that game\u2019s projection, and each team shows whether its slate is hard or soft.",
@@ -5322,7 +5324,7 @@ function homeHeroHTML(ov){
   var sU=hb.ats.units,mU=hb.ml.units;
   var diff='<div class="hh-diff">'+
     (hb.ats.sports.length?drow('Spread', hb.ats.w.toLocaleString()+'–'+hb.ats.l.toLocaleString(), (sU>=0?'pos':'neg'),
-         (hb.ats.pct!=null?hb.ats.pct+'% cover · ':'')+((sU>=0?'+':'')+sU+'u')+' · team sports'):
+         (hb.ats.pct!=null?hb.ats.pct+'% cover · ':'')+((sU>=0?'+':'')+sU+'u')+' · football & hoops'):
       (atsRec?drow('Spread', atsRec, (atsU!=null?(atsU>=0?'pos':'neg'):''), atsSub):''))+
     (hb.ml.sports.length?drow('Moneyline', hb.ml.w.toLocaleString()+'–'+hb.ml.l.toLocaleString(), (mU>=0?'pos':'neg'),
          ((mU>=0?'+':'')+mU+'u')+' · '+mlSportsLabel(hb.ml.sports)):'')+
@@ -5394,7 +5396,7 @@ function heroProofHTML(ov){
   if(hb.any){
     // Every sport in its primary market: team sports against the spread,
     // UFC / MLB / tennis on the moneyline.
-    if(hb.ats.sports.length)lines+=leader("SPREAD \u00b7 TEAM SPORTS", hb.ats.w+'\u2013'+hb.ats.l, "big "+(hb.ats.w>=hb.ats.l?'pos':''),
+    if(hb.ats.sports.length)lines+=leader("SPREAD \u00b7 FOOTBALL & HOOPS", hb.ats.w+'\u2013'+hb.ats.l, "big "+(hb.ats.w>=hb.ats.l?'pos':''),
       (hb.ats.pct!=null?hb.ats.pct+'% cover vs the opening line':''));
     if(hb.ml.sports.length)lines+=leader("MONEYLINE", hb.ml.w+'\u2013'+hb.ml.l, (hb.ml.units>=0?'pos':''), mlSportsLabel(hb.ml.sports));
     lines+=leader("NET UNITS", (hb.units>=0?'+':'')+hb.units+'u', hb.units>=0?'pos':'neg',

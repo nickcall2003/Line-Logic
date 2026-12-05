@@ -198,13 +198,17 @@ def record(db, sport=None, days=None, subcat=None):
 # From Dec 5 it grades only plays posted in advance (ats_plays). The official
 # record is exactly what was published at the time — nothing re-graded.
 OFFICIAL_CUTOVER = dt.datetime(2026, 12, 5, 12, 0)   # 6am CT Dec 5
+# Sports whose spread is a real ~-110 market. NHL is excluded: its "spread" is
+# the +/-1.5 puck line, usually priced near -200, so grading it at -110 would
+# flatter the record. Hockey is tracked on the moneyline instead.
+OFFICIAL_SPORTS = ("nba", "nfl", "ncaab", "ncaaf", "wnba")
 PLAY_MIN_EDGE = 2.0                                   # cover % over 52.4%
 
 
 def _official_rows(db, sport=None, days=None):
     """[(ATSResult, result_for_posted_side, side, open)] under the official rule."""
     from models import ATSResult, ATSPlay
-    q = db.query(ATSResult)
+    q = db.query(ATSResult).filter(ATSResult.sport.in_(OFFICIAL_SPORTS))
     if sport:
         q = q.filter(ATSResult.sport == sport)
     if days:
