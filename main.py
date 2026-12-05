@@ -3763,7 +3763,23 @@ ATS_MAX_EDGE = {"nba": 14.0, "wnba": 8.0, "nfl": 7.0, "ncaab": 9.0,
 # were the model on the market FAVORITE; 69 of 72 winning historical big gaps
 # had the model on the underdog — so a big gap on the favorite is flagged.
 ATS_GAP_CURVE = {"nba": (5.0, 6.0, 0.10)}     # (no-edge gap, ramp width, max lift)
-ATS_FAV_SUSPECT = {"nba": 7.0}
+ATS_FAV_SUSPECT = {}
+# Model on the market FAVORITE: no measured edge, so the cover % is pulled to 50%
+# (no play, no warning). NBA: 69 of 72 winning big gaps over three seasons were
+# the model on the underdog. College hoops this season, 3-9 pt gaps: model on the
+# underdog 74-48 (61%), on the favorite 36-34 (51%).
+ATS_FAV_DAMP = {"nba": 0.0, "ncaab": 0.0}
+
+
+def _ats_fav_damp(sport, side, line_home, cp):
+    d = ATS_FAV_DAMP.get(sport)
+    if d is None or line_home is None or cp is None:
+        return cp
+    lh = float(line_home)
+    fav = "home" if lh < 0 else ("away" if lh > 0 else None)
+    if fav is None or side != fav:
+        return cp
+    return 0.5 + d * (cp - 0.5)
 
 
 def _ats_cal(p_raw, sport=None):
@@ -3823,7 +3839,7 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
         sig = _ATS_SIGMA.get(sport, 12.0)
         p_home = 0.5 * (1 + math.erf(((float(em) + float(op)) / sig) / math.sqrt(2)))
         cp_raw = p_home if side == "home" else 1 - p_home
-        cp = _ats_cal(cp_raw, sport)
+        cp = _ats_fav_damp(sport, side, op, _ats_cal(cp_raw, sport))
         team = g.get("home") if side == "home" else g.get("away")
         team = team or {}
         line = float(op) if side == "home" else -float(op)
@@ -3844,7 +3860,7 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
             out["cur_line"] = round(cl, 1)
             out["cur_line_str"] = _fmt_spread(cl)
             ph2 = 0.5 * (1 + math.erf(((float(em) + float(cur)) / sig) / math.sqrt(2)))
-            out["cur_cover_prob"] = round(_ats_cal(ph2 if side == "home" else 1 - ph2, sport), 3)
+            out["cur_cover_prob"] = round(_ats_fav_damp(sport, side, cur, _ats_cal(ph2 if side == "home" else 1 - ph2, sport)), 3)
             if not result:
                 # The play you can actually bet right now: side and cover odds
                 # against the CURRENT number. Posted plays lock this, not the
@@ -3857,7 +3873,7 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                 if ns:
                     ph2 = 0.5 * (1 + math.erf(((float(em) + curr) / sig) / math.sqrt(2)))
                     ncr = ph2 if ns == "home" else 1 - ph2
-                    ncp = _ats_cal(ncr, sport)
+                    ncp = _ats_fav_damp(sport, ns, curr, _ats_cal(ncr, sport))
                     nt = (g.get("home") if ns == "home" else g.get("away")) or {}
                     nl = curr if ns == "home" else -curr
                     out["now"] = {"side": ns, "team": nt.get("name"), "abbr": nt.get("abbr"),
@@ -8339,6 +8355,22 @@ def props_record(sport: str | None = None, days: int = 30):
             return PT.prop_record(db, sport, days)
     except Exception as e:
         return {"error": str(e)[:200], "graded": 0}
+
+
+@app.get("/api/props/export")
+def props_export(days: int = 60, sport: str = ""):
+    """Graded props with both prices, for the prop-play backtest (read-only)."""
+    from models import PropResult
+    since = dt.datetime.now() - dt.timedelta(days=max(1, min(days, 365)))
+    with SessionLocal() as db:
+        q = db.query(PropResult).filter(PropResult.settled_date >= since, PropResult.actual.isnot(None))
+        if sport:
+            q = q.filter(PropResult.sport == sport)
+        rows = [[r.sport, r.settled_date.date().isoformat() if r.settled_date else None, r.game_ref,
+                 r.player, r.stat, r.line, r.projection, r.lean, r.actual, r.odds, r.other_odds]
+                for r in q.all()]
+    return {"n": len(rows), "cols": ["sport", "date", "ref", "player", "stat", "line", "projection",
+                                     "lean", "actual", "odds", "other_odds"], "rows": rows}
 
 
 @app.get("/api/props/recent")
