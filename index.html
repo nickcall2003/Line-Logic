@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=55">
+<link rel="stylesheet" href="/app.css?v=56">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -514,9 +514,20 @@ font-family:var(--body);color:var(--fg)}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="llS" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#F4F4F1"/><stop offset=".55" stop-color="#C4C6C3"/><stop offset="1" stop-color="#8C8E8B"/></linearGradient>
+  <linearGradient id="llG" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#B9822A"/><stop offset=".5" stop-color="#F2C46A"/><stop offset="1" stop-color="#E8B04B"/></linearGradient>
+  <symbol id="ll-mark" viewBox="2 5 60 51"><path fill="url(#llS)" d="M21 7h8L18.6 43H29l-2.2 7.5H8.2z"/><path fill="url(#llS)" d="M39.5 19.5h8L41 43h11.5l-2.2 7.5H30.6z"/><path fill="url(#llG)" d="M3.5 54 33 33.2 61 11.5 34.2 36.4z"/></symbol>
+</defs></svg>
 <div class="shell">
   <header class="top">
-    <h1 id="home-link"><span class="brand-lock"><img src="logo.PNG" alt="Line Logic" onerror="this.style.display='none'">Line Logic<span class="dot">.</span></span> <span class="sport-tag" id="sport-tag"></span></h1>
+    <h1 id="home-link"><span class="brand-lock"><svg class="ll-mark" role="img" aria-label="Line Logic"><use href="#ll-mark"/></svg><span class="wm">Line Logic<span class="dot">.</span></span></span> <span class="sport-tag" id="sport-tag"></span></h1>
+    <nav class="topnav" aria-label="Main">
+      <button type="button" onclick="openPlays()">Today’s Plays</button>
+      <button type="button" onclick="openPicks('free')">Free Picks</button>
+      <button type="button" onclick="openRecord()">Track Record</button>
+      <button type="button" onclick="openHelp()">How it works</button>
+    </nav>
     <div class="head-right">
       <div class="today-badge" id="today-badge" title="Model record settled today">
         <div class="tb-rec" id="tb-rec">&mdash;</div>
@@ -5567,6 +5578,29 @@ async function loadLadderCard(){
     (st.best_rung_ever?'<div class="lh-best">Best run: rung '+st.best_rung_ever+(st.completed_runs?' \u00b7 '+st.completed_runs+' full ladders':"")+'</div>':"")+
     '</div>';
 }
+// One stroke-icon set for the home page (replaces emoji: they render differently
+// on every phone and read as clip art next to the data).
+var LL_ICONS={
+  target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  star:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  crown:'<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/>',
+  chart:'<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  ticket:'<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+  receipt:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+  chat:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  grid:'<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  clipboard:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+  swap:'<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  news:'<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>',
+  help:'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  trophy:'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  trend:'<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+  flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'
+};
+function llIcon(n,cls){return '<svg class="lli'+(cls?' '+cls:'')+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(LL_ICONS[n]||'')+'</svg>';}
 function renderHome(){
   loadLadderCard();
   // Personalised ordering. Favourites already exist ("My Board") but only ever
@@ -5595,27 +5629,26 @@ function renderHome(){
     '<div id="hotpick"></div>'+
     '<div class="hh-sec">Start here</div>'+
     '<div class="hgw-grid">'+
-      '<button class="hgw free" onclick="openPlays()"><span class="hgw-ic">🎯</span><span class="hgw-t">Today\u2019s Plays</span><span class="hgw-s">Every posted play, with stakes</span></button>'+
-      '<button class="hgw best" onclick="openPicks(\'free\')"><span class="hgw-ic">⭐</span><span class="hgw-t">Free Picks</span><span class="hgw-s">The day\u2019s 4 biggest posted plays</span></button>'+
-      '<button class="hgw best" onclick="openPicks(\'best\')"><span class="hgw-ic">👑</span><span class="hgw-t">Best Bets</span><span class="hgw-s">Full board, value marked</span></button>'+
-      '<button class="hgw rec" onclick="openRecord()"><span class="hgw-ic">📊</span><span class="hgw-t">Track Record</span><span class="hgw-s">Every graded pick, public</span></button>'+
-      '<button class="hgw parlay" onclick="openParlays()"><span class="hgw-ic">🎫</span><span class="hgw-t">Parlays</span><span class="hgw-s">Built from posted plays, locked daily</span></button>'+
-      '<button class="hgw rec" onclick="openResults()"><span class="hgw-ic">🧾</span><span class="hgw-t">Recent Results</span><span class="hgw-s">Every graded play, by day</span></button>'+
-      '<button class="hgw disc" onclick="gotoDiscord()"><span class="hgw-ic">💬</span><span class="hgw-body"><span class="hgw-t">Join the Discord</span><span class="hgw-s">Live alerts &amp; community</span></span><span class="hgw-ar">›</span></button>'+
+      '<button class="hgw free" onclick="openPlays()"><span class="hgw-ic">'+llIcon('target')+'</span><span class="hgw-t">Today\u2019s Plays</span><span class="hgw-s">Every posted play, with stakes</span></button>'+
+      '<button class="hgw best" onclick="openPicks(\'free\')"><span class="hgw-ic">'+llIcon('star')+'</span><span class="hgw-t">Free Picks</span><span class="hgw-s">The day\u2019s 4 biggest posted plays</span></button>'+
+      '<button class="hgw best" onclick="openPicks(\'best\')"><span class="hgw-ic">'+llIcon('crown')+'</span><span class="hgw-t">Best Bets</span><span class="hgw-s">Full board, value marked</span></button>'+
+      '<button class="hgw rec" onclick="openRecord()"><span class="hgw-ic">'+llIcon('chart')+'</span><span class="hgw-t">Track Record</span><span class="hgw-s">Every graded pick, public</span></button>'+
+      '<button class="hgw parlay" onclick="openParlays()"><span class="hgw-ic">'+llIcon('ticket')+'</span><span class="hgw-t">Parlays</span><span class="hgw-s">Built from posted plays, locked daily</span></button>'+
+      '<button class="hgw rec" onclick="openResults()"><span class="hgw-ic">'+llIcon('receipt')+'</span><span class="hgw-t">Recent Results</span><span class="hgw-s">Every graded play, by day</span></button>'+
+      '<button class="hgw disc" onclick="gotoDiscord()"><span class="hgw-ic">'+llIcon('chat')+'</span><span class="hgw-body"><span class="hgw-t">Join the Discord</span><span class="hgw-s">Live alerts &amp; community</span></span><span class="hgw-ar">›</span></button>'+
     '</div>'+
     '<div class="hh-sec">Explore</div>'+
     '<div class="htile-grid">'+
-      '<div class="htile sports" onclick="toggleHomeSports(this)"><span class="htile-ic">🏈</span><span class="htile-t">Sports</span><span class="htile-s">Today’s board, every league</span></div>'+
-      '<div class="htile stats" onclick="openStatSheets()"><span class="htile-ic">📋</span><span class="htile-t">Stat Sheets</span><span class="htile-s">DvP &amp; team ratings</span></div>'+
-      '<div class="htile moves" onclick="openMoves()"><span class="htile-ic">🔄</span><span class="htile-t">Roster Moves</span><span class="htile-s">Trades, signings &amp; transfer portal</span></div>'+
-      '<div class="htile news" onclick="openNews()"><span class="htile-ic">📰</span><span class="htile-t">News &amp; Injuries</span><span class="htile-s">Today’s injury report</span></div>'+
+      '<div class="htile sports" onclick="toggleHomeSports(this)"><span class="htile-ic">'+llIcon('grid')+'</span><span class="htile-t">Sports</span><span class="htile-s">Today’s board, every league</span></div>'+
+      '<div class="htile stats" onclick="openStatSheets()"><span class="htile-ic">'+llIcon('clipboard')+'</span><span class="htile-t">Stat Sheets</span><span class="htile-s">DvP &amp; team ratings</span></div>'+
+      '<div class="htile moves" onclick="openMoves()"><span class="htile-ic">'+llIcon('swap')+'</span><span class="htile-t">Roster Moves</span><span class="htile-s">Trades, signings &amp; transfer portal</span></div>'+
+      '<div class="htile news" onclick="openNews()"><span class="htile-ic">'+llIcon('news')+'</span><span class="htile-t">News &amp; Injuries</span><span class="htile-s">Today’s injury report</span></div>'+
     '</div>'+
     '<div id="home-sportgrid" class="sport-grid" style="display:none;margin-top:12px">'+tileHTML+'</div>'+
     '<div id="ladder-card"></div>'+
     '<div class="htile-grid" style="margin-top:12px">'+
-      '<div class="htile how" onclick="openHelp()"><span class="htile-ic">❓</span><span class="htile-t">How to Use</span><span class="htile-s">A quick 2-min tour</span></div>'+
-      '<div class="htile wt" onclick="openWinTotals()"><span class="htile-ic">🏆</span><span class="htile-t">Win Totals</span><span class="htile-s">Projected season wins by team</span></div>'+
-      '<div class="htile mkt" onclick="if(typeof openStocks===\'function\')openStocks()"><span class="htile-ic">📈</span><span class="htile-t">Markets</span><span class="htile-s">Stocks, ETFs &amp; crypto signals</span></div>'+
+      '<div class="htile how" onclick="openHelp()"><span class="htile-ic">'+llIcon('help')+'</span><span class="htile-t">How to Use</span><span class="htile-s">A quick 2-min tour</span></div>'+
+      '<div class="htile wt" onclick="openWinTotals()"><span class="htile-ic">'+llIcon('trophy')+'</span><span class="htile-t">Win Totals</span><span class="htile-s">Projected season wins by team</span></div>'+
     '</div>'+
     installHintHTML()+
     '<div class="home-foot">Predictions are model estimates for information only \u2014 not betting advice. Sportsbook lines are consensus prices from major US books and move; the model\u2019s own fair line is labeled as such. 21+. If gambling stops being fun, call 1-800-GAMBLER.</div>';
@@ -5669,11 +5702,12 @@ function _hhPlaysCount(){
   if(window._plCount==null&&!window._plCountReq){window._plCountReq=true;
     getJSON("/api/plays").then(function(d){window._plCount=d&&d.count||0;window._plCountReq=false;_plMenuDot(window._plCount);
       var el=document.querySelector(".hh-playsbtn");
-      if(el)el.innerHTML='\ud83c\udfaf See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;';}).catch(function(){window._plCountReq=false;});}
+      if(el)el.innerHTML='See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;';}).catch(function(){window._plCountReq=false;});}
   return (window._plCount>0)?' <span class="hh-pc">'+window._plCount+'</span>':'';}
 function homeHeroHTML(ov){
   var head='<span class="hh-badge"><span class="hh-pulse"></span>Every pick graded · in public</span>'+
-    '<h3 class="hh-h">Everyone sells winners.<br><span class="y">We show the receipts.</span></h3>';
+    '<h3 class="hh-h">Everyone sells winners.<br><span class="y">We show the receipts.</span></h3>'+
+    '<p class="hh-p">Projections for every game in every major league, and a public record of every play we post: locked before tip-off, graded at the price, losses included.</p>';
   var aw=(ov&&ov.alltime_wins)||0,al=(ov&&ov.alltime_losses)||0,n=aw+al;
   if(!n)return '<div class="hh-hero">'+head+'<div class="hh-loading">Loading the public record…</div></div>';
   var pct=Math.round(aw/n*100),hb=headlineBook(),oU=hb.any?hb.units:null;
@@ -5699,17 +5733,18 @@ function homeHeroHTML(ov){
     (hb.ml.sports.length?drow('Moneyline', hb.ml.w.toLocaleString()+'–'+hb.ml.l.toLocaleString(), (mU>=0?'pos':'neg'),
          ((mU>=0?'+':'')+mU+'u')+' · '+mlSportsLabel(hb.ml.sports)):'')+
     '</div>'+
-    '<a class="hh-playsbtn" onclick="openPlays()">\ud83c\udfaf See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;</a>'+
+    '<a class="hh-playsbtn" onclick="openPlays()">See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;</a>'+
     '<a class="hh-atsbtn" onclick="openATSLog()">Every graded pick &rsaquo;</a>';
   function cell(v,k,cls,key){return '<div class="hh-stat'+(key?' key':'')+'"><div class="hh-v'+(cls?' '+cls:'')+'">'+v+'</div><div class="hh-k">'+k+'</div></div>';}
   var cells=cell(oU!=null?((oU>=0?'+':'')+oU+'u'):'—','Net units','gold')+
     (clv!=null?cell(clv+'%','Beat the close','',true):cell(String(SPORTS_META.filter(function(s){return s.active!==false;}).length),'Sports',''))+
     (roi!=null?cell((roi>=0?'+':'')+roi+'%','ROI',roi>=0?'':'neg'):cell(aw+'–'+al,'All-time',''));
-  return '<div class="hh-hero">'+head+
+  return '<div class="hh-hero"><div class="hh-left">'+head+
+    '<div class="hh-mini"><span class="hh-m">'+llIcon('eye')+'Every loss shown</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">'+llIcon('trend')+'Beats the closing line</span>':'<span class="hh-m">'+llIcon('clock')+'Posted before tip-off</span>')+'<span class="hh-m">'+llIcon('lock')+'Locked at the price</span></div>'+
+    '</div><div class="hh-right">'+
     diff+
     '<div class="hh-stats three">'+cells+'</div>'+
-    '<div class="hh-mini"><span class="hh-m">🔍 Shows losses</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">📈 Beats the closing line</span>':'<span class="hh-m">⏱️ Posted before tip-off</span>')+'<span class="hh-m">🧰 Tools included</span></div>'+
-    '</div>';}
+    '</div></div>';}
 // Receipt-style proof card: the record IS the hero. Leads with the tagline,
 // then the numbers a bettor actually cares about (win %, net units, ROI,
 // all-time), laid out like a stamped, un-editable betting slip. Falls back to
@@ -5911,7 +5946,7 @@ async function loadHotPick(){
   const resCls=p.result==="win"?" won":"";
   const resBadge=p.result==="win"?'<div class="hp-result win">\u2713 '+(isSp?"Covered":"Winner")+'</div>':(p.result==="push"?'<div class="hp-result">Push</div>':"");
   host.innerHTML='<div class="hot-pick'+resCls+'" onclick="openPlays()">'+
-    '<div class="hp-flag"><span class="hp-flame">\u{1F525}</span> Hot Pick of the Day'+(p.locked?' \u00b7 locked':'')+'</div>'+
+    '<div class="hp-flag"><span class="hp-flame">'+llIcon('flame')+'</span> Hot Pick of the Day'+(p.locked?' \u00b7 locked':'')+'</div>'+
     '<div class="hp-sport">'+emoji+' '+lbl+'</div>'+
     '<div class="hp-pick">'+(p.pick||"")+'</div>'+
     (p.match?'<div class="hp-match">'+p.match+'</div>':"")+

@@ -55,16 +55,34 @@ def _logo():
     return Response(status_code=404)
 
 
-@router.get("/favicon-32x32.png")
-@router.get("/favicon-16x16.png")
-def _favicon_png():
+def _png_file(*names):
     import os as _os
-    for p in ("favicon-32x32.png", "favicon-16x16.png"):
+    for p in names:
         if _os.path.exists(p):
             return FileResponse(p, media_type="image/png",
                                 headers={"Cache-Control": "no-cache, must-revalidate"})
     return Response(content=_ICON_180, media_type="image/png",
                     headers={"Cache-Control": "no-cache, must-revalidate"})
+
+
+@router.get("/favicon-32x32.png")
+def _favicon_png():
+    return _png_file("favicon-32x32.png", "favicon-16x16.png")
+
+
+@router.get("/favicon-16x16.png")
+def _favicon_png16():
+    return _png_file("favicon-16x16.png", "favicon-32x32.png")
+
+
+@router.get("/icon-192.png")
+def _icon192():
+    return _png_file("icon-192.png", "apple-touch-icon.png")
+
+
+@router.get("/icon-512.png")
+def _icon512():
+    return _png_file("icon-512.png", "icon-192.png")
 
 @router.get("/og-image.png")
 def _og_image():
@@ -74,8 +92,7 @@ def _og_image():
 
 @router.get("/icon-180.png")
 def _icon180():
-    return Response(content=_ICON_180, media_type="image/png",
-                    headers={"Cache-Control": "no-cache, must-revalidate"})
+    return _png_file("icon-180.png", "apple-touch-icon.png")
 
 
 @router.get("/apple-touch-icon.png")
@@ -102,9 +119,9 @@ def _manifest():
         "orientation": "portrait",
         "icons": [
             {"src": "/icon-180.png", "sizes": "180x180", "type": "image/png"},
-            {"src": "/icon-180.png", "sizes": "192x192", "type": "image/png",
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png",
              "purpose": "any maskable"},
-            {"src": "/icon-180.png", "sizes": "512x512", "type": "image/png",
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png",
              "purpose": "any maskable"},
         ],
     }, headers={"Cache-Control": "public, max-age=3600"})
@@ -122,7 +139,7 @@ def _service_worker():
     so every client fetches the new shell once and the redesign finally appears.
     """
     js = """
-const CACHE = "ll-shell-v165";   // bumped: ATS-led team sports (spread picks, verdict, record)
+const CACHE = "ll-shell-v166";   // bumped: ATS-led team sports (spread picks, verdict, record)
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["/"])).catch(()=>{}));
