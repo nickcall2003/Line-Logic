@@ -2275,8 +2275,8 @@ def relock_spreads(date: str = "", confirm: str = "", undo: str = ""):
                            (ap.open_spread if ap.side == "home" else -ap.open_spread))
                     keep = bool(nw and nw.get("side") == side and not nw.get("suspect")
                                 and (nw.get("edge_pct") or 0) >= ats.PLAY_MIN_EDGE)
-                    if keep and float(nw["line"]) == float(cur):
-                        continue
+                    if not nw or abs(float(nw["line"]) - float(cur)) < 0.05:
+                        continue       # same number still on the board: the post stands
                     plan.append({"sport": sp, "ref": ref,
                                  "pick": pp.pick if pp is not None else f"{side} {cur:+g}",
                                  "posted_line": cur, "now_line": nw.get("line") if nw else None,
