@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=48">
+<link rel="stylesheet" href="/app.css?v=49">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -5358,13 +5358,13 @@ function renderHome(){
     return '<div class="sport-tile" onclick="setSport(\''+t[0]+'\')">'+am+'<span class="emoji">'+t[1]+'</span><div class="nm">'+t[2]+'</div><div class="sub">'+t[3]+'</div></div>';}).join("");
   const ov=_accData&&_accData.overall;
   document.getElementById("home").innerHTML=
-    '<div class="hh-lock"><img src="logo.PNG" alt="Line Logic" onerror="this.style.display=\'none\'"><span class="hh-wm">Line&nbsp;Logic<b>.</b></span></div>'+
-    '<div class="hh-tag">Welcome to Line Logic — multi-sport projections that prove their edge.</div>'+
+    '<div class="hh-tag">Projections for every game \u2014 and a public, timestamped record of every play we post.</div>'+
     homeHeroHTML(ov)+
     '<div class="hh-sec">Start here</div>'+
     '<div class="hgw-grid">'+
-      '<button class="hgw free" onclick="openPicks(\'free\')"><span class="hgw-ic">🎯</span><span class="hgw-t">Free Picks</span><span class="hgw-s">Today’s plays, no cost</span></button>'+
-      '<button class="hgw best" onclick="openPicks(\'best\')"><span class="hgw-ic">👑</span><span class="hgw-t">Best Bets</span><span class="hgw-s">Highest-edge plays</span></button>'+
+      '<button class="hgw free" onclick="openPlays()"><span class="hgw-ic">🎯</span><span class="hgw-t">Today\u2019s Plays</span><span class="hgw-s">Every posted play, with stakes</span></button>'+
+      '<button class="hgw best" onclick="openPicks(\'free\')"><span class="hgw-ic">⭐</span><span class="hgw-t">Free Picks</span><span class="hgw-s">The day\u2019s 4 biggest edges</span></button>'+
+      '<button class="hgw best" onclick="openPicks(\'best\')"><span class="hgw-ic">👑</span><span class="hgw-t">Best Bets</span><span class="hgw-s">Full board, value marked</span></button>'+
       '<button class="hgw rec" onclick="openRecord()"><span class="hgw-ic">📊</span><span class="hgw-t">Track Record</span><span class="hgw-s">Every graded pick, public</span></button>'+
       '<button class="hgw parlay" onclick="openParlays()"><span class="hgw-ic">🎫</span><span class="hgw-t">Parlays</span><span class="hgw-s">Model parlays, locked daily</span></button>'+
       '<button class="hgw disc" onclick="gotoDiscord()"><span class="hgw-ic">💬</span><span class="hgw-body"><span class="hgw-t">Join the Discord</span><span class="hgw-s">Live alerts &amp; community</span></span><span class="hgw-ar">›</span></button>'+
