@@ -3533,10 +3533,12 @@ def _post_plays(target, plays):
     """Lock each value play into posted_plays the first time it qualifies."""
     if not plays:
         return
+    new = []
     try:
         from models import PostedPlay
         now = dt.datetime.utcnow()
         day = dt.datetime.combine(target, dt.time.min)
+        new = []
         with SessionLocal() as db:
             for p in plays:
                 kind = "spread" if p.get("kind") == "spread" else "moneyline"
@@ -3562,9 +3564,38 @@ def _post_plays(target, plays):
                     line=(ap.get("line") if kind == "spread" else None),
                     prob=prob, edge_pct=float(p.get("edge_pct") or 0),
                     stake_u=_play_stake_units(prob, float(price)), posted_at=now))
+                new.append(p)
             db.commit()
     except Exception as e:
         print(f"[plays] post failed: {e}")
+        return
+    if new:
+        _alert_new_plays(target, new)
+
+
+def _alert_new_plays(target, plays):
+    """Discord digest of newly posted plays. OFF unless PLAY_ALERTS=1 (posting
+    to the community is Nick's call). One message per scan, newest edges first."""
+    if os.environ.get("PLAY_ALERTS", "0") != "1":
+        return
+    hook = os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    if not hook:
+        return
+    try:
+        import httpx
+        ps = sorted(plays, key=lambda p: -float(p.get("edge_pct") or 0))
+        lines = [f"**New play{'s' if len(ps) > 1 else ''} posted** ({target.strftime('%b %-d')})"]
+        for p in ps[:12]:
+            o = p.get("market_odds")
+            price = (f"+{int(o)}" if o and o > 0 else f"{int(o)}") if o is not None else ""
+            lines.append(f"• {str(p.get('sport','')).upper()} — **{p.get('pick')}** {price} · "
+                         f"edge +{p.get('edge_pct')}% · {p.get('match','')}")
+        if len(ps) > 12:
+            lines.append(f"…and {len(ps) - 12} more")
+        lines.append("Every play is locked and graded at this price: https://www.thelinelogic.com")
+        httpx.post(hook, json={"content": "\n".join(lines)[:1990]}, timeout=10.0)
+    except Exception as e:
+        print(f"[plays] alert failed: {e}")
 
 
 def _posted_result(db, pp):

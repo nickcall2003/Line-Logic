@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=44">
+<link rel="stylesheet" href="/app.css?v=45">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -4692,6 +4692,7 @@ async function renderPlays(silent){
   var d;try{d=await getJSON("/api/plays?date="+ymd(selected));}catch(e){if(!silent)list.innerHTML='<div class="empty">Couldn\u2019t load plays. Pull to refresh.</div>';return;}
   if(view!=="plays")return;
   window._plLast=d;
+  if(ymd(selected)===ymd(new Date())){_plMarkSeen(d.count||0);_plMenuDot(d.count||0);}
   // live refresh: repaint in place without moving the reader
   if(silent&&document.activeElement&&document.activeElement.classList.contains("brc-in"))return;
   keepScroll(function(){_plPaint(d);});}
@@ -5407,9 +5408,17 @@ function mlSportsLabel(list){var order=["ufc","mlb","tennis","soccer","ncaabb"];
     .map(function(k){return k==="tennis"?"Tennis":k==="soccer"?"Soccer":((SPORT_LABEL[k]||k).toUpperCase());}).join(" · ");}
 function homeNetUnits(){var hb=headlineBook();return hb.any?hb.units:null;}
 // Today's posted-play count for the home CTA (fetched once, painted on the next render).
+// "New since you last looked" dot on the Today's Plays menu item.
+function _plMarkSeen(n){try{localStorage.setItem("ll_plays_seen",ymd(new Date())+":"+n);}catch(e){}}
+function _plMenuDot(n){var it=document.querySelector('.menu-item[data-view="plays"]');if(!it)return;
+  var seen="";try{seen=localStorage.getItem("ll_plays_seen")||"";}catch(e){}
+  var sn=(seen.indexOf(ymd(new Date())+":")===0)?parseInt(seen.split(":")[1],10)||0:0;
+  var dot=it.querySelector(".pl-dot");var fresh=n-sn;
+  if(fresh>0){if(!dot){dot=document.createElement("span");dot.className="pl-dot";it.appendChild(dot);}dot.textContent=fresh+" new";}
+  else if(dot)dot.remove();}
 function _hhPlaysCount(){
   if(window._plCount==null&&!window._plCountReq){window._plCountReq=true;
-    getJSON("/api/plays").then(function(d){window._plCount=d&&d.count||0;window._plCountReq=false;
+    getJSON("/api/plays").then(function(d){window._plCount=d&&d.count||0;window._plCountReq=false;_plMenuDot(window._plCount);
       var el=document.querySelector(".hh-playsbtn");
       if(el)el.innerHTML='\ud83c\udfaf See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;';}).catch(function(){window._plCountReq=false;});}
   return (window._plCount>0)?' <span class="hh-pc">'+window._plCount+'</span>':'';}
