@@ -158,6 +158,29 @@ class ATSResult(Base):
     __table_args__ = (UniqueConstraint("sport", "ref", name="uq_ats_sport_ref"),)
 
 
+class ATSPlay(Base):
+    """
+    A RECOMMENDED spread play, logged BEFORE the game the first time the model
+    rates it LEAN or better (cover edge >= 2% over -110, not a CHECK LINE
+    game). From the cutover on, the official spread record grades only these —
+    the side and opening number exactly as they were posted.
+    """
+    __tablename__ = "ats_plays"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sport: Mapped[str] = mapped_column(String(10), index=True)
+    ref: Mapped[str] = mapped_column(String(40), index=True)
+    side: Mapped[str] = mapped_column(String(8))              # 'home'/'away'
+    open_spread: Mapped[float] = mapped_column(Float)         # home-relative opener
+    cover_prob: Mapped[float] = mapped_column(Float)
+    edge_pct: Mapped[float] = mapped_column(Float)
+    logged_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    home_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    away_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+    __table_args__ = (UniqueConstraint("sport", "ref", name="uq_ats_play_sport_ref"),)
+
+
 class PropResult(Base):
     """
     A settled PLAYER PROP: what the model projected, the book's line, which side

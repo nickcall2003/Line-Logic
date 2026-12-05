@@ -191,3 +191,91 @@ def record(db, sport=None, days=None, subcat=None):
                               "Pushes excluded from win %. Its own metric, "
                               "separate from straight-up accuracy.")
     return out
+
+
+# ---- official record: every game through the cutover, recommended plays after
+# Through Dec 4 2026 the published method graded the model's side on EVERY game.
+# From Dec 5 it grades only plays posted in advance (ats_plays). The official
+# record is exactly what was published at the time — nothing re-graded.
+OFFICIAL_CUTOVER = dt.datetime(2026, 12, 5, 12, 0)   # 6am CT Dec 5
+PLAY_MIN_EDGE = 2.0                                   # cover % over 52.4%
+
+
+def _official_rows(db, sport=None, days=None):
+    """[(ATSResult, result_for_posted_side, side, open)] under the official rule."""
+    from models import ATSResult, ATSPlay
+    q = db.query(ATSResult)
+    if sport:
+        q = q.filter(ATSResult.sport == sport)
+    if days:
+        q = q.filter(ATSResult.settled_date >= dt.datetime.utcnow() - dt.timedelta(days=days))
+    rows = q.all()
+    pq = db.query(ATSPlay)
+    if sport:
+        pq = pq.filter(ATSPlay.sport == sport)
+    plays = {(p.sport, p.ref): p for p in pq.all()}
+    out = []
+    for r in rows:
+        if r.settled_date and r.settled_date < OFFICIAL_CUTOVER:
+            out.append((r, r.result, r.pick_side, r.open_spread))
+            continue
+        p = plays.get((r.sport, r.ref))
+        if not p:
+            continue
+        res, _ = grade(p.open_spread, r.actual_margin, p.side)
+        if res:
+            out.append((r, res, p.side, p.open_spread))
+    return out
+
+
+def record_official(db, sport=None, days=None):
+    rows = _official_rows(db, sport, days)
+
+    def _summ(rs):
+        cov = sum(1 for x in rs if x[1] == "cover")
+        no = sum(1 for x in rs if x[1] == "no")
+        push = sum(1 for x in rs if x[1] == "push")
+        graded = cov + no
+        post = [x for x in rs if x[0].settled_date and x[0].settled_date >= OFFICIAL_CUTOVER]
+        pc = sum(1 for x in post if x[1] == "cover")
+        pn = sum(1 for x in post if x[1] == "no")
+        return {"covers": cov, "no_covers": no, "pushes": push, "graded": graded,
+                "ats_pct": round(100 * cov / graded, 1) if graded else None,
+                "record": f"{cov}-{no}" + (f"-{push}" if push else ""),
+                "plays_since_cutover": {"covers": pc, "no_covers": pn, "graded": pc + pn,
+                                        "record": f"{pc}-{pn}"}}
+
+    by = {}
+    for x in rows:
+        by.setdefault(x[0].sport, []).append(x)
+    out = {"by_sport": {sp: _summ(rs) for sp, rs in by.items()}, "overall": _summ(rows),
+           "cutover": OFFICIAL_CUTOVER.isoformat() + "Z", "min_edge": PLAY_MIN_EDGE,
+           "official": True}
+    out["overall"]["note"] = ("Official spread record: every game graded through Dec 4 2026; "
+                              "from Dec 5 only plays posted before the game (LEAN or better).")
+    return out
+
+
+def log_official(db, sport=None, days=None, limit=200, result=None):
+    """Official game-by-game log (same shape as log())."""
+    rows = _official_rows(db, sport, days)
+    rows.sort(key=lambda x: x[0].settled_date or dt.datetime.min, reverse=True)
+    out = []
+    for r, res, side, op in rows:
+        if result and res != result:
+            continue
+        home, away = getattr(r, "home_name", None), getattr(r, "away_name", None)
+        picked = home if side == "home" else away
+        line = op if side == "home" else -op
+        pov = r.actual_margin if side == "home" else -r.actual_margin
+        out.append({"date": r.settled_date.strftime("%Y-%m-%d") if r.settled_date else None,
+                    "sport": r.sport, "home": home, "away": away,
+                    "matchup": (f"{away} @ {home}" if (home and away) else None),
+                    "pick_side": side, "pick_team": picked, "line": round(line, 1),
+                    "pick": (f"{picked} {_fmt_line(round(line, 1))}" if picked else None),
+                    "result": res, "covered": res == "cover",
+                    "final_margin": round(pov, 1),
+                    "posted_play": bool(r.settled_date and r.settled_date >= OFFICIAL_CUTOVER)})
+        if len(out) >= max(1, min(int(limit or 200), 500)):
+            break
+    return out

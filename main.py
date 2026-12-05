@@ -3271,7 +3271,43 @@ def _attach_ats_picks(sport, games):
                 g["ats_pick"] = ap
         except Exception:
             pass
+    _log_ats_plays(sport, games)
     return games
+
+
+def _log_ats_plays(sport, games, picks=None):
+    """Lock in a recommended spread play the first time a not-yet-started game
+    rates LEAN or better. Never changes a logged play. Best-effort."""
+    import ats
+    cands = []
+    for g in games:
+        ap = (picks or {}).get(str(g.get("id"))) if picks is not None else g.get("ats_pick")
+        if not ap or ap.get("result") or ap.get("suspect"):
+            continue
+        if g.get("status") not in (None, "scheduled", "pre"):
+            continue
+        if (ap.get("edge_pct") or 0) < ats.PLAY_MIN_EDGE or ap.get("line") is None:
+            continue
+        op = ap["line"] if ap["side"] == "home" else -ap["line"]
+        cands.append((str(g.get("id")), ap, op, (g.get("home") or {}).get("name"),
+                      (g.get("away") or {}).get("name")))
+    if not cands:
+        return
+    try:
+        from models import ATSPlay
+        with SessionLocal() as db:
+            have = {r for (r,) in db.query(ATSPlay.ref).filter(
+                ATSPlay.sport == sport, ATSPlay.ref.in_([c[0] for c in cands])).all()}
+            now = dt.datetime.utcnow()
+            for ref, ap, op, hn, an in cands:
+                if ref in have:
+                    continue
+                db.add(ATSPlay(sport=sport, ref=ref, side=ap["side"], open_spread=float(op),
+                               cover_prob=float(ap["cover_prob"]), edge_pct=float(ap["edge_pct"]),
+                               logged_at=now, home_name=(hn or None), away_name=(an or None)))
+            db.commit()
+    except Exception as e:
+        print(f"[ats] play log {sport} failed: {e}")
 
 
 def _ats_for_unpriced(sport, games):
@@ -4181,6 +4217,7 @@ def _gather_plays_uncached(target: dt.date):
         try:
             _gl = _sp.games(target)
             _atsmap = _ats_for_unpriced(_key, [x for x in _gl if x.get("status") != "finished"])
+            _log_ats_plays(_key, _gl, picks=_atsmap)
             for g in _gl:
                 if g.get("status") == "finished":
                     continue
@@ -7198,18 +7235,63 @@ def ats_record(sport: str | None = None, days: int = 0):
 
 @app.get("/api/ats/log")
 def ats_log(sport: str | None = None, days: int = 0, limit: int = 200,
-            result: str | None = None):
+            result: str | None = None, all_games: int = 0):
     """Public game-by-game ATS history, newest first: matchup, the side the model
     took, that side's number, final margin and cover/no/push. The scrollable
     proof behind the ATS record. ?sport=, ?days=, ?result=cover|no|push, ?limit=."""
     import ats
     try:
         with SessionLocal() as db:
-            rows = ats.log(db, sport=sport or None, days=(days or None),
-                           limit=limit, result=result or None)
+            fn = ats.log if all_games else ats.log_official
+            rows = fn(db, sport=sport or None, days=(days or None),
+                      limit=limit, result=result or None)
             return {"count": len(rows), "rows": rows}
     except Exception as e:
         return {"error": str(e), "count": 0, "rows": []}
+
+
+@app.get("/api/ats/official")
+def ats_official(sport: str | None = None, days: int = 0):
+    """The official spread record: every game graded through Dec 4 2026, then
+    only plays posted before the game (LEAN or better). Headline numbers."""
+    import ats
+    try:
+        with SessionLocal() as db:
+            return ats.record_official(db, sport=sport or None, days=(days or None))
+    except Exception as e:
+        return {"error": str(e), "by_sport": {}, "overall": {}}
+
+
+@app.get("/api/ats/plays")
+def ats_plays_today(date: str | None = None, sport: str | None = None):
+    """Spread plays logged (locked) for a day, with results once graded."""
+    from models import ATSPlay, ATSResult
+    import ats
+    target = dt.date.fromisoformat(date) if date else dt.date.today()
+    d0 = dt.datetime.combine(target, dt.time.min) - dt.timedelta(hours=12)
+    d1 = dt.datetime.combine(target, dt.time.max) + dt.timedelta(hours=12)
+    try:
+        with SessionLocal() as db:
+            q = db.query(ATSPlay).filter(ATSPlay.logged_at >= d0, ATSPlay.logged_at <= d1)
+            if sport:
+                q = q.filter(ATSPlay.sport == sport)
+            ps = q.order_by(ATSPlay.logged_at).all()
+            res = {(r.sport, r.ref): r for r in db.query(ATSResult).filter(
+                ATSResult.ref.in_([p.ref for p in ps] or ["-"])).all()}
+            out = []
+            for p in ps:
+                r = res.get((p.sport, p.ref))
+                g = ats.grade(p.open_spread, r.actual_margin, p.side)[0] if r else None
+                team = p.home_name if p.side == "home" else p.away_name
+                line = p.open_spread if p.side == "home" else -p.open_spread
+                out.append({"sport": p.sport, "ref": p.ref, "team": team, "side": p.side,
+                            "line": round(line, 1), "cover_prob": p.cover_prob,
+                            "edge_pct": p.edge_pct, "result": g,
+                            "matchup": f"{p.away_name} @ {p.home_name}",
+                            "logged_at": p.logged_at.isoformat() + "Z"})
+            return {"date": target.isoformat(), "count": len(out), "plays": out}
+    except Exception as e:
+        return {"error": str(e), "plays": []}
 
 
 @app.get("/api/ats/rows")

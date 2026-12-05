@@ -850,7 +850,7 @@ async function loadTournaments(){
     it.onclick=()=>{tFilter=t.key;render();};el.appendChild(it);});
 }
 let _accData=null,_clvData=null,_wagData=null,_toursData=null,_atsData=null,_ats30Data=null;
-async function loadAccuracy(){try{_accData=await getJSON("/api/accuracy?days=30");}catch(e){}try{_clvData=await getJSON("/api/clv?days=30");}catch(e){}try{_wagData=await getJSON("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25");}catch(e){}try{_toursData=await getJSON("/api/tennis/tours");}catch(e){}try{_atsData=await getJSON("/api/ats");}catch(e){}try{_ats30Data=await getJSON("/api/ats?days=30");}catch(e){}renderAccuracy();if(view==="home")keepScroll(renderHome);}
+async function loadAccuracy(){try{_accData=await getJSON("/api/accuracy?days=30");}catch(e){}try{_clvData=await getJSON("/api/clv?days=30");}catch(e){}try{_wagData=await getJSON("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25");}catch(e){}try{_toursData=await getJSON("/api/tennis/tours");}catch(e){}try{_atsData=await getJSON("/api/ats/official");}catch(e){}try{_ats30Data=await getJSON("/api/ats/official?days=30");}catch(e){}renderAccuracy();if(view==="home")keepScroll(renderHome);}
 function _recCell(w,l){w=w||0;l=l||0;var cls=(w>l?"pos":(l>w?"neg":""));return '<span class="sb-v '+cls+'">'+w+"–"+l+'</span>';}
 function _uCell(u){if(u==null)return '<span class="sb-dash">—</span>';var cls=(u>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(u>=0?"+":"")+u+'u</span>';}
 function _rCell(r){if(r==null)return '<span class="sb-dash">—</span>';var cls=(r>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(r>=0?"+":"")+r+'%</span>';}
@@ -2270,9 +2270,9 @@ function atsVerdict(g){
   if(a.suspect)return {label:"CHECK LINE",cls:"v-lean",side:side,sub:"The model is "+a.edge_pts+" off the opening number. Gaps that big have historically lost \u2014 usually injury or lineup news the model can\u2019t see, or a bad line. Not a recommended play."};
   var edge=Math.round((a.cover_prob-0.5238)*1000)/10;
   var moved=(a.cur_line_str&&a.cur_line_str!==a.line_str)?" The line is now "+nm+" "+a.cur_line_str+"; the pick is graded at the opener.":"";
-  if(edge<2)return {label:"NO PLAY",cls:"v-pass",side:side,sub:"The model is too close to the spread to beat \u2212110 juice ("+cp+"% to cover)."+moved};
-  if(edge<5)return {label:"LEAN",cls:"v-lean",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even \u2014 a modest spread edge."+moved};
-  return {label:"STRONG EDGE",cls:"v-edge",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even at \u2212110."+moved};
+  if(edge<2)return {label:"NO PLAY",cls:"v-pass",side:side,sub:"The model is too close to the spread to beat \u2212110 juice ("+cp+"% to cover). Not a play \u2014 it doesn\u2019t count on the record."+moved};
+  if(edge<5)return {label:"LEAN",cls:"v-lean",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even \u2014 a modest spread edge. Posted play: it counts on the record."+moved};
+  return {label:"STRONG EDGE",cls:"v-edge",side:side,sub:"Model covers "+cp+"% of the time vs 52.4% break-even at \u2212110. Posted play: it counts on the record."+moved};
 }
 function gameVerdict(g,sp){
   if(!g||g.prob_home==null)return null;
@@ -3582,11 +3582,11 @@ function atsSectionHTML(ats){
   }).join("");
   var ov=ats.overall||{},ovU=(ov.covers||0)*0.909-(ov.no_covers||0);
   return '<div class="chart-card">'+
-    '<div class="chart-h">Against the spread <span>team sports\u2019 headline record \u2014 flat 1u at \u2212110</span></div>'+
+    '<div class="chart-h">Model side on every game <span>diagnostic \u2014 flat 1u at \u2212110, not the official record</span></div>'+
     '<div class="clv-big '+(ovU>=0?"pos":"neg")+'">'+sg(ovU)+'</div>'+
     '<div class="clv-sub">'+(ov.ats_pct!=null?ov.ats_pct+'% cover':'')+(ov.record?' · '+ov.record+' ATS':'')+' vs the opening line</div>'+
     rows+
-    '<div class="chart-foot">The model’s side on every team-sport game, graded cover / no-cover against the <b>opening</b> spread (pushes excluded from the %). Flat 1u at −110 on every game \u2014 this is the record our spread picks are judged on.</div>'+
+    '<div class="chart-foot">How the model\u2019s side does on <b>every</b> team-sport game against the opening spread, plays or not \u2014 the raw skill check we use to tune the models. The official record above counts every game through Dec 4 and only posted plays (LEAN or better) from Dec 5.</div>'+
     '<button class="ats-all-btn" onclick="openATSLog()">View every graded pick &rarr;</button>'+
     '</div>';
 }
@@ -3617,7 +3617,7 @@ async function renderATSLog(silent){
   }).join("");
   var head='<div class="wt-head">'+
     '<div class="wt-title">Against the Spread &middot; Every Pick</div>'+
-    '<div class="wt-sub">Every game the model graded against the <b>opening</b> number &mdash; the side it took, the line, and how it landed. Wins and losses, nothing hidden.</div>'+
+    '<div class="wt-sub">Every spread result on the official record, graded against the <b>opening</b> number &mdash; every game through Dec 4, then only the plays we posted before tip-off. Wins and losses, nothing hidden.</div>'+
     '<div class="wt-chips">'+chips+'</div>'+
     '</div>';
   if(!silent)list.innerHTML=head+'<div id="atsl-body">'+sportLoader(_atsLogSport||"all","Pulling the results")+'</div>';
@@ -3625,7 +3625,7 @@ async function renderATSLog(silent){
   if(!body){list.innerHTML=head+'<div id="atsl-body"></div>';body=document.getElementById("atsl-body");}
   var reqS=_atsLogSport;
   var url="/api/ats/log?limit=500"+(reqS?"&sport="+reqS:"");
-  var recUrl="/api/ats"+(reqS?"?sport="+reqS:"");
+  var recUrl="/api/ats/official"+(reqS?"?sport="+reqS:"");
   var d,rd;
   try{d=await getJSON(url);}catch(e){d=null;}
   try{rd=await getJSON(recUrl);}catch(e){rd=null;}
@@ -3694,7 +3694,7 @@ var _atsPoll=null,_atsLastGraded=null;
 function startAtsPoll(){if(_atsPoll)clearInterval(_atsPoll);_atsPoll=setInterval(atsPollTick,45000);}
 async function atsPollTick(){
   if(view!=="atslog"){if(_atsPoll){clearInterval(_atsPoll);_atsPoll=null;}return;}
-  try{var r=await getJSON("/api/ats");
+  try{var r=await getJSON("/api/ats/official");
     var g=r&&r.overall&&r.overall.graded;
     if(g!=null&&g!==_atsLastGraded)renderATSLog(true);
   }catch(e){}
@@ -4021,7 +4021,8 @@ async function renderRecord(){
   // prop-model accuracy (separate from the betting record)
   let _pr=null;try{_pr=await getJSON("/api/props/record?days=30");}catch(e){}
   // against-the-spread record (its own metric — the spread version of the record)
-  let _ats=null;try{_ats=await getJSON("/api/ats");}catch(e){}
+  let _ats=null;try{_ats=await getJSON("/api/ats/official");}catch(e){}
+  let _atsAll=null;try{_atsAll=await getJSON("/api/ats");}catch(e){}
   const ws=wag.by_sport||{},accs=acc.by_sport||{},ov=acc.overall||{},wov=wag.overall||{};
   const minN=wag.min_sample||25;
   const keys={};Object.keys(accs).forEach(k=>keys[k]=1);Object.keys(ws).forEach(k=>keys[k]=1);
@@ -4075,8 +4076,8 @@ async function renderRecord(){
     :(tW+'-'+tL+' all-time across '+rows.length+' sports'+(hasU?' &middot; '+sg(tU)+' on graded wagers':''));
   let h='<div class="rec-hero"><div class="rec-hero-u '+(hb.any?(hb.units>=0?'u-pos':'u-neg'):'')+'">'+heroBig+'</div>'+
     '<div class="rec-hero-sub">'+heroSub+'</div></div>'+
-    '<div class="rec-note"><b>Every sport is graded in the market we recommend it in.</b> Team sports (NFL, NBA, college football &amp; basketball, NHL) are graded <b>against the spread</b> \u2014 the model\u2019s side vs the opening line, flat 1u at \u2212110 on every game. UFC, MLB and tennis are graded on <b>+EV moneyline wagers</b> at the posted price. A sport posts units once it clears '+minN+' graded plays. Straight-up accuracy is still shown for every sport.</div>'+
-    clvSummaryHTML(_res)+winRateTrendHTML(_res)+propModelHTML(_pr)+profitBySportHTML(rows,minN)+atsSectionHTML(_ats);
+    '<div class="rec-note"><b>Every sport is graded in the market we recommend it in.</b> Team sports (NFL, NBA, college football &amp; basketball, NHL) are graded <b>against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and from Dec 5 only the plays we post before tip-off (LEAN or better). UFC, MLB and tennis are graded on <b>+EV moneyline wagers</b> at the posted price. A sport posts units once it clears '+minN+' graded plays. Straight-up accuracy is still shown for every sport.</div>'+
+    clvSummaryHTML(_res)+winRateTrendHTML(_res)+propModelHTML(_pr)+profitBySportHTML(rows,minN)+atsSectionHTML(_atsAll);
   rows.forEach(function(r){
     if(r.sport==="golf")return;  // golf removed from the record
     const lbl=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[r.sport])||r.sport.toUpperCase();
