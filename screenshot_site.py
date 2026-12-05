@@ -26,6 +26,10 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
         ctx = await b.new_context(**p.devices["iPhone 13"])
+        # returning-visitor state: no intro modal, no CTA bar, no SW cache
+        await ctx.add_init_script("""try{localStorage.setItem('ll_seen_intro','1');
+            localStorage.setItem('ll_cta_hide','1');}catch(e){}""")
+        await ctx.route("**/sw.js", lambda r: r.abort())
         page = await ctx.new_page()
         errs = []
         page.on("pageerror", lambda e: errs.append(str(e)))
@@ -36,10 +40,15 @@ async def main():
                 # dismiss first-visit modal if present
                 await page.evaluate("""() => { document.querySelectorAll('.welcome,.wm-wrap,.modal,.onb')
                     .forEach(e => e.remove()); }""")
+                await page.wait_for_timeout(3000)       # let the records load
                 if js:
+                    await page.wait_for_function("() => typeof openPicks === 'function'", timeout=30000)
                     await page.evaluate(js)
-                    await page.wait_for_timeout(6000)
-                await page.screenshot(path=f"shots/{name}.png", full_page=True)
+                    await page.wait_for_timeout(12000)
+                await page.screenshot(path=f"shots/{name}.png", full_page=False)
+                await page.evaluate("() => window.scrollTo(0, 800)")
+                await page.wait_for_timeout(500)
+                await page.screenshot(path=f"shots/{name}_b.png", full_page=False)
                 txt = await page.evaluate("() => document.body.innerText.slice(0, 2500)")
                 with open(f"shots/{name}.txt", "w") as f:
                     f.write(txt)
