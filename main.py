@@ -3582,10 +3582,11 @@ PLAY_MIN_EDGE = 2.0          # percentage points over the price's implied prob
 PLAY_MAX_EDGE = 15.0         # bigger "edges" are almost always a bad/stale line
 PLAY_ODDS_RANGE = (-250, 250)
 PLAY_EXCLUDE = {"tennis"}    # wagers paused: the model hasn't beaten the close
-# Soccer: in a 4-season walk-forward test against closing 1X2 prices, the goals
-# model's home/away "edges" lost money (-7% to -12% ROI) but its draw edges beat
-# the closing price ~73-77% of the time. So the only soccer value play is the
-# draw, when the model prices it well above the market.
+# Soccer: pregame probabilities ARE the market's no-vig 3-way price (a 4-season
+# walk-forward Dixon-Coles model lost to it on log-loss, and its home/away
+# "edges" lost 7-12% ROI). So H/A soccer is never a value play. A draw play is
+# allowed only if a game ever carries an independent draw view that beats the
+# market's draw price by this much (dormant while soccer uses market probs).
 SOCCER_DRAW_MIN_EDGE = 4.0
 SOCCER_DRAW_MAX_ODDS = 330
 
