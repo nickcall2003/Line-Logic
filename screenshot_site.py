@@ -49,6 +49,14 @@ async def main():
                 await page.evaluate("() => window.scrollTo(0, 800)")
                 await page.wait_for_timeout(500)
                 await page.screenshot(path=f"shots/{name}_b.png", full_page=False)
+                ow = await page.evaluate("() => [document.documentElement.scrollWidth, window.innerWidth]")
+                if ow[0] > ow[1] + 2:
+                    wide = await page.evaluate("""() => { const W = window.innerWidth, out = [];
+                        document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect();
+                          if (r.right > W + 2 && r.width > 0 && out.length < 8)
+                            out.push((e.className || e.tagName) + ' ' + Math.round(r.right)); });
+                        return out; }""")
+                    print("OVERFLOW", name, ow, wide)
                 txt = await page.evaluate("() => document.body.innerText.slice(0, 2500)")
                 with open(f"shots/{name}.txt", "w") as f:
                     f.write(txt)

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=39">
+<link rel="stylesheet" href="/app.css?v=40">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -4049,7 +4049,11 @@ async function renderRecord(){
       pct:(a.alltime_pct!=null?a.alltime_pct:null),
       wager_n:(w.wagers||0),mature:!!w.mature,
       units:(w.mature?w.units:null),roi:(w.mature?w.roi_pct:null),clv:(w.clv_beat_pct!=null?w.clv_beat_pct:null)};
-  }).filter(r=>(r.wins+r.losses)>0);
+  }).map(function(r){
+    // Off-season sports (MLB, tennis in Dec) drop out of the 30-day accuracy
+    // feed, which hid MLB's record and units entirely. Fall back to the wager record.
+    if(!r.ats&&(r.wins+r.losses)===0){var w=ws[r.sport]||{};if(w.wagers){r.wins=w.wins||0;r.losses=w.losses||0;r.pct=w.win_pct;r.recLabel="wagers";}}
+    return r;}).filter(r=>(r.wins+r.losses)>0||r.sport==="tennis");
   if(!rows.length){list.innerHTML='<div class="empty">No graded picks yet \u2014 your record builds as picks settle.</div>';return;}
   let tU=0,hasU=false;rows.forEach(r=>{if(r.units!=null){tU+=r.units;hasU=true;}});
   const tW=(ov.alltime_wins!=null?ov.alltime_wins:rows.reduce((s,r)=>s+r.wins,0));
@@ -4108,7 +4112,7 @@ async function renderRecord(){
     const isTennis=(r.sport==="tennis"&&tours&&tours.tours);
     const caret=isTennis?'<span class="rec-caret" id="ten-caret">\u203A</span>':'';
     h+='<div class="rec-row'+(isTennis?' rec-exp" onclick="toggleTours()"':'"')+'><div class="rec-row-top"><span class="rec-sport">'+caret+lbl+'</span>'+right+'</div>'+
-       '<div class="rec-row-sub"><span class="rec-rec">'+r.wins+'-'+r.losses+' record</span>'+sub+clv+'</div></div>';
+       '<div class="rec-row-sub"><span class="rec-rec">'+r.wins+'-'+r.losses+' '+(r.recLabel==="wagers"?'in wagers':'record')+'</span>'+sub+clv+'</div></div>';
     if(isTennis){
       const order=["ATP","WTA","CHALLENGER","ITF","EARLIER"];
       const nm={ATP:"ATP",WTA:"WTA",CHALLENGER:"Challenger",ITF:"ITF",EARLIER:"Earlier (untagged)"};
