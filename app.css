@@ -199,6 +199,14 @@
   .sport-tag{font-family:"Space Mono",monospace;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
     color:var(--clay-bright);border:1px solid #56442f;border-radius:6px;padding:3px 9px;vertical-align:middle}
   .head-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+  /* Phones: the record box used to push off the right edge (clipped). Give the
+     title its own row and let the badges + menu share the second row. */
+  @media (max-width:560px){
+    header.top{flex-wrap:wrap;align-items:center;row-gap:10px}
+    header.top .head-right{width:100%;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+    header.top .acc-badge{flex:1 1 auto;min-width:0}
+    header.top .acc-badge .sb-grid{gap:3px 10px}
+  }
   .menu-wrap{position:relative}
   .menu-btn{background:var(--panel-2);border:1px solid var(--line);color:var(--ink);font-size:20px;width:44px;height:44px;border-radius:12px;cursor:pointer;line-height:1}
   .menu-btn:hover{border-color:var(--clay)}

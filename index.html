@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=38">
+<link rel="stylesheet" href="/app.css?v=39">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -1793,7 +1793,10 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   else if(g.exp_margin!=null){const fav=g.prob_home>=0.5?g.home.abbr:g.away.abbr;proj='<div class="proj-line">proj margin <span class="pr"><b>'+fav+" -"+Math.abs(g.exp_margin)+'</b></span></div>';}
   // model price always; market + edge + book count when a line exists
   const edgeLine=edgeLineHTML(g,g.prob_home);
-  return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+'</span>'+lc+wagerChipC(g.confidence,g.edge_pct)+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
+  var _ap=g.ats_pick,_chip;
+  if(isAtsSport(sport)){_chip=(_ap&&!_ap.suspect&&_ap.edge_pct>=2&&!fin)?'<span class="wchip w-'+(_ap.edge_pct>=5?"high":"medium")+'" title="Posted spread play">Play</span>':'';}
+  else _chip=(g.edge_pct!=null&&!isNaN(g.edge_pct)&&g.edge_pct>=2&&g.edge_pct<=15&&!fin)?wagerChipC(g.confidence,g.edge_pct):'';   // a stake chip only on a real edge
+  return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+'</span>'+lc+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
     '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+injuryNoteHTML(g)+
     '<div style="margin-top:11px">'+predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status)+'</div>'+
     shareRowHTML(gameCardUrl(g,sport),gameShareText(g,sport));}
@@ -5343,7 +5346,7 @@ function homeHeroHTML(ov){
   return '<div class="hh-hero">'+head+
     diff+
     '<div class="hh-stats three">'+cells+'</div>'+
-    '<div class="hh-mini"><span class="hh-m">🔍 Shows losses</span><span class="hh-m">📈 Beats the market</span><span class="hh-m">🧰 Tools included</span></div>'+
+    '<div class="hh-mini"><span class="hh-m">🔍 Shows losses</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">📈 Beats the closing line</span>':'<span class="hh-m">⏱️ Posted before tip-off</span>')+'<span class="hh-m">🧰 Tools included</span></div>'+
     '<a class="hh-see" onclick="openATSLog()">See every graded pick ›</a>'+
     '</div>';}
 // Receipt-style proof card: the record IS the hero. Leads with the tagline,
@@ -5956,7 +5959,7 @@ function pickCardHTML(p,isFree){const pct=Math.round(p.prob*100);const slabel=(S
   else if(isFree)resultBadge='<span class="pick-result pending">PENDING</span>';
   const isSpread=p.kind==="spread";
   const kindChip=(isSpread?'<span class="pick-kind">Spread</span>':'')+
-    (p.is_play===true?'<span class="pick-kind play">Value play</span>':(p.is_play===false&&!isFree?'<span class="pick-kind dim">No edge at this price</span>':''));
+    (p.is_play===true?'<span class="pick-kind play">Value play</span>':(p.is_play===false&&!isFree?'<span class="pick-kind dim">'+(p.market_odds==null?'No market price':'No edge at this price')+'</span>':''));
   const mlNote=(isSpread&&p.win_prob!=null&&p.win_pick)?'<div class="pick-ml">Straight up: '+String(p.win_pick).replace(/ to win$/,"")+' '+Math.round(p.win_prob*100)+'% to win'+((p.ats&&p.ats.cur_line_str&&p.ats.cur_line_str!==p.ats.line_str)?' \u00b7 line now '+p.ats.cur_line_str+' (graded at the opener)':'')+'</div>':'';
   let premiumBlock="";
   if(!isFree&&p.premium&&p.premium.text){
