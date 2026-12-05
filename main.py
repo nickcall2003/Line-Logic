@@ -1204,6 +1204,40 @@ async def lifespan(app: FastAPI):
     # Building the DvP tables walks ~100 box scores, so warm the cache in the
     # background and refresh it periodically — every page request then hits a
     # ready table instead of triggering the heavy build inline.
+    if run_bg and os.environ.get("ELO_AUTO", "1").strip().lower() not in ("0", "false", "no"):
+        def _elo_refresher():
+            """Rebuild each Elo-driven sport's ratings once a day while it's in
+            season. (The NBA file had sat untouched since June, so this season
+            was being projected from last season's final ratings.)"""
+            import time as _t
+            _t.sleep(240)
+            sports_ = [s.strip() for s in os.environ.get("ELO_AUTO_SPORTS", "nba").split(",") if s.strip()]
+            max_age = float(os.environ.get("ELO_MAX_AGE_H", "20"))
+            while True:
+                for sp in sports_:
+                    try:
+                        import espn_elo
+                        age = espn_elo.age_hours(sp)
+                        if espn_elo.in_season(sp) and (age is None or age > max_age) \
+                                and not _ELO_BUILD["running"]:
+                            _ELO_BUILD["running"] = True
+                            print(f"[elo] auto-rebuild {sp} (age {age})")
+                            _run_elo_build(sp, None, None, 2)
+                            print(f"[elo] auto-rebuild {sp} done: {(_ELO_BUILD.get('report') or {}).get('games')} games")
+                            try:
+                                _plays_cache.clear()
+                                import espn_provider as _epc
+                                _epc._cache.clear()
+                            except Exception:
+                                pass
+                    except Exception as e:
+                        _ELO_BUILD["running"] = False
+                        print(f"[elo] auto-rebuild {sp} failed: {e}")
+                _t.sleep(3600)
+        import threading as _thr_elo
+        _thr_elo.Thread(target=_elo_refresher, daemon=True).start()
+        print("[elo] daily refresher started")
+
     if run_bg and os.environ.get("DVP_WARM", "1").strip().lower() not in ("0", "false", "no"):
         def _dvp_warmer():
             import time as _t
@@ -1808,6 +1842,86 @@ def _run_elo_build(sport, start, end, seasons):
                                 "trace": traceback.format_exc()[-1000:]}
     finally:
         _ELO_BUILD["running"] = False
+
+
+_ELO_BT = {"running": False, "report": None}
+
+
+def _run_elo_backtest(sport, seasons):
+    """Walk-forward test of rebuilt Elo variants against every graded ATS game
+    this season (joined by ESPN event id), next to the live (frozen) model."""
+    import espn_elo, ats
+    from models import ATSResult
+    try:
+        with SessionLocal() as db:
+            rows = [(r.ref, r.open_spread, r.actual_margin, r.model_margin)
+                    for r in db.query(ATSResult).filter(ATSResult.sport == sport).all()]
+        store = {}
+        variants = [("k20_r25", 20.0, 0.25), ("k20_r50", 20.0, 0.50),
+                    ("k30_r25", 30.0, 0.25), ("k30_r50", 30.0, 0.50)]
+
+        def score(getm):
+            cov = no = 0
+            ae = ae_mkt = 0.0
+            n = 0
+            xs, ys = [], []
+            for ref, op, act, live in rows:
+                m = getm(ref, live)
+                if m is None or op is None or act is None:
+                    continue
+                n += 1
+                ae += abs(act - m)
+                ae_mkt += abs(act + op)
+                xs.append(m + op)
+                ys.append(act + op)
+                side = ats.pick_side(m, op)
+                res, _ = ats.grade(op, act, side)
+                if res == "cover":
+                    cov += 1
+                elif res == "no":
+                    no += 1
+            slope = None
+            if len(xs) > 2:
+                mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+                sxx = sum((x - mx) ** 2 for x in xs)
+                if sxx:
+                    slope = round(sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx, 3)
+            return {"n": n, "record": f"{cov}-{no}",
+                    "cover_pct": round(100 * cov / (cov + no), 1) if (cov + no) else None,
+                    "units": round(cov * 0.909 - no, 2),
+                    "mae": round(ae / n, 2) if n else None,
+                    "mae_market": round(ae_mkt / n, 2) if n else None,
+                    "skill_slope": slope}
+
+        out = {"sport": sport, "graded_rows": len(rows),
+               "live_model": score(lambda ref, live: live)}
+        for name, k, rg in variants:
+            _ELO_BT["report"] = dict(out, status=f"running {name}")
+            preds = espn_elo.walkforward(sport, seasons=seasons, k=k, regress=rg, store=store)
+            out[name] = score(lambda ref, live, p=preds: p.get(str(ref)))
+            out[name]["predicted_games"] = len(preds)
+        out["status"] = "done"
+        _ELO_BT["report"] = out
+    except Exception as ex:
+        import traceback
+        _ELO_BT["report"] = {"fatal": f"{type(ex).__name__}: {ex}",
+                             "trace": traceback.format_exc()[-1200:]}
+    finally:
+        _ELO_BT["running"] = False
+
+
+@app.get("/api/elo/backtest")
+def elo_backtest(sport: str = "nba", confirm: str = "", seasons: int = 2):
+    """Start (confirm=yes) or read the walk-forward Elo backtest for a sport."""
+    sport = (sport or "nba").lower()
+    if confirm == "yes" and not _ELO_BT["running"]:
+        _ELO_BT["running"] = True
+        _ELO_BT["report"] = {"status": "starting"}
+        import threading
+        threading.Thread(target=_run_elo_backtest, args=(sport, max(1, seasons)),
+                         daemon=True).start()
+    return JSONResponse({"running": _ELO_BT["running"], "report": _ELO_BT["report"]},
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/elo/build")

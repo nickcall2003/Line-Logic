@@ -216,3 +216,103 @@ def lookup(sport, team_id):
 def reload(sport):
     _cache.pop(sport, None)
     return len(load(sport))
+
+
+# ---- keeping ratings current -------------------------------------------------
+# The NBA file was built once (June 2026) and never refreshed, so the whole
+# 2026-27 season was projected from frozen end-of-last-season ratings with no
+# offseason regression. These helpers keep a sport's Elo rebuilt daily and let
+# us measure, walk-forward, how a rebuild would have done against the opener.
+
+def age_hours(sport):
+    try:
+        return (dt.datetime.now().timestamp() - os.path.getmtime(_path(sport))) / 3600.0
+    except Exception:
+        return None
+
+
+def in_season(sport, today=None):
+    today = today or dt.date.today()
+    (sm, sd), (em, ed) = _SEASON.get(sport, ((1, 1), (12, 31)))
+    md = (today.month, today.day)
+    if (em, ed) < (sm, sd):                     # wraps the new year
+        return md >= (sm, sd) or md <= (em, ed)
+    return (sm, sd) <= md <= (em, ed)
+
+
+def _fetch_days(ep, sport, ws, we, store):
+    """Completed games per day for a window: {date_iso: [(id, hid, aid, hs, as)]}."""
+    cur = ws
+    while cur <= we:
+        key = cur.isoformat()
+        if key not in store:
+            day = []
+            try:
+                data = ep._get(ep.SCOREBOARD[sport], {"dates": cur.strftime("%Y%m%d")})
+            except Exception:
+                data = {}
+            for ev in (data.get("events") or []):
+                comp = (ev.get("competitions") or [None])[0]
+                if not comp or not (((comp.get("status") or {}).get("type") or {}).get("completed")):
+                    continue
+                cs = comp.get("competitors", []) or []
+                home = next((c for c in cs if c.get("homeAway") == "home"), None)
+                away = next((c for c in cs if c.get("homeAway") == "away"), None)
+                if not home or not away:
+                    continue
+                hid = (home.get("team") or {}).get("id")
+                aid = (away.get("team") or {}).get("id")
+                try:
+                    hs, as_ = int(home.get("score")), int(away.get("score"))
+                except (TypeError, ValueError):
+                    continue
+                if hid and aid and hs != as_:
+                    day.append((str(ev.get("id")), str(hid), str(aid), hs, as_))
+            store[key] = day
+        cur += dt.timedelta(days=1)
+    return store
+
+
+def walkforward(sport, seasons=2, k=K, regress=None, hfa=None, margin_per_elo=None,
+                store=None, progress=None):
+    """Replay the Elo day by day and return {event_id: pre-game home margin}
+    for every completed game in the CURRENT season, predicted only from games
+    played before that day (no look-ahead)."""
+    import espn_provider as ep
+    import team_model
+    cfg = team_model.SPORT_CFG.get(sport, team_model.SPORT_CFG["nba"])
+    hfa = _HFA.get(sport, 60.0) if hfa is None else hfa
+    regress = _REGRESS.get(sport, 0.30) if regress is None else regress
+    mpe = cfg["margin_per_elo"] if margin_per_elo is None else margin_per_elo
+    home_edge = cfg["home_edge"]
+    store = {} if store is None else store
+    windows = _season_windows(sport, max(1, int(seasons)))
+    ratings, preds = {}, {}
+    for i, (ws, we) in enumerate(windows):
+        if i > 0 and ratings:
+            for tid in list(ratings):
+                ratings[tid] = ELO_BASE + (ratings[tid] - ELO_BASE) * (1.0 - regress)
+        _fetch_days(ep, sport, ws, we, store)
+        last = (i == len(windows) - 1)
+        cur = ws
+        while cur <= we:
+            day = store.get(cur.isoformat()) or []
+            if last:
+                for gid, hid, aid, hs, as_ in day:
+                    rh, ra = ratings.get(hid, ELO_BASE), ratings.get(aid, ELO_BASE)
+                    preds[gid] = round((rh + home_edge - ra) * mpe, 2)
+            for gid, hid, aid, hs, as_ in day:
+                rh, ra = ratings.get(hid, ELO_BASE), ratings.get(aid, ELO_BASE)
+                eh = _expected(rh + hfa, ra)
+                sh = 1.0 if hs > as_ else 0.0
+                diff_w = (rh + hfa - ra) if sh == 1.0 else (ra - rh - hfa)
+                delta = k * _mov_mult(abs(hs - as_), diff_w) * (sh - eh)
+                ratings[hid] = rh + delta
+                ratings[aid] = ra - delta
+            cur += dt.timedelta(days=1)
+        if progress:
+            try:
+                progress({"window": [ws.isoformat(), we.isoformat()], "days_cached": len(store)})
+            except Exception:
+                pass
+    return preds
