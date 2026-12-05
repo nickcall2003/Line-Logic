@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=45">
+<link rel="stylesheet" href="/app.css?v=46">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -3426,7 +3426,13 @@ function chartHTML(h){
   if(_ih!=null)ctxBits.push(_ih?'home':'away');
   const ctxRow=ctxBits.length?'<div class="ph-ctx">'+ctxBits.join(' \u00b7 ')+'</div>':"";
   return '<div class="ph-wrap"><div class="ph-head"><span>Last '+h.total+' \u00b7 line '+h.line+(h.avg!=null?' \u00b7 avg '+h.avg:"")+'</span>'+
-    '<span class="ph-rate">'+h.hits+'/'+h.total+' over</span></div>'+splits+ctxRow+
+    '<span class="ph-rate">'+h.hits+'/'+h.total+' over</span></div>'+
+    ((h.season_total||h.l5_total)?'<div class="ph-hits">Over '+h.line+': '+
+      (h.l5_total?'<span>L5 <b>'+h.l5_hits+'/'+h.l5_total+'</b></span>':'')+
+      '<span>L10 <b>'+h.hits+'/'+h.total+'</b></span>'+
+      (h.season_total?'<span>Season <b>'+h.season_hits+'/'+h.season_total+'</b> ('+Math.round(100*h.season_hits/h.season_total)+'%)</span>':'')+
+      '<span class="ph-hits-note">Hit rates are context, not the edge: books price these in. The Logic Score uses the price.</span></div>':'')+
+    splits+ctxRow+
     '<div class="ph-chart"><div class="ph-line" style="top:'+linePctFromTop+'%"><span>'+h.line+'</span></div>'+bars+'</div></div>';}
 async function togglePropHist(i,el){
   const host=el.querySelector(".ph-host");

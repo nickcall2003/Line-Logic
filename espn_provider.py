@@ -1311,8 +1311,21 @@ def get_prop_history(sport, date, game_id, player_name, stat, line):
             mins = None
         games.append({"date": gdate, "opp": opp, "value": val, "home": at_home, "min": mins})
     hits = sum(1 for x in games if x["value"] > line)
+    # season-long hit rate at THIS line (every logged game, not just the last 10)
+    season_vals = []
+    for ev in rows:
+        st_ = ev.get("stats", [])
+        if col is None or col >= len(st_):
+            continue
+        try:
+            season_vals.append(float(str(st_[col]).replace(",", "")))
+        except (ValueError, TypeError):
+            continue
+    l5 = games[-5:]
     return {"player": player_name, "label": stat, "line": line,
-            "games": games, "hits": hits, "total": len(games)}
+            "games": games, "hits": hits, "total": len(games),
+            "l5_hits": sum(1 for x in l5 if x["value"] > line), "l5_total": len(l5),
+            "season_hits": sum(1 for v in season_vals if v > line), "season_total": len(season_vals)}
 
 
 # ---- news & injuries (for the News/Injury tab) -------------------------
