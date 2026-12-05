@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=46">
+<link rel="stylesheet" href="/app.css?v=47">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -1439,7 +1439,10 @@ function atsGameResult(g){var a=g&&g.ats_pick;if(!a)return null;
   return m>0?"cover":(m<0?"no":"push");}
 function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return "";
   var nm=a.abbr||a.team||"",cp=Math.round(a.cover_prob*100),res=atsGameResult(g);
-  var moved=(a.cur_line_str&&a.cur_line_str!==a.line_str)?' <span class="ats-now">now '+a.cur_line_str+'</span>':'';
+  var moved="";
+  if(a.cur_line!=null&&a.line!=null&&a.cur_line!==a.line){
+    var our=a.cur_line<a.line;   // the side now lays more / gets fewer points: market moved toward our pick
+    moved=' <span class="ats-now">now '+a.cur_line_str+'</span><span class="ats-mv '+(our?"ok":"no")+'" title="'+(our?"The market has moved toward the model\u2019s side since the open (closing-line value)":"The market has moved away from the model\u2019s side since the open")+'">'+(our?"\u2197 moving our way":"\u2198 moving against")+'</span>';}
   var tag=res==="cover"?'<span class="ats-res ok">✓ Covered</span>':res==="no"?'<span class="ats-res no">✗ No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
   var flag=(a.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
   return '<div class="ats-line"><span class="ats-k">Spread pick</span><b>'+nm+' '+a.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+moved+flag+tag+'</div>';}
@@ -4668,7 +4671,8 @@ function _plCard(p,bank){
       '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':'')+'</span>'+
       '<span><em>Stake</em> '+stakeTxt+'</span>'+
     '</div>'+
-    '<div class="pl-posted">Posted '+posted+' \u00b7 locked, graded at this price</div>'+
+    '<div class="pl-posted">Posted '+posted+' \u00b7 locked, graded at this price'+
+      (p.close?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':''):'')+'</div>'+
   '</div>';}
 function _plPaint(d){
   var list=document.getElementById("list"),bank=_plBank();
@@ -4681,7 +4685,7 @@ function _plPaint(d){
     '<div class="pl-stats">'+
       '<div class="pl-stat"><div class="n">'+(d.count||0)+'</div><div class="l">Plays posted</div></div>'+
       '<div class="pl-stat"><div class="n">'+(day.w||0)+'\u2013'+(day.l||0)+'</div><div class="l">Today'+(day.pending?' \u00b7 '+day.pending+' pending':'')+'</div></div>'+
-      '<div class="pl-stat"><div class="n '+(recU>=0?"pos":"neg")+'">'+(recU>=0?"+":"")+recU.toFixed(1)+'u</div><div class="l">All posted plays'+((rec.w||rec.l)?' \u00b7 '+rec.w+'\u2013'+rec.l:'')+'</div></div>'+
+      '<div class="pl-stat"><div class="n '+(recU>=0?"pos":"neg")+'">'+(recU>=0?"+":"")+recU.toFixed(1)+'u</div><div class="l">All posted plays'+((rec.w||rec.l)?' \u00b7 '+rec.w+'\u2013'+rec.l:'')+(rec.beat_close_pct!=null?' \u00b7 beat close '+rec.beat_close_pct+'%':'')+'</div></div>'+
     '</div>';
   if(!d.count){
     h+='<div class="empty" style="margin-top:12px">No plays posted for this slate yet. The model only posts when it finds a real edge at a real price \u2014 on an efficient day that can be zero. Check back closer to game time.</div>';

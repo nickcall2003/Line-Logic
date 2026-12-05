@@ -3078,10 +3078,11 @@ def _attach_odds(sport, games):
             except Exception:
                 pass
             _blend_ml_market(sport, g)
-            # snapshot the side we pick (CLV)
+            # snapshot the side we pick (CLV) — PRE-GAME ONLY: in-play prices
+            # must never become the "closing line" (or flip the pick side).
             side = "home" if g["prob_home"] >= 0.5 else "away"
             taken = g["odds"]["ml_home"] if side == "home" else g["odds"]["ml_away"]
-            if taken is not None:
+            if taken is not None and str(g.get("status") or "").lower() in _PRE_STATES:
                 try:
                     _snapshot_odds(sport, str(g["id"]), side, int(round(taken)),
                                    prob=(g["prob_home"] if side == "home" else g.get("prob_away", 1 - g["prob_home"])),
@@ -3616,6 +3617,32 @@ def _posted_result(db, pp):
     if pp.side and r.actual in ("home", "away", "draw"):
         return "win" if pp.side == r.actual else "loss"
     return "win" if r.correct else "loss"
+
+
+def _posted_clv(db, pp):
+    """Did the posted price/line beat the closing (last pre-game) number?
+    Returns (close_str, beat: True/False/None)."""
+    from models import OddsSnapshot
+    s = db.query(OddsSnapshot).filter_by(sport=pp.sport, ref=pp.ref).first()
+    if s is None:
+        return None, None
+    if pp.kind == "spread":
+        if s.last_spread is None or pp.line is None or pp.side not in ("home", "away"):
+            return None, None
+        close = s.last_spread if pp.side == "home" else -s.last_spread
+        close = round(close * 2) / 2
+        txt = f"{close:+g}" if close else "PK"
+        if close == pp.line:
+            return txt, None
+        return txt, pp.line > close
+    if s.last_odds is None or not pp.side or s.side != pp.side:
+        return None, None
+    from clv import american_to_prob
+    a, b = american_to_prob(pp.price), american_to_prob(s.last_odds)
+    txt = f"+{s.last_odds}" if s.last_odds > 0 else str(s.last_odds)
+    if a is None or b is None or a == b:
+        return txt, None
+    return txt, a < b
 
 
 def _play_units(pp, res):
@@ -5304,7 +5331,9 @@ def todays_plays(date: str | None = None):
         rows = db.query(PostedPlay).filter(PostedPlay.play_date == day).order_by(PostedPlay.posted_at).all()
         for pp in rows:
             res = _posted_result(db, pp)
-            out.append({"sport": pp.sport, "ref": pp.ref, "kind": pp.kind, "side": pp.side,
+            cl, beat = _posted_clv(db, pp)
+            out.append({"close": cl, "beat_close": beat,
+                        "sport": pp.sport, "ref": pp.ref, "kind": pp.kind, "side": pp.side,
                         "pick": pp.pick, "match": pp.match, "event_time": pp.event_time,
                         "league": pp.league, "price": pp.price, "line": pp.line,
                         "prob": round(pp.prob, 3), "edge_pct": round(pp.edge_pct, 1),
@@ -5314,7 +5343,12 @@ def todays_plays(date: str | None = None):
         w = l = pu = 0
         units = risked = 0.0
         by = {}
+        clv_n = clv_b = 0
         for pp in allr:
+            _, beat = _posted_clv(db, pp)
+            if beat is not None:
+                clv_n += 1
+                clv_b += 1 if beat else 0
             res = _posted_result(db, pp)
             if res not in ("win", "loss"):
                 pu += 1 if res == "push" else 0
@@ -5337,6 +5371,7 @@ def todays_plays(date: str | None = None):
                 "units": round(sum(x["units"] or 0 for x in out), 2)},
         "record": {"w": w, "l": l, "pushes": pu, "units": round(units, 2),
                    "roi_pct": round(100 * units / risked, 1) if risked else None,
+                   "clv_n": clv_n, "beat_close_pct": round(100 * clv_b / clv_n, 1) if clv_n else None,
                    "since": "2026-12-05", "by_sport": by},
         "rules": "A play needs a real price between -250 and +250 and a 2-15 point edge "
                  "(spreads vs -110). Locked when first posted; graded at that price; "
