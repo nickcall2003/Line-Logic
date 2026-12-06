@@ -2640,3 +2640,5 @@ body.bs-lock{overflow:hidden}
 .tk-bd-r .pos{color:var(--win)} .tk-bd-r .neg{color:var(--loss)}
 .tk-manual{text-align:center;margin-top:20px;font-size:12.5px}
 .tk-manual a{color:var(--muted);text-decoration:underline;cursor:pointer}
+.bc-ins.dim{color:var(--muted);font-size:12px}
+.bc-thin{opacity:.45}

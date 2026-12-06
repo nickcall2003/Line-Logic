@@ -4552,7 +4552,7 @@ function openSlip(o){
     '<div class="bs-top"><span class="bs-mkt">'+mk+(o.edit?' · editing':'')+'</span><button class="bs-x" onclick="closeSlip()" aria-label="Close">×</button></div>'+
     '<div class="bs-pick" id="bs-pick">'+esc2(_slipLabel(o,o.line))+'</div>'+
     '<div class="bs-match">'+esc2(o.match||"")+(o.when?' · '+esc2(o.when):'')+'</div>'+
-    (o.approx?'<div class="bs-approx">Price shown is the standard −10 juice — set it to what you actually got.</div>':'')+
+    (o.approx?'<div class="bs-approx">Price shown is the standard −110 juice — set it to what you actually got.</div>':'')+
     '<div class="bs-grid'+(hasLine?'':' two')+'">'+
       (hasLine?'<label class="bs-f"><span>Line</span><div class="bs-in-w">'+(o.market==="spread"?sign("bs-line"):'')+'<input id="bs-line" inputmode="decimal" autocomplete="off" value="'+(o.line!=null?o.line:"")+'" oninput="slipCalc()"></div></label>':'')+
       '<label class="bs-f"><span>Odds</span><div class="bs-in-w">'+sign("bs-odds")+'<input id="bs-odds" inputmode="decimal" autocomplete="off" value="'+(o.odds!=null?o.odds:"")+'" oninput="slipCalc()"></div></label>'+
@@ -4643,7 +4643,7 @@ function _bcOffer(g,sp,M,market,side){
   return o;}
 function _bcModel(g,sp,market,side){
   if(market==="spread"&&typeof atsShown==="function"&&g.ats_pick){var s=atsShown(g);
-    if(s&&s.side===side&&s.cp!=null)return {pct:Math.round(s.cp*100),lab:"to cover"};return null;}
+    if(s&&s.side===side&&s.cp!=null&&s.cp>=0.52&&!s.suspect)return {pct:Math.round(s.cp*100),lab:"to cover"};return null;}
   if(market==="moneyline"&&g.prob_home!=null&&side!=="draw"){var p=side==="home"?g.prob_home:(g.prob_away!=null?g.prob_away:1-g.prob_home);
     return {pct:Math.round(p*100),lab:"to win"};}
   return null;}
@@ -4654,6 +4654,7 @@ function _bcBar(lab,l,r,lc,rc){
     '<span class="bc-pct r'+(r>l?' maj':'')+'">'+r+'%</span></div>';}
 function _bcInsight(g,sp,M,S,market,names){
   var m=M[market];if(!m)return "";var ks=market==="total"?["over","under"]:["away","home"];
+  if(S&&S.thin&&S.thin.indexOf(market)>=0)return '<div class="bc-ins dim">Early market \u2014 only a handful of bets so far, so these splits will move.</div>';
   var a=m[ks[0]],b=m[ks[1]];if(!a||!b)return "";
   var sh=((S&&S.sharp)||[]).find(function(x){return x.market===market;});
   var pubSide=a.bets>=b.bets?ks[0]:ks[1],pub=m[pubSide];
@@ -4691,7 +4692,8 @@ function betCenterHTML(g,sp){
     var m=M[mk],bars="";
     if(m){var L=mk==="total"?m.over:m.away,R=mk==="total"?m.under:m.home;
       var lc=mk==="total"?"#6E8FB8":aC,rc=mk==="total"?"#B88A4E":hC;
-      if(L&&R){bars=_bcBar("Bets",L.bets,R.bets,lc,rc)+_bcBar("Money",L.handle,R.handle,lc,rc);}
+      if(L&&R){bars=_bcBar("Bets",L.bets,R.bets,lc,rc)+_bcBar("Money",L.handle,R.handle,lc,rc);
+        if(S&&S.thin&&S.thin.indexOf(mk)>=0)bars='<div class="bc-thin">'+bars+'</div>';}
       if(m.draw&&mk==="moneyline")bars+='<div class="bc-draw">Draw: '+m.draw.bets+'% of bets · '+m.draw.handle+'% of money</div>';}
     var cm=X.comm&&X.comm.markets&&X.comm.markets[mk],commTxt="";
     if(cm){var tot=0;Object.keys(cm).forEach(function(k){tot+=cm[k];});
@@ -4738,7 +4740,8 @@ function bcTrack(i){var of=_bcOffers[i];if(!of||!_bcGame)return;var g=_bcGame.g,
 
 /* ---- one-line splits on a board card ---- */
 function splitsLineHTML(g,sp){var S=g&&g.splits;if(!S||!S.markets||g.status==="finished")return "";
-  var mk=(isAtsSport(sp)&&S.markets.spread)?"spread":(S.markets.moneyline?"moneyline":null);if(!mk)return "";
+  var thin=S.thin||[],ok=function(k){return S.markets[k]&&thin.indexOf(k)<0;};
+  var mk=(isAtsSport(sp)&&ok("spread"))?"spread":(ok("moneyline")?"moneyline":null);if(!mk)return "";
   var m=S.markets[mk],a=m.away,h=m.home;if(!a||!h)return "";
   var nm=function(s){return s==="home"?(g.home.abbr||g.home.name):(g.away.abbr||g.away.name);};
   var pb=h.bets>=a.bets?"home":"away",pm=h.handle>=a.handle?"home":"away";

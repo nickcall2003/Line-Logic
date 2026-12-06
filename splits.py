@@ -42,7 +42,8 @@ def parse(page: str) -> list:
     out = []
     blocks = page.split('<div class="tb-se ')[1:]
     for b in blocks:
-        tm = re.search(r'class="tb-se-title-new[^"]*"[^>]*>(.*?)</h5>', b, re.S)
+        tm = (re.search(r'class="tb-se-title-new[^"]*"[^>]*>(.*?)</h5>', b, re.S)
+              or re.search(r'<h5[^>]*>(.*?)</h5>', b, re.S))      # leagues without team logos
         if not tm:
             continue
         title = _txt(tm.group(1))
@@ -130,15 +131,25 @@ def fetch(sport: str, force=False) -> list:
 
 
 def _norm(s):
-    return re.sub(r"[^a-z0-9 ]", "", (s or "").lower().replace("&", " and ")).split()
+    t = re.sub(r"[^a-z0-9 ]", " ", (s or "").lower().replace("&", " and ").replace("'", "")).split()
+    if t and t[0] == "st":                       # St. John's -> saint johns
+        t[0] = "saint"
+    if len(t) > 1 and t[-1] == "st":             # Michigan St -> michigan state
+        t[-1] = "state"
+    return t
 
 
 def _score(dk_name, team):
-    """How well a DK selection name ('DET Lions', 'DUKE Blue Devils') fits our team."""
+    """How well a DK selection name fits our team. Pro leagues read 'DET Lions'
+    (abbreviation + nickname); college reads the school ('Boise State'), which
+    must equal our school name exactly — 'Texas State' never fits Texas."""
     toks = _norm(dk_name)
     if not toks:
         return 0
     name = _norm(team.get("name"))
+    loc = _norm(team.get("location"))
+    if (loc and toks == loc) or toks == name:
+        return 4
     abbr = (team.get("abbr") or "").lower()
     nick = toks[1:] if len(toks) > 1 else toks
     sc = 0
@@ -146,10 +157,7 @@ def _score(dk_name, team):
         sc += 2
     if toks[0] == abbr:
         sc += 2
-    elif toks[0] in name:
-        sc += 1
-    loc = _norm(team.get("location"))
-    if loc and " ".join(loc) in " ".join(toks):
+    elif toks[0] in name and sc:
         sc += 1
     return sc
 
@@ -199,8 +207,9 @@ def summarize(e, g, flip=False):
                     sides[k] = dict(r, line=_num(r["sel"]))
         else:
             for r in rows:
-                hs = _score(r["sel"], g.get("home") or {})
-                as_ = _score(r["sel"], g.get("away") or {})
+                who = re.sub(r"\s*(?:[+\-\u2212]?\d+(?:\.\d+)?|PK|EVEN)\s*$", "", r["sel"], flags=re.I)
+                hs = _score(who, g.get("home") or {})
+                as_ = _score(who, g.get("away") or {})
                 if r["sel"].lower().startswith("draw") or r["sel"].lower() == "tie":
                     sides["draw"] = r
                     continue
@@ -211,6 +220,11 @@ def summarize(e, g, flip=False):
                     sides[side] = r
         if sides:
             out["markets"][kind] = sides
+            # 100/0 splits mean only a handful of bets so far: shown, never flagged
+            thin = any(r["bets"] in (0, 100) or r["handle"] in (0, 100) for r in sides.values())
+            if thin:
+                out.setdefault("thin", []).append(kind)
+                continue
             for side, r in sides.items():
                 if r["handle"] - r["bets"] >= SHARP_GAP and r["handle"] >= 50:
                     out["sharp"].append({"market": kind, "side": side, "handle": r["handle"], "bets": r["bets"],
