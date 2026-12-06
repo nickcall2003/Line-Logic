@@ -1589,6 +1589,17 @@ def _track_close(sport, ref):
                     c["spread_home"] = s.last_spread
                 if s.last_odds is not None:
                     c.setdefault("ml_home" if s.side == "home" else "ml_away", s.last_odds)
+    if c.get("spread_home") is None or c.get("total") is None:
+        try:                                        # DraftKings close from ESPN's odds feed
+            import trends as _tr
+            if sport in _tr.CORE_LG:
+                sp, tot, _bk = _tr._core_line(sport, ref)
+                if c.get("spread_home") is None and sp is not None:
+                    c["spread_home"] = sp
+                if c.get("total") is None and tot is not None:
+                    c["total"] = tot
+        except Exception:
+            pass
     return c
 
 
