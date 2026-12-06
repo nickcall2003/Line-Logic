@@ -4485,6 +4485,9 @@ def _alert_new_plays(target, plays):
     edges first."""
     if os.environ.get("PLAY_ALERTS", "1") != "1":
         return
+    if _bot_feed_live():
+        print(f"[plays] {len(plays)} new play(s): LineBot is posting them (webhook stands down)")
+        return
     hook = os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
     if not hook:
         return
@@ -6688,11 +6691,34 @@ def _morning_tasks():
 _PLAYS_SCAN = {"running": False}
 
 
+_BOT_FEED = {"last": 0.0}      # when LineBot last polled /api/plays for its alerts
+
+
+def _bot_feed_live(max_age=900):
+    """True while the Discord bot is posting plays itself (polled recently), so
+    the plain webhook alert stands down instead of double-posting."""
+    return time.time() - _BOT_FEED["last"] < max_age
+
+
+def _num_or_none(txt):
+    try:
+        t = str(txt or "").strip().upper()
+        if not t:
+            return None
+        if t in ("PK", "EVEN"):
+            return 0.0
+        return float(t.replace("+", ""))
+    except ValueError:
+        return None
+
+
 @app.get("/api/plays")
-def todays_plays(date: str | None = None):
+def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
     """Every play Line Logic posted for a slate, graded at the posted price and
     stake, plus the all-time posted-plays record."""
     from models import PostedPlay
+    if x_ll_bot == "plays":
+        _BOT_FEED["last"] = time.time()
     if date:
         target = dt.date.fromisoformat(date)
     else:
@@ -6719,7 +6745,7 @@ def todays_plays(date: str | None = None):
         for pp in rows:
             res = _posted_result(db, pp)
             cl, beat = _posted_clv(db, pp)
-            out.append({"close": cl, "beat_close": beat, "closed": res is not None,
+            out.append({"close": cl, "close_num": _num_or_none(cl), "beat_close": beat, "closed": res is not None,
                         "sport": pp.sport, "ref": pp.ref, "kind": pp.kind, "side": pp.side,
                         "pick": pp.pick, "match": pp.match, "event_time": pp.event_time,
                         "league": pp.league, "price": pp.price, "line": pp.line,

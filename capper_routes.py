@@ -732,6 +732,50 @@ async def capper_track(payload: dict):
                      "unless a price is set later.")}
 
 
+@router.post("/api/capper/track-play")
+def capper_track_play(payload: dict):
+    """One-tap tail from a LineBot play alert: copy an official posted play into
+    the member's capper record at the posted line and price, graded like any
+    other tracked pick. Body: {user_id, username, sport, ref, kind, stake_units?}."""
+    from models import CapperPick, PostedPlay
+    _ensure_capper_table()
+    user_id = str(payload.get("user_id") or "").strip()
+    username = str(payload.get("username") or "").strip()[:64]
+    sport, ref = str(payload.get("sport") or ""), str(payload.get("ref") or "")
+    kind = str(payload.get("kind") or "")
+    if not user_id or not sport or not ref or kind not in ("spread", "moneyline", "draw"):
+        return {"ok": False, "error": "missing user or play"}
+    with SessionLocal() as db:
+        pp = db.query(PostedPlay).filter_by(sport=sport, ref=ref, kind=kind).first()
+        if pp is None:
+            return {"ok": False, "error": "not_found", "message": "That play isn't on the board anymore."}
+        if _M()._posted_result(db, pp):
+            return {"ok": False, "error": "graded", "message": "That game is already graded."}
+        if pp.kind == "draw":
+            return {"ok": False, "error": "unsupported", "message": "Draw plays can't be tracked from the button yet."}
+        pick = pp.pick if pp.kind == "spread" else (pp.pick if re.search(r"\bto win\b", pp.pick or "", re.I)
+                                                  else f"{pp.pick} to win")
+        dup = (db.query(CapperPick).filter_by(discord_user_id=user_id, sport=sport, ref=ref, pick=pick)
+               .first())
+        if dup is not None:
+            return {"ok": True, "duplicate": True, "id": dup.id, "pick": dup.pick, "market_odds": dup.market_odds,
+                    "stake_units": dup.stake_units, "match": dup.match}
+        try:
+            stake = max(0.1, min(float(payload.get("stake_units")), 100.0)) if payload.get("stake_units") else float(pp.stake_u or 1)
+        except (TypeError, ValueError):
+            stake = float(pp.stake_u or 1)
+        row = CapperPick(discord_user_id=user_id, discord_username=username, sport=sport, ref=ref,
+                         match=pp.match or "", pick=pick, market_odds=pp.price, stake_units=stake,
+                         prob=pp.prob, status="pending", event_date=pp.play_date.date().isoformat(),
+                         market_type=("spread" if pp.kind == "spread" else "ml"),
+                         line=(float(pp.line) if pp.kind == "spread" and pp.line is not None else None))
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return {"ok": True, "id": row.id, "pick": pick, "market_odds": pp.price, "stake_units": stake,
+                "match": pp.match, "market_type": row.market_type, "line": row.line}
+
+
 @router.get("/api/capper/mine")
 def capper_mine(user_id: str = ""):
     """Tracked picks. Pass user_id for one member, or omit it to list all picks
