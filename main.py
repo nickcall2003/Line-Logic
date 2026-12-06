@@ -9819,7 +9819,10 @@ def version():
 def healthz():
     """Lightweight health check for the platform's router (Railway/Render). Always
     fast, no DB or network, so the app is marked healthy and receives traffic."""
-    return {"ok": True}
+    return {"ok": True, "up_s": int(time.time() - _BOOT_AT)}
+
+
+_BOOT_AT = time.time()
 
 
 @app.get("/api/sgo/diag")
