@@ -33,6 +33,11 @@ async def main():
         await page.evaluate("toggleMenu(false)")
         await page.evaluate("setSport('nba')")
         await page.wait_for_timeout(10000)
+        await page.set_viewport_size({"width": 1440, "height": 900})
+        await page.wait_for_timeout(1500)
+        await page.screenshot(path="shots/desk_header.png", clip={"x": 0, "y": 0, "width": 1440, "height": 160})
+        await page.set_viewport_size({"width": 390, "height": 664})
+        await page.wait_for_timeout(1500)
         card = await page.evaluate_handle("() => { const l = document.querySelector('#list .sp-line'); return l ? l.closest('.card') : null; }")
         el = card.as_element()
         if el:

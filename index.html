@@ -525,6 +525,7 @@ font-family:var(--body);color:var(--fg)}
     <nav class="topnav" aria-label="Main">
       <button type="button" onclick="openPlays()">Today’s Plays</button>
       <button type="button" onclick="openPicks('free')">Free Picks</button>
+      <button type="button" onclick="openBets()">Bet Tracker</button>
       <button type="button" onclick="openRecord()">Track Record</button>
       <button type="button" onclick="openHelp()">How it works</button>
     </nav>
@@ -551,6 +552,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-view="free">&#11088; Free Picks</div>
           <div class="menu-item" data-view="best">&#128081; Best Bets</div>
           <div class="menu-item" data-view="parlays">&#127915; Parlays</div>
+          <div class="menu-item" data-view="bets">&#127903;&#65039; Bet Tracker</div>
           <div class="menu-sec menu-gear open" id="sports-toggle" onclick="var s=document.getElementById('sports-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#127942; Sports</div>
           <div id="sports-body">
           <div class="menu-item" data-sport="nfl">&#127944; NFL</div>
@@ -581,7 +583,6 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-sec menu-gear" onclick="var s=document.getElementById('tools-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#129520; Tools &amp; Community</div>
           <div id="tools-body" style="display:none">
           <div class="menu-item" data-view="myboard">&#11088; My Board</div>
-          <div class="menu-item" data-view="bets">&#127903;&#65039; Bet Tracker</div>
           <div class="menu-item" data-view="news">&#128240; News &amp; Injuries</div>
           <div class="menu-item" data-view="ladder">&#129948; Ladder Challenge</div>
           <div class="menu-item" data-view="wintotals">&#127942; Win Totals</div>
