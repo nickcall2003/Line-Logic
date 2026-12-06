@@ -323,6 +323,7 @@ def _build(sport):
         return {"by_id": {}, "by_name": {}, "by_abbr": {}}
     cap = _MAX_TEAM.get(sport, _MAX_DEFAULT)
     by_id, by_name, by_abbr = {}, {}, {}
+    keys = {}
     for blk in (data.get("injuries") or []):
         # ESPN moved the team fields up onto the block itself ({id, displayName,
         # injuries:[...]}); older payloads nested them under "team".  Read both,
@@ -350,10 +351,12 @@ def _build(sport):
             status = (it.get("status") or (it.get("type") or {}).get("description")
                       or (it.get("details") or {}).get("type") or "")
             val = _player_value(sport, pos, status, ath.get("displayName"))
+            full = _player_value(sport, pos, "out", ath.get("displayName"))
+            if full >= _KEY.get(sport, 999) and ath.get("displayName"):
+                keys[ath["displayName"]] = {"status": status, "team": tabbr, "tid": tid, "pos": pos}
             if val <= 0:
                 continue
             if _uncertain(status):
-                full = _player_value(sport, pos, "out", ath.get("displayName"))
                 if full >= _KEY.get(sport, 999):
                     uncertain.append({"name": ath.get("displayName", "?"), "pos": pos, "status": status,
                                       "full": round(full)})
@@ -387,7 +390,41 @@ def _build(sport):
             by_abbr[tabbr.upper()] = entry
     _prune_seen()
     _save_seen()
-    return {"by_id": by_id, "by_name": by_name, "by_abbr": by_abbr}
+    return {"by_id": by_id, "by_name": by_name, "by_abbr": by_abbr, "keys": keys}
+
+
+_LAST_KEYS = {}
+
+
+def _bucket(status):
+    s = (status or "").strip().lower()
+    if not s or s in ("active", "probable") or "probable" in s:
+        return "playing"
+    if _uncertain(s):
+        return "uncertain"
+    return "out"
+
+
+def key_changes(sport):
+    """Status changes for key players since the last call: [{name, team, tid,
+    before, after}] with before/after in playing|uncertain|out. The first call
+    only primes the comparison."""
+    if not enabled(sport):
+        return []
+    cur = (_table(sport).get("keys") or {})
+    prev = _LAST_KEYS.get(sport)
+    _LAST_KEYS[sport] = {k: dict(v) for k, v in cur.items()}
+    if prev is None:
+        return []
+    out = []
+    for name in set(cur) | set(prev):
+        a = _bucket((prev.get(name) or {}).get("status")) if name in prev else "playing"
+        b = _bucket((cur.get(name) or {}).get("status")) if name in cur else "playing"
+        if a != b:
+            info = cur.get(name) or prev.get(name) or {}
+            out.append({"name": name, "team": info.get("team"), "tid": info.get("tid"), "pos": info.get("pos"),
+                        "before": a, "after": b, "status": (cur.get(name) or {}).get("status") or "off the report"})
+    return out
 
 
 # A key player whose status is still open (questionable, doubtful, day-to-day,

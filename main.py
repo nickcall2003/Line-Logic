@@ -1317,6 +1317,7 @@ async def lifespan(app: FastAPI):
                 _track_tick()                         # tracked bets: closing lines + grading
                 _trends_warm()                        # season finals + lines for team trends
                 _backfill_buy_to()                    # playable-to for earlier spread plays
+                _injury_watch()                       # key-player status changes -> Discord
                 _t.sleep(max(60, _BEST_TTL - 60))
         _thr_elo.Thread(target=_best_warmer, daemon=True).start()
 
@@ -1574,6 +1575,49 @@ def _backfill_buy_to():
                 print(f"[plays] playable-to filled for {n} plays")
     except Exception as e:
         print(f"[plays] buy-to backfill failed: {e}")
+
+
+def _injury_watch():
+    """Key-player status changes (ruled out, cleared, newly questionable) on
+    today's games: the boards re-run on the fresh report; post each change with
+    what the model now says, so nobody bets a number that just moved."""
+    try:
+        import injuries as _inj
+        today = _ct_today()
+        for sp in ("nba", "nfl", "ncaab", "ncaaf", "wnba", "wncaab"):
+            try:
+                if today.month not in SPORT_SEASON.get(sp, set(range(1, 13))):
+                    continue
+            except Exception:
+                pass
+            ch = _inj.key_changes(sp)
+            if not ch:
+                continue
+            try:
+                games = team_games(sp, today.isoformat())
+                games = games if isinstance(games, list) else []
+            except Exception:
+                games = []
+            lines = []
+            for c in ch[:8]:
+                g = next((x for x in games if c.get("tid") and c["tid"] in (str(x["home"].get("team_id")), str(x["away"].get("team_id")))
+                          and x.get("status") not in ("live", "finished")), None)
+                if g is None:
+                    continue                    # not playing today: no number to move
+                verb = {"out": "ruled OUT", "playing": "cleared / off the report",
+                        "uncertain": f"now {c['status']}"}.get(c["after"], c["status"])
+                em = g.get("exp_margin")
+                fav = g["home"]["abbr"] if (em or 0) >= 0 else g["away"]["abbr"]
+                mk = (g.get("odds") or {}).get("spread_home")
+                ha = g["home"]["abbr"]
+                mkt = f", market {ha} {mk:+g}" if mk is not None else ""
+                lines.append(f"• **{c['name']}** ({c.get('team') or ''}) {verb} — "
+                             f"{g['away']['abbr']} @ {ha}: model {fav} by {abs(em or 0):.1f}{mkt}")
+            if lines:
+                _discord_post(f"🩺 **{sp.upper()} injury update** — the model re-ran:\n" + "\n".join(lines) +
+                              "\nPlays on games with a key player still questionable wait until the status is known.")
+    except Exception as e:
+        print(f"[injury] watch failed: {e}")
 
 
 _TRENDS_BOOT = []
