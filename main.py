@@ -6435,10 +6435,10 @@ def _odds_band(price):
     if price is None:
         return "Other"
     if price < -150:
-        return "Favorites (shorter than \u2212150)"
+        return "favorites"
     if price <= 150:
-        return "Coin flips (\u2212150 to +150)"
-    return "Underdogs (longer than +150)"
+        return "coin flips"
+    return "underdogs"
 
 
 @app.get("/api/plays/splits")
@@ -6475,7 +6475,7 @@ def plays_splits():
             return "Spreads"
         if x["kind"] == "draw":
             return "Draws (3-way)"
-        return "Moneyline \u00b7 " + _odds_band(x["price"])
+        return "ML " + _odds_band(x["price"])
 
     def stake(x):
         u = float(x["stake_u"] or 0)

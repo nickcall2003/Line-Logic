@@ -3622,7 +3622,7 @@ function splitsHTML(d){if(!d||!d.n)return "";
       '<span class="'+(r.units>=0?"pos":"neg")+'">'+(r.units>=0?"+":"")+r.units.toFixed(2)+'u</span>'+
       '<span class="'+(r.roi_pct==null?"":r.roi_pct>=0?"pos":"neg")+'">'+(r.roi_pct==null?"\u2014":(r.roi_pct>=0?"+":"")+r.roi_pct+'%')+'</span>'+
       '<span>'+(r.beat_close_pct==null?"\u2014":r.beat_close_pct+'%<em>'+r.clv_n+'</em>')+'</span></div>';}).join("")+
-    '<div class="sx-note">Every graded posted play at its posted price and stake. Small samples swing hard; the beat-the-close rate settles much faster than win-loss and is the better early read.</div></div>';}
+    '<div class="sx-note">'+(_splitTab==="market"?'ML favorites are priced shorter than \u2212150, underdogs longer than +150, coin flips in between. ':'')+'Every graded posted play at its posted price and stake. Small samples swing hard; the beat-the-close rate settles much faster than win-loss and is the better early read.</div></div>';}
 function profitBySportHTML(rows,minN){
   var pts=(rows||[]).filter(function(r){
     return r.sport!=="golf" && r.mature && r.units!=null && !isNaN(r.units);});
