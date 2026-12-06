@@ -110,7 +110,8 @@ def log_props(db, sport, game_ref, props, when=None, pregame=True):
                     try:
                         existing.other_odds = other
                         existing.close_at = dt.datetime.now()
-                        if existing.open_line is None:          # first sighting since this was added
+                        if existing.open_line is None and (ov is not None or un is not None):
+                            # first PRICED sighting: a model-only placeholder line isn't a market number
                             existing.open_line, existing.open_proj, existing.open_lean = float(line), float(proj), lean
                             existing.open_over, existing.open_under = ov, un
                             existing.open_at = dt.datetime.now()
@@ -121,12 +122,14 @@ def log_props(db, sport, game_ref, props, when=None, pregame=True):
                         pass
                 continue
             now = dt.datetime.now()
+            priced = ov is not None or un is not None
             db.add(PropResult(
                 sport=sport, game_ref=str(game_ref), settled_date=when,
                 player=player, stat=stat, line=float(line), projection=float(proj),
                 lean=lean, odds=odds, other_odds=other, actual=None, correct=None,
-                open_line=float(line), open_over=ov, open_under=un, open_proj=float(proj),
-                open_lean=lean, open_at=now, close_at=now))
+                open_line=float(line) if priced else None, open_over=ov, open_under=un,
+                open_proj=float(proj) if priced else None,
+                open_lean=lean if priced else None, open_at=now if priced else None, close_at=now))
             n += 1
         except Exception:
             continue
@@ -381,8 +384,9 @@ PROP_CLV_MIN_N = 120     # props whose number moved, before a verdict
 def clv(db, days=60, sport=None):
     """Did the market move toward the model's side after we first showed a prop?
 
-    The model's side is frozen at FIRST sighting (open_lean / open_line /
-    open prices), so there is no look-ahead: whatever moved the prop afterwards
+    The model's side is frozen at the first sighting with a book price
+    (open_lean / open_line / open prices; model-only placeholder lines don't
+    count), so there is no look-ahead: whatever moved the prop afterwards
     (news, sharp money) happened after the model's read. The close is the last
     pre-game refresh (rows freeze at tip).
       * line moved -> toward the model if an OVER lean's line went up or an
@@ -393,7 +397,8 @@ def clv(db, days=60, sport=None):
     import prop_value as PV
     since = dt.datetime.now() - dt.timedelta(days=days)
     q = select(PropResult).where(PropResult.settled_date >= since, PropResult.open_line.isnot(None),
-                                 PropResult.open_lean.isnot(None))
+                                 PropResult.open_lean.isnot(None),
+                                 (PropResult.open_over.isnot(None)) | (PropResult.open_under.isnot(None)))
     if sport:
         q = q.where(PropResult.sport == sport)
     rows = db.execute(q).scalars().all()
