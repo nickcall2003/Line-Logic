@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=60">
+<link rel="stylesheet" href="/app.css?v=61">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -587,7 +587,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-view="ladder">&#129948; Ladder Challenge</div>
           <div class="menu-item" data-view="wintotals">&#127942; Win Totals</div>
           <div class="menu-item" data-view="transparency">&#128270; How the model works</div>
-          <div class="menu-item" data-view="verify">&#128274; Verify the record</div>
+          <div class="menu-item" data-view="verify">&#128274; Locked record</div>
           <div class="menu-item" data-view="stocks">&#128200; Markets</div>
           <div class="menu-item" data-view="help">&#10067; How to use</div>
           <div class="menu-item" data-view="promote" id="promote-nav" style="display:none">&#128227; Promote</div>
@@ -3606,7 +3606,7 @@ function _postedRecHTML(d){
     '<div class="pr-line">'+body+(r.beat_close_pct!=null?' \u00b7 beat the close <b>'+r.beat_close_pct+'%</b> ('+r.clv_n+')':'')+'</div>'+
     '<div id="rec-curve"></div>'+
     '<a class="hh-atsbtn" onclick="openPlays()">See today\u2019s plays \u203a</a>'+
-    '<a class="hh-atsbtn" onclick="openVerify()" style="margin-top:8px">Verify every play (hash-chained ledger) \u203a</a></div>'+
+    '<a class="hh-atsbtn" onclick="openVerify()" style="margin-top:8px">Every play is locked once it posts \u203a</a></div>'+
     (setTimeout(function(){fillCurve("rec-curve",100,false,0);},30),'');}
 function profitBySportHTML(rows,minN){
   var pts=(rows||[]).filter(function(r){
@@ -6089,7 +6089,7 @@ function openVerify(){view="verify";if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
   document.getElementById("main").style.display="";toTop();
   document.getElementById("detail").style.display="none";
-  document.getElementById("sport-tag").textContent="The ledger";
+  document.getElementById("sport-tag").textContent="Locked record";
   document.querySelectorAll(".menu-item").forEach(function(it){it.classList.toggle("active",it.dataset.view==="verify");});
   var _ab=document.getElementById("acc-badge");if(_ab)_ab.style.display="none";
   var _tb=document.getElementById("today-badge");if(_tb)_tb.style.display="none";
@@ -6103,42 +6103,26 @@ async function _sha256(s){var b=await crypto.subtle.digest("SHA-256",new TextEnc
   return Array.prototype.map.call(new Uint8Array(b),function(x){return x.toString(16).padStart(2,"0");}).join("");}
 async function renderVerify(){
   var list=document.getElementById("list");
-  list.innerHTML='<div class="vf-wrap"><div class="empty">Loading the ledger and checking every hash\u2026</div></div>';
-  var d;try{d=await getJSON("/api/ledger");}catch(e){list.innerHTML=netFailHTML("the ledger","openVerify()");return;}
+  list.innerHTML='<div class="vf-wrap"><div class="empty">Checking the record\u2026</div></div>';
+  var d;try{d=await getJSON("/api/ledger/verify");}catch(e){list.innerHTML=netFailHTML("the record check","openVerify()");return;}
   if(view!=="verify")return;
-  var es=d.entries||[],prev=d.genesis,bad=null,t0=performance.now();
-  var canHash=!!(window.crypto&&crypto.subtle);
-  if(canHash){for(var i=0;i<es.length;i++){var e=es[i];var h=await _sha256(prev+"|"+e.payload);
-    if(e.prev_hash!==prev||h!==e.hash){bad=e.seq;break;}prev=e.hash;}}
-  var ms=Math.round(performance.now()-t0);
-  var byseq={};es.forEach(function(e){byseq[e.seq]=e;});
-  var anc=(d.anchors||[]).slice().reverse();
-  var status=!canHash?'<div class="vf-status warn">Your browser can\u2019t run the check here \u2014 use the script below.</div>':
-    (bad==null?'<div class="vf-status ok">'+llIcon('lock')+'<div><b>Chain intact</b> \u2014 all '+es.length+' entries re-hashed in your browser just now ('+ms+' ms). Head <code>'+esc2((d.head&&d.head.hash||"").slice(0,16))+'\u2026</code></div></div>':
-     '<div class="vf-status bad"><b>Broken at entry #'+bad+'</b> \u2014 its fingerprint doesn\u2019t match. Something before it was changed after the fact.</div>');
-  var ancHTML=anc.length?anc.map(function(a){var e=byseq[a.seq],m=e&&e.hash===a.hash;
-      return '<div class="vf-anc"><span>'+esc2(a.day)+'</span><span>#'+a.seq+'</span><code>'+esc2(a.hash.slice(0,20))+'\u2026</code><span class="'+(m?"pos":"neg")+'">'+(m?"\u2713 matches":"\u2717 differs")+'</span><span class="vf-ch">'+(a.channel?"posted to "+esc2(a.channel):"recorded")+'</span></div>';}).join(""):
-    '<div class="vf-muted">The first daily fingerprint goes out tomorrow morning.</div>';
-  var rows=es.slice().reverse().slice(0,300).map(function(e){var p={};try{p=JSON.parse(e.payload);}catch(_){}
-    var pl=p.play||{},pr=pl.price;
-    var when=(pl.posted_at||p.logged_at||"").replace("T"," ").replace("Z"," UTC");
-    return '<div class="vf-row"><div class="vf-r1"><span class="vf-seq">#'+e.seq+'</span><span class="vf-kind '+e.kind+'">'+e.kind+'</span>'+
-      '<span class="vf-pick">'+esc2(String(pl.sport||"").toUpperCase())+' \u00b7 '+esc2(pl.pick||"")+(pr!=null?' <b>'+(pr>0?"+":"")+pr+'</b>':'')+'</span></div>'+
-      '<div class="vf-r2"><span>'+esc2(pl.match||"")+'</span>'+(pl.stake_u!=null?'<span>'+pl.stake_u+'u</span>':'')+(pl.edge_pct!=null?'<span>edge '+pl.edge_pct+'%</span>':'')+
-      '<span>'+esc2(when)+'</span>'+(e.kind==="void"&&p.reason?'<span class="neg">'+esc2(p.reason)+'</span>':'')+(e.kind==="amend"&&p.changed?'<span>changed: '+esc2(p.changed.join(", "))+'</span>':'')+'</div>'+
-      '<code class="vf-h">'+esc2(e.hash)+'</code></div>';}).join("");
-  var py='import hashlib, json, urllib.request\nd = json.load(urllib.request.urlopen("https://www.thelinelogic.com/api/ledger"))\nh = d["genesis"]\nfor e in d["entries"]:\n    assert e["prev_hash"] == h and hashlib.sha256((h + "|" + e["payload"]).encode()).hexdigest() == e["hash"], e["seq"]\n    h = e["hash"]\nprint("intact:", len(d["entries"]), "entries, head", h)';
+  var since="";try{if(d.since)since=new Date(d.since+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});}catch(e){}
+  var n=d.plays_locked||0;
+  var status=d.intact
+    ?'<div class="vf-status ok">'+llIcon('lock')+'<div><b>Record intact</b> \u2014 '+n+' play'+(n===1?'':'s')+' locked'+(since?' since '+esc2(since):'')+'. Nothing has been edited or removed. Checked just now.</div></div>'
+    :'<div class="vf-status bad"><b>The record check failed.</b> We\u2019ve been alerted and will post an explanation.</div>';
+  var notes=[];
+  if(d.pulled)notes.push(d.pulled+' play'+(d.pulled===1?' was':'s were')+' pulled before game time \u2014 each one stays on the record with the reason.');
+  if(d.corrections)notes.push(d.corrections+' correction'+(d.corrections===1?' was':'s were')+' added as a separate note; the original stays as posted.');
   list.innerHTML='<div class="vf-wrap">'+
-    '<h2 class="vf-title">The ledger</h2>'+
-    '<p class="vf-lead">Anyone can claim a record. Ours can be checked. Every play we post is written to a public chain the moment it posts, and each entry carries a fingerprint of itself <i>and</i> the entry before it. Edit, delete or back-date any past play and every fingerprint after it stops matching.</p>'+
+    '<h2 class="vf-title">Every play is locked</h2>'+
+    '<p class="vf-lead">Anyone can claim a record. The moment we post a play, it\u2019s sealed: the pick, the line, the price, the stake and the time it posted. We can\u2019t change it afterwards, we can\u2019t back-date it, and we can\u2019t quietly delete a loss. Every play is graded at the exact number it posted at.</p>'+
     status+
-    '<div class="vf-steps"><div><b>1</b><span>Each play is recorded once, with its pick, line, price, stake and the time it posted.</span></div>'+
-      '<div><b>2</b><span>Its SHA-256 fingerprint covers the previous fingerprint too, so the entries lock together like a chain.</span></div>'+
-      '<div><b>3</b><span>Every morning the newest fingerprint goes to our Discord, a public copy we can\u2019t edit. Corrections (a play pulled before the game) are entries too.</span></div></div>'+
-    '<div class="vf-sec">Daily fingerprints</div><div class="vf-ancs">'+ancHTML+'</div>'+
-    '<div class="vf-sec">Check it yourself</div><p class="vf-muted">Don\u2019t trust this page either: the raw ledger is at <a href="/api/ledger" target="_blank" rel="noopener">/api/ledger</a>. This script re-checks every entry (Python 3, no installs):</p>'+
-    '<pre class="vf-code">'+esc2(py)+'</pre>'+
-    '<div class="vf-sec">Entries <span>newest first</span></div><div class="vf-list">'+(rows||'<div class="vf-muted">No entries yet.</div>')+'</div>'+
+    '<div class="vf-steps"><div><b>1</b><span><b>Posted, then sealed.</b> A play is locked the second it appears on Today\u2019s Plays.</span></div>'+
+      '<div><b>2</b><span><b>No edits, no deletes.</b> If a play is ever pulled before the game (a postponement, a scratch), that\u2019s added as its own note. The original is never written over.</span></div>'+
+      '<div><b>3</b><span><b>Sealed every morning.</b> A seal of the full record goes out in our Discord each day, timestamped, so any change after the fact would show.</span></div></div>'+
+    (notes.length?'<p class="vf-muted" style="margin-top:14px">'+notes.join(' ')+'</p>':'')+
+    '<div class="vf-cta"><button onclick="openResults()">See every graded play \u203a</button><button class="ghost" onclick="openPlays()">Today\u2019s plays</button></div>'+
     '</div>';}
 // One stroke-icon set for the home page (replaces emoji: they render differently
 // on every phone and read as clip art next to the data).
@@ -6308,7 +6292,7 @@ function homeHeroHTML(ov){
     (clv!=null?cell(clv+'%','Beat the close','',true):cell(String(SPORTS_META.filter(function(s){return s.active!==false;}).length),'Sports',''))+
     (roi!=null?cell((roi>=0?'+':'')+roi+'%','ROI',roi>=0?'':'neg'):cell(aw+'–'+al,'All-time',''));
   return '<div class="hh-hero"><div class="hh-left">'+head+
-    '<div class="hh-mini"><span class="hh-m">'+llIcon('eye')+'Every loss shown</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">'+llIcon('trend')+'Beats the closing line</span>':'<span class="hh-m">'+llIcon('clock')+'Posted before tip-off</span>')+'<a class="hh-m hh-ml" onclick="openVerify()">'+llIcon('lock')+'Hash-verified record</a></div>'+
+    '<div class="hh-mini"><span class="hh-m">'+llIcon('eye')+'Every loss shown</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">'+llIcon('trend')+'Beats the closing line</span>':'<span class="hh-m">'+llIcon('clock')+'Posted before tip-off</span>')+'<a class="hh-m hh-ml" onclick="openVerify()">'+llIcon('lock')+'Locked once posted</a></div>'+
     '</div><div class="hh-right">'+
     diff+
     '<div class="hh-stats three">'+cells+'</div>'+

@@ -2671,3 +2671,7 @@ body.bs-lock{overflow:hidden}
 .tr-chip.w{background:rgba(95,207,134,.14);color:var(--win)} .tr-chip.l{background:rgba(238,106,84,.14);color:var(--loss)}
 .tr-chip.o{background:rgba(232,176,75,.14);color:var(--clay)} .tr-chip.u{background:rgba(110,143,184,.18);color:#9DB6D6}
 .tr-none{font-size:12.5px;color:var(--muted);padding:8px 0}
+.vf-steps span b{display:inline;width:auto;height:auto;background:none;color:var(--ink);border-radius:0;font-size:inherit}
+.vf-cta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.vf-cta button{background:var(--clay);color:#141414;border:0;border-radius:11px;padding:11px 16px;font-family:"Archivo",sans-serif;font-weight:800;font-size:14px;cursor:pointer}
+.vf-cta button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}

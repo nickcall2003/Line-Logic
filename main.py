@@ -6404,10 +6404,27 @@ def plays_recap(date: str | None = None):
                         headers={"Cache-Control": "no-store"})
 
 
+def _is_owner(token="", authorization=None):
+    """Owner check: the PROMO_CRON_TOKEN token, or signed in as ADMIN_USERNAME."""
+    admin_tok = os.environ.get("PROMO_CRON_TOKEN", "").strip()
+    if admin_tok and (token or "").strip().strip('"') == admin_tok:
+        return True
+    try:
+        import accounts
+        adm = os.environ.get("ADMIN_USERNAME", "").strip().lower()
+        with SessionLocal() as _db:
+            u = accounts._user_from_token(_db, accounts._bearer(authorization))
+        return bool(u and adm and (getattr(u, "username", "") or "").strip().lower() == adm)
+    except Exception:
+        return False
+
+
 @app.get("/api/ledger")
-def ledger_export(since: int = 0):
-    """The hash-chained public ledger of every posted play (see ledger.py).
-    Anyone can recompute: hash = sha256(prev_hash + '|' + payload)."""
+def ledger_export(since: int = 0, token: str = "", authorization: str | None = Header(None)):
+    """Owner-only: the hash-chained ledger of every posted play (see ledger.py).
+    The public page shows the plain-language status from /api/ledger/verify."""
+    if not _is_owner(token, authorization):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
     import ledger
     with SessionLocal() as db:
         try:
@@ -6419,11 +6436,26 @@ def ledger_export(since: int = 0):
 
 
 @app.get("/api/ledger/verify")
-def ledger_verify():
+def ledger_verify(token: str = "", authorization: str | None = Header(None)):
+    """Public: is the locked record intact, and how much does it hold (no hashes).
+    Owner: the full check with the head hash and the daily seals."""
     import ledger
+    from models import LedgerAnchor, LedgerEntry, PostedPlay
     with SessionLocal() as db:
-        out = ledger.verify(db)
-        out["anchors"] = ledger.export(db, since_seq=10 ** 9)["anchors"]
+        try:
+            ledger.reconcile(db)
+        except Exception as e:
+            print(f"[ledger] reconcile failed: {e}")
+        v = ledger.verify(db)
+        kinds = dict(db.query(LedgerEntry.kind, func.count(LedgerEntry.id)).group_by(LedgerEntry.kind).all())
+        first = db.query(func.min(PostedPlay.posted_at)).scalar()
+        seals = db.query(func.count(LedgerAnchor.id)).scalar() or 0
+        out = {"intact": v["intact"], "plays_locked": int(kinds.get("post", 0)),
+               "corrections": int(kinds.get("amend", 0)), "pulled": int(kinds.get("void", 0)),
+               "since": first.date().isoformat() if first else None, "daily_seals": int(seals),
+               "checked_at": dt.datetime.utcnow().isoformat() + "Z"}
+        if _is_owner(token, authorization):
+            out["owner"] = {"verify": v, "anchors": ledger.export(db, since_seq=10 ** 9)["anchors"]}
         return out
 
 
@@ -6474,8 +6506,8 @@ def _morning_tasks():
                     cu = cv["units"]
                     lines.append(f"Record since {dt.date.fromisoformat(cv['start']).strftime('%b %-d')}: {cv['record']}, "
                                  f"{'+' if cu >= 0 else ''}{cu}u (${cv['bankroll_start']:.0f} → ${cv['bankroll_now']:.2f}).")
-                lines.append(f"Ledger #{h['seq']} · `{h['hash'][:16]}…` — every play is hash-chained; "
-                             f"verify it yourself: https://www.thelinelogic.com/#verify")
+                lines.append(f"🔒 Record sealed (seal `{h['hash'][:10]}`): every play posted so far is locked and "
+                             f"can't be edited or removed. https://www.thelinelogic.com/#verify")
                 return _discord_post("\n".join(lines))
             ledger.anchor_today(db, post, day)
         if marker:
