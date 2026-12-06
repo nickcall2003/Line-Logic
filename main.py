@@ -1508,6 +1508,15 @@ def clv_board_api(days: int = 0):
         return {"error": "unavailable"}
 
 
+@app.get("/api/clv/trust")
+def clv_trust_api():
+    """Per-sport: how much of the model's disagreement with the closing spread
+    the results bear out (see clv_board.trust_fit)."""
+    import clv_board
+    with SessionLocal() as db:
+        return clv_board.trust_fit(db)
+
+
 @app.get("/api/{sport}/matchup")
 def team_matchup(sport: str, home: str = "", away: str = ""):
     """Pre-game stat sheet: both teams' season numbers side by side, with league

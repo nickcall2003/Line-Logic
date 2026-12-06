@@ -219,3 +219,42 @@ def license(db_factory, sport, market):
     if row is None:
         return "probation", None
     return {"proven": "ok", "failing": "failing"}.get(row["status"], "probation"), row
+
+
+def trust_fit(db):
+    """How much of the model's disagreement with the CLOSING spread shows up in
+    the result, per sport: regress the home cover margin at the close
+    (actual margin + closing spread) on the model's gap to the close (pre-game
+    margin + closing spread). Slope 1 = trust the model fully, 0 = the close
+    already knew everything. Also cover rate at the close by gap size."""
+    import math
+    from models import ATSResult, OddsSnapshot
+    snaps = {(s.sport, str(s.ref)): s for s in db.query(OddsSnapshot).filter(OddsSnapshot.last_spread.isnot(None)).all()}
+    by = {}
+    for r in db.query(ATSResult).all():
+        s = snaps.get((r.sport, str(r.ref)))
+        if s is None or r.model_margin is None:
+            continue
+        cl = float(s.last_spread)
+        gap = float(r.model_margin) + cl            # + = model likes home vs the close
+        cov = float(r.actual_margin) + cl           # + = home covered the close
+        by.setdefault(r.sport, []).append((gap, cov))
+    out = {}
+    for sp, pts in by.items():
+        n = len(pts)
+        if n < 30:
+            continue
+        sxx = sum(g * g for g, _ in pts)
+        sxy = sum(g * c for g, c in pts)
+        beta = sxy / sxx if sxx else 0.0
+        res = [c - beta * g for g, c in pts]
+        s2 = sum(e * e for e in res) / max(1, n - 1)
+        se = math.sqrt(s2 / sxx) if sxx else None
+        bands = {}
+        for lo, hi, lab in ((0, 1, "<1"), (1, 2, "1-2"), (2, 4, "2-4"), (4, 7, "4-7"), (7, 99, "7+")):
+            sel = [(g, c) for g, c in pts if lo <= abs(g) < hi]
+            w = sum(1 for g, c in sel if c != 0 and (c > 0) == (g > 0))
+            l = sum(1 for g, c in sel if c != 0 and (c > 0) != (g > 0))
+            bands[lab] = {"n": w + l, "cover_pct": round(100 * w / (w + l), 1) if (w + l) else None}
+        out[sp] = {"n": n, "slope": round(beta, 3), "se": round(se, 3) if se else None, "bands": bands}
+    return out
