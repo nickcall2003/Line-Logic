@@ -1316,6 +1316,7 @@ async def lifespan(app: FastAPI):
                 _splits_warm()                        # DK betting splits
                 _track_tick()                         # tracked bets: closing lines + grading
                 _trends_warm()                        # season finals + lines for team trends
+                _backfill_buy_to()                    # playable-to for earlier spread plays
                 _t.sleep(max(60, _BEST_TTL - 60))
         _thr_elo.Thread(target=_best_warmer, daemon=True).start()
 
@@ -1508,6 +1509,44 @@ def team_trends(sport: str, home: str = "", away: str = ""):
             except Exception as e:
                 print(f"[trends] {sport} {tid} failed: {e}")
     return out
+
+
+def _backfill_buy_to():
+    """Playable-to numbers for pending spread plays posted before they existed
+    (or whose game wasn't on a board at posting): from the board's model margin."""
+    try:
+        from models import PostedPlay
+        since = dt.datetime.combine(_ct_today() - dt.timedelta(days=1), dt.time.min)
+        with SessionLocal() as db:
+            rows = (db.query(PostedPlay).filter(PostedPlay.kind == "spread", PostedPlay.buy_line.is_(None),
+                                                PostedPlay.model_line.is_(None), PostedPlay.play_date >= since).all())
+            if not rows:
+                return
+            boards = {}
+            n = 0
+            for pp in rows:
+                if _posted_result(db, pp):
+                    continue
+                key = (pp.sport, pp.play_date.date().isoformat())
+                if key not in boards:
+                    try:
+                        gs = team_games(pp.sport, key[1])
+                        boards[key] = {str(g.get("id")): g for g in (gs if isinstance(gs, list) else [])}
+                    except Exception:
+                        boards[key] = {}
+                g = boards[key].get(str(pp.ref))
+                if not g or g.get("exp_margin") is None or g.get("status") in ("live", "finished"):
+                    continue
+                bl, fair = _spread_buy_to(pp.sport, pp.side, pp.line, g.get("exp_margin"))
+                pp.model_line = fair
+                if bl is not None:
+                    pp.buy_line, pp.buy_price = bl, -110
+                n += 1
+            if n:
+                db.commit()
+                print(f"[plays] playable-to filled for {n} plays")
+    except Exception as e:
+        print(f"[plays] buy-to backfill failed: {e}")
 
 
 _TRENDS_BOOT = []
