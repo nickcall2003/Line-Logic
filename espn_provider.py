@@ -344,6 +344,54 @@ def _neutralize(sport, pred):
     return out
 
 
+# Neutral sites that aren't: a team close to the venue brings the crowd. Fitted
+# on every final of the last two seasons (fit_proximity.py, Dec 2026) and shrunk
+# toward zero for the noise: college hoops +0.8 pts (SE 0.6) for a team within
+# ~400 miles of the venue when the other isn't (in-state alone: nothing);
+# college football +2.6 (SE 2.7) for the in-state team on 132 neutral games.
+# Used: 0.6 and 1.0 points. The market already prices most of it (in-state
+# teams covered 46.9% in hoops, 57.5% of 40 in football), so this mainly stops
+# the model from showing a fake edge against the nearby team.
+SITE_EDGE = {"ncaab": ("drive", 0.6), "wncaab": ("drive", 0.6), "ncaaf": ("state", 1.0)}
+
+
+def _site_edge(sport, pred, comp, h, a):
+    cfg = SITE_EDGE.get(sport)
+    if not cfg or pred.get("exp_margin") is None:
+        return pred
+    import geo
+    ad = (comp.get("venue") or {}).get("address") or {}
+    v = geo.locate(ad.get("city"), ad.get("state"))
+    hm = geo.homes("ncaab" if sport == "wncaab" else sport)
+    th, ta = hm.get(str(h.get("team_id"))), hm.get(str(a.get("team_id")))
+    if v is None or not th or not ta:
+        return pred
+    dh = geo.miles(v, (th["lat"], th["lon"]))
+    da = geo.miles(v, (ta["lat"], ta["lon"]))
+    form, pts = cfg
+    if form == "state":
+        vs = geo.norm_state(ad.get("state"))
+        P = float(th["state"] == vs) - float(ta["state"] == vs)
+        why = "in-state crowd"
+    else:
+        P = float(dh < 400) - float(da < 400)
+        why = "within driving distance"
+    out = dict(pred)
+    out["site"] = {"home_mi": round(dh), "away_mi": round(da), "city": ad.get("city"), "state": ad.get("state")}
+    if not P:
+        return out
+    shift = pts * P
+    from statistics import NormalDist
+    sd = _NEUTRAL_SD.get(sport, 12.0)
+    p = min(0.999, max(0.001, float(pred.get("prob_home") or 0.5)))
+    out["exp_margin"] = round(float(pred["exp_margin"]) + shift, 1)
+    out["prob_home"] = round(min(0.98, max(0.02, NormalDist().cdf(NormalDist().inv_cdf(p) + shift / sd))), 4)
+    out["site_edge"] = {"side": "home" if shift > 0 else "away", "pts": round(abs(shift), 1), "why": why}
+    pf = max(out["prob_home"], 1 - out["prob_home"])
+    out["confidence"] = "high" if pf >= 0.68 else ("medium" if pf >= 0.58 else "low")
+    return out
+
+
 def get_games(sport: str, date: dt.date, force_live=False):
     key = (sport, date.isoformat())
     c = _cache.get(key)
@@ -443,6 +491,10 @@ def get_games(sport: str, date: dt.date, force_live=False):
                 pred = _neutralize(sport, pred)
             except Exception:
                 pass
+            try:                                   # ...then give back the part the crowd is worth
+                pred = _site_edge(sport, pred, comp, h, a)
+            except Exception:
+                pass
         # NFL EPA model is OFF by default: in a walk-forward test over 465 games
         # (2025-26) it went 46-51% ATS against closing lines, while the Elo/record
         # model the site actually ran graded 56.6% ATS on 102 openers. NFL_EPA=1
@@ -520,6 +572,8 @@ def get_games(sport: str, date: dt.date, force_live=False):
             "home_rating": pred.get("home_rating"), "away_rating": pred.get("away_rating"),
             "home_rating_base": pred.get("home_rating_base"), "home_edge_pts": pred.get("home_edge_pts"),
             "neutral": bool(comp.get("neutralSite")),
+            "site_edge": pred.get("site_edge") if isinstance(pred, dict) else None,
+            "site": pred.get("site") if isinstance(pred, dict) else None,
             "factors": pred.get("factors"), "situation": situation,
             "injuries": pred.get("injuries"),
             "rest": pred.get("rest"),

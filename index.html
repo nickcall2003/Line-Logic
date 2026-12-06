@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=62">
+<link rel="stylesheet" href="/app.css?v=63">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -671,7 +671,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.1</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.2</span>
   </footer>
 </div>
 <script>
@@ -838,7 +838,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v4.1";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v4.2";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -1852,7 +1852,7 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   if(isAtsSport(sport)){var _sh=atsShown(g);_chip=(_ap&&!fin&&atsIsPlay(g))?'<span class="wchip w-'+((_sh&&_sh.edge>=5)?"high":"medium")+'" title="'+(_ap.posted?"Posted spread play":"Qualifies as a spread play at the current line")+'">Play</span>':'';}
   else{var _fh=g.prob_home>=0.5,_mk=g.odds?(_fh?g.odds.ml_home:g.odds.ml_away):null,_pp=_fh?g.prob_home:1-g.prob_home,_e=mlPlayEdge(_pp,_mk);
     _chip=(!fin&&g.status!=="live"&&mlIsPlay(sport,_e,_mk))?stakeChipHTML({stake_u:kellyUnits(_pp,_mk)}):'';}   // a stake chip only on a real, postable edge
-  return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+(g.neutral?' \u00b7 neutral':'')+'</span>'+lc+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
+  return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+(g.neutral?' \u00b7 neutral'+(g.site_edge?' ('+esc2(g.site_edge.side==="home"?g.home.abbr:g.away.abbr)+' crowd +'+g.site_edge.pts+')':''):'')+'</span>'+lc+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
     '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g)+
     '<div style="margin-top:11px">'+predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status)+'</div>'+
     shareRowHTML(gameCardUrl(g,sport),gameShareText(g,sport));}
@@ -2135,7 +2135,7 @@ async function openTeamDetail(id){detailId=sport+id;teamDetailTab="prediction";t
     if(cur&&cur.status==="live")refreshTeamDetail(id,sp);
   },10000);}
 async function refreshTeamDetail(id,sp){let g;try{g=await getJSON("/api/"+sp+"/game/"+id+"?date="+ymd(selected));}catch(e){return;}if(detailId!==sp+id||g.error)return;calDisplay(sp,g);teamGame=g;teamGame._sp=sp;keepScroll(function(){renderTeamDetail(g,sp);});if(teamDetailTab==="box"&&teamBox&&teamBox!=="loading")loadTeamBox(id,sp,true);if(teamDetailTab==="plays")loadTeamPlays(id,sp,true);}
-function setTeamTab(t){teamDetailTab=t;if(t==="trends")loadTrends(teamGame,teamGame._sp);renderTeamDetail(teamGame,teamGame._sp);
+function setTeamTab(t){teamDetailTab=t;if(t==="trends")loadTrends(teamGame,teamGame._sp);if(t==="stats")loadStats(teamGame,teamGame._sp);renderTeamDetail(teamGame,teamGame._sp);
   if(t==="props"&&teamProps===null)loadTeamProps(teamGame.id,teamGame._sp);
   if(t==="box"&&teamBox===null)loadTeamBox(teamGame.id,teamGame._sp);
   if(t==="plays"&&(teamPlays===null||teamPlays==="loading"))loadTeamPlays(teamGame.id,teamGame._sp);}
@@ -2224,6 +2224,12 @@ function _marketSpreadBox(g,sp,fav,dog,favLine){
     '<div class="line-row"><span>'+mFav+' -'+(Math.round(mFn*10)/10)+'</span><span class="od">market</span></div>'+
     '<div class="line-row"><span>'+fav+' '+favLine+'</span><span class="od">model</span></div>'+
     '<div class="line-row '+edgeCls+'" style="font-size:11px"><span>edge</span><span>'+edgeTxt+'</span></div></div>';}
+// Neutral site, but how neutral? Miles from each campus to the venue, and the
+// crowd edge the model gives the nearby team (fitted; see SITE_EDGE in espn_provider).
+function siteLineHTML(g){if(!g||!g.neutral||!g.site)return "";var S=g.site,E=g.site_edge;
+  var A=g.away.abbr||g.away.short,H=g.home.abbr||g.home.short,mi=function(x){return x==null?"?":(x<5?"home":Number(x).toLocaleString()+" mi");};
+  return '<div class="d-site">'+llIcon("target","d-site-ic")+'<span>Neutral site'+(S.city?' \u00b7 '+esc2(S.city)+(S.state?', '+esc2(S.state):''):'')+' \u00b7 '+esc2(A)+' '+mi(S.away_mi)+', '+esc2(H)+' '+mi(S.home_mi)+
+    (E?' \u00b7 <b>'+esc2(E.side==="home"?H:A)+' +'+E.pts+' pts</b> for the '+esc2(E.why):'')+'</span></div>';}
 function teamFactorsHTML(g,sp){
   const f=g.factors;if(!f)return "";
   const aa=g.away.abbr,ah=g.home.abbr;
@@ -2532,6 +2538,7 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
   let statTxt=live?'<span class="live-tag"><span class="pulse"></span>'+((g.score&&g.score.detail)||"Live")+'</span>':fin?"Final":(g.event_time||(g.score&&g.score.detail)||"Scheduled");
   const _awayC=(g.away&&g.away.color)||"#c8612f",_homeC=(g.home&&g.home.color)||"#e0a83c";
   const head='<div class="d-head" style="--awayC:'+_awayC+';--homeC:'+_homeC+'"><div class="d-meta"><span class="tier" style="background:'+(TIER_COLOR[sp]||"#3f7fc4")+'">'+SPORT_LABEL[sp]+'</span><span class="tourn">'+(g.venue||"")+'</span><span class="status" style="margin-left:auto">'+statTxt+'</span></div>'+
+    siteLineHTML(g)+
     '<div class="d-logos"><img src="'+(g.away.logo||"")+'" onerror="this.style.visibility=\'hidden\'">'+
     '<div class="mlb-vs">'+((fin||live)?'<div class="rs">'+sa+" - "+sh+'</div>':"@")+'</div>'+
     '<img src="'+(g.home.logo||"")+'" onerror="this.style.visibility=\'hidden\'"></div>'+
@@ -2541,12 +2548,15 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
     ((g.status==="live"&&sp==="ncaabb")?ncaabbLiveBarHTML(g):(g.status==="live"&&(sp==="nfl"||sp==="ncaaf"))?nflLiveBarHTML(g):(g.status==="live"&&sp==="nba")?nbaLiveBarHTML(g):(g.status==="live"&&sp==="nhl")?nhlLiveBarHTML(g):(g.status==="live"&&sp==="ncaab")?ncaabLiveBarHTML(g):(g.status==="live"&&sp==="wncaab")?wncaabLiveBarHTML(g):g.status==="live"?predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status):dPredBar(g.away.abbr,pa,g.home.abbr,ph))+((g.status==="live"&&(sp==="nfl"||sp==="ncaaf"))?nflFieldHTML(g):(g.status==="live"&&sp==="ncaabb")?mlbSituationHTML(g):"")+'</div>';
   const propsTab=(sp==="nba"||sp==="wnba"||sp==="nfl"||sp==="nhl")?'<button class="d-tab '+(teamDetailTab==="props"?"active":"")+'" onclick="setTeamTab(\'props\')">Props</button>':'';
   const playsTab=(PBP_SPORTS.indexOf(sp)>=0)?'<button class="d-tab '+(teamDetailTab==="plays"?"active":"")+'" onclick="setTeamTab(\'plays\')">Plays</button>':'';
+  const statsTab=(STATS_SPORTS.indexOf(sp)>=0)?'<button class="d-tab '+(teamDetailTab==="stats"?"active":"")+'" onclick="setTeamTab(\'stats\')">Stats</button>':'';
   const trendsTab=(TRENDS_SPORTS.indexOf(sp)>=0)?'<button class="d-tab '+(teamDetailTab==="trends"?"active":"")+'" onclick="setTeamTab(\'trends\')">Trends</button>':'';
-  const tabs='<div class="d-tabs"><button class="d-tab '+(teamDetailTab==="prediction"?"active":"")+'" onclick="setTeamTab(\'prediction\')">Game Analysis</button>'+trendsTab+propsTab+playsTab+
+  const tabs='<div class="d-tabs"><button class="d-tab '+(teamDetailTab==="prediction"?"active":"")+'" onclick="setTeamTab(\'prediction\')">Game Analysis</button>'+statsTab+trendsTab+propsTab+playsTab+
     '<button class="d-tab '+(teamDetailTab==="box"?"active":"")+'" onclick="setTeamTab(\'box\')">Live Stats</button></div>';
   let body;
   if(teamDetailTab==="trends"&&TRENDS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
-  if(teamDetailTab==="trends"){body=trendsHTML(g,sp);}
+  if(teamDetailTab==="stats"&&STATS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
+  if(teamDetailTab==="stats"){body=statsHTML(g,sp);}
+  else if(teamDetailTab==="trends"){body=trendsHTML(g,sp);}
   else if(teamDetailTab==="plays"){body=playsHTML(teamPlays,g,sp);}
   else if(teamDetailTab==="box"){body=boxscoreHTML(teamBox);}
   else if(teamDetailTab==="props"){body=(sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div class="panel">'+gameScriptHTML(g)+'<div id="pe-mount" class="pew"><div class="pe-empty">Loading Player Edge&hellip;</div></div></div>':propsPanelHTML(teamProps);}
@@ -4512,6 +4522,30 @@ async function delBet(id){
   if(!confirm("Delete this bet?"))return;
   try{await betDel(id);}catch(e){}
   renderBets();}
+/* ===== Stats tab: both teams' season numbers side by side, league ranks ===== */
+var STATS_SPORTS=["nba","wnba","ncaab","wncaab","nfl","ncaaf","nhl"],_stCache={};
+function loadStats(g,sp){var k=sp+":"+g.id;if(_stCache[k]&&_stCache[k]!=="err")return;_stCache[k]="loading";
+  getJSON("/api/"+sp+"/matchup?home="+encodeURIComponent(g.home.team_id||"")+"&away="+encodeURIComponent(g.away.team_id||"")).then(function(d){_stCache[k]=d||"err";
+    if(teamDetailTab==="stats"&&teamGame&&String(teamGame.id)===String(g.id))keepScroll(function(){renderTeamDetail(teamGame,sp);});})
+  .catch(function(){_stCache[k]="err";if(teamDetailTab==="stats"&&teamGame)renderTeamDetail(teamGame,sp);});}
+function _ord(n){var s=["th","st","nd","rd"],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0]);}
+function statsHTML(g,sp){var d=_stCache[sp+":"+g.id];
+  if(!d||d==="loading")return '<div class="panel"><div class="empty">Loading season stats\u2026</div></div>';
+  if(d==="err"||d.error||(!(d.ranked||[]).length&&!(d.rows||[]).length))return '<div class="panel"><div class="empty">Season stats aren\u2019t available for this game yet.</div></div>';
+  var ha=g.home.abbr||g.home.short,aa=g.away.abbr||g.away.short;
+  var h='<div class="panel tr-wrap"><div class="tr-head"><div class="tr-team"><img src="'+(g.away.logo||"")+'" alt="" onerror="this.style.visibility=\'hidden\'">'+esc2(aa)+'</div>'+
+    '<div class="tr-title">Season stats</div><div class="tr-team r">'+esc2(ha)+'<img src="'+(g.home.logo||"")+'" alt="" onerror="this.style.visibility=\'hidden\'"></div></div>';
+  (d.ranked||[]).forEach(function(r){
+    var A=r.away,H=r.home,best="";
+    if(A&&H&&A.rank!==H.rank)best=A.rank<H.rank?"a":"h";
+    var cell=function(x,me){if(!x)return '<div class="tr-v">\u2014</div>';var top=x.rank<=Math.max(10,Math.round(r.n*0.1));
+      return '<div class="tr-v'+(best===me?' best':'')+'">'+(r.label.indexOf("margin")>=0&&x.v>0?"+":"")+x.v+'<span class="'+(top?"st-top":"")+'">'+_ord(x.rank)+' of '+r.n+'</span></div>';};
+    h+='<div class="tr-row">'+cell(A,"a")+'<div class="tr-k">'+esc2(r.label)+'</div>'+cell(H,"h")+'</div>';});
+  if((d.rows||[]).length){h+='<div class="tr-sec">The details</div>';
+    d.rows.forEach(function(r){var b=r.better;
+      h+='<div class="tr-row st-row"><div class="tr-v'+(b==="away"?' best':'')+'">'+(r.away==null?"\u2014":esc2(r.away))+'</div><div class="tr-k">'+esc2(r.label)+'</div><div class="tr-v'+(b==="home"?' best':'')+'">'+(r.home==null?"\u2014":esc2(r.home))+'</div></div>';});}
+  h+='<div class="note">'+esc2(d.source||"")+' Green marks the better side.</div></div>';
+  return h;}
 /* ===== Trends tab: results with the closing line, ATS + over/under records ===== */
 var TRENDS_SPORTS=["nba","ncaab","wncaab","nfl","ncaaf"],_trCache={};
 function loadTrends(g,sp){var k=sp+":"+g.id;if(_trCache[k]&&_trCache[k]!=="err")return;_trCache[k]="loading";
@@ -5430,6 +5464,10 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"4.2", date:"2026-12-06", items:[
+    "New Stats tab on every NBA, NFL, NHL and college game: both teams\u2019 season numbers side by side, with league ranks for scoring, points allowed and margin, then the detail (shooting, rebounding, turnovers; yards, third downs, turnover margin; shots and save % for hockey).",
+    "Neutral sites aren\u2019t always neutral: college games now give a crowd edge to the nearby team, fitted on every neutral-site final of the last two seasons (about 0.6 pts in hoops for a team within driving distance, 1 pt in football for the in-state team). The game page shows each team\u2019s miles to the venue."
+  ]},
   {v:"4.1", date:"2026-12-05", items:[
     "\u201cPlayable to\u201d on every posted play: the worst number it still clears its minimum edge at (a spread at \u2212110, or a moneyline price), plus the model\u2019s own line on spread plays. Past that number the edge is gone, so pass. Discord alerts carry it too, with the stake.",
     "Track Record breaks the posted-play record down by market and price band (spreads; moneyline favorites, coin flips, underdogs), by sport and by stake size: sample size, record, units, ROI and beat-the-close rate for each.",

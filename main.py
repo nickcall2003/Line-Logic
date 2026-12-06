@@ -1494,6 +1494,20 @@ except Exception as _trk_err:
     print(f"[startup] tracker router not loaded: {_trk_err}")
 
 
+@app.get("/api/{sport}/matchup")
+def team_matchup(sport: str, home: str = "", away: str = ""):
+    """Pre-game stat sheet: both teams' season numbers side by side, with league
+    ranks for scoring, allowed and margin (see matchup.py)."""
+    import matchup as _mu
+    if not (re.match(r"^[0-9]{1,8}$", home or "") and re.match(r"^[0-9]{1,8}$", away or "")):
+        return {"error": "team ids required"}
+    try:
+        return _mu.matchup(sport, home, away)
+    except Exception as e:
+        print(f"[matchup] {sport} failed: {e}")
+        return {"error": "unavailable"}
+
+
 @app.get("/api/{sport}/trends")
 def team_trends(sport: str, home: str = "", away: str = ""):
     """Results & trends for both teams of a game: closing line per final, ATS and
