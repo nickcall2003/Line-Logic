@@ -72,7 +72,7 @@ def log_props(db, sport, game_ref, props, when=None, pregame=True):
     if not props or not pregame:
         return 0
     when = when or dt.datetime.now()
-    n = 0
+    n = upd = 0
     for p in props:
         try:
             player = (p.get("player") or "").strip()
@@ -102,6 +102,7 @@ def log_props(db, sport, game_ref, props, when=None, pregame=True):
             ov, un = p.get("over_odds"), p.get("under_odds")
             if existing:
                 if existing.actual is None:      # not graded yet -> refresh the numbers
+                    upd += 1
                     existing.line = float(line)
                     existing.projection = float(proj)
                     existing.lean = lean
@@ -129,7 +130,9 @@ def log_props(db, sport, game_ref, props, when=None, pregame=True):
             n += 1
         except Exception:
             continue
-    if n:
+    if n or upd:
+        # refreshes of existing rows must be committed too (they used to be
+        # dropped unless a new prop was inserted in the same call)
         db.commit()
     return n
 
