@@ -1494,6 +1494,19 @@ except Exception as _trk_err:
     print(f"[startup] tracker router not loaded: {_trk_err}")
 
 
+@app.get("/api/clv/board")
+def clv_board_api(days: int = 0):
+    """Every model lean against the closing line, by sport, market and edge size
+    (see clv_board.py). days=0 = all time."""
+    import clv_board
+    try:
+        return JSONResponse(clv_board.board(SessionLocal, days=(int(days) or None)),
+                            headers={"Cache-Control": "no-store"})
+    except Exception as e:
+        print(f"[clv] board failed: {e}")
+        return {"error": "unavailable"}
+
+
 @app.get("/api/{sport}/matchup")
 def team_matchup(sport: str, home: str = "", away: str = ""):
     """Pre-game stat sheet: both teams' season numbers side by side, with league
