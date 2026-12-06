@@ -53,7 +53,8 @@ def main():
                 psw, psl, src = BT.fnum(r.get("AvgW")), BT.fnum(r.get("AvgL")), "avg"
             if not psw or not psl or math.isnan(psw) or math.isnan(psl) or psw <= 1 or psl <= 1:
                 continue
-            bo = int(BT.fnum(r.get("Best of")) or 3)
+            _bo = BT.fnum(r.get("Best of"))
+            bo = 5 if (_bo is not None and not math.isnan(_bo) and int(_bo) == 5) else 3
             sf = str(r.get("Surface") or "Hard").title()
             sf = sf if sf in ("Hard", "Clay", "Grass") else "Hard"
             date = str(r.get("Date"))[:10].replace("-", "")

@@ -194,7 +194,10 @@ def _mirror_rows():
                     continue
                 wta = "Tier" in cols and "Series" not in cols      # tennis-data: WTA files say Tier, ATP Series
                 for r in df.to_dict("records"):
-                    k = (str(r.get("Date"))[:10], str(r.get("Winner")), str(r.get("Loser")))
+                    # the same match appears in several mirrors, sometimes with the
+                    # day and month swapped: same year + players + set scores = same match
+                    k = (str(r.get("Date"))[:4], key_td(str(r.get("Winner"))), key_td(str(r.get("Loser"))),
+                         str(r.get("W1")), str(r.get("L1")), str(r.get("W2")), str(r.get("L2")))
                     if k in seen:
                         continue
                     seen.add(k)
