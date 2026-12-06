@@ -493,7 +493,8 @@ async def lifespan(app: FastAPI):
                     print(f"[migrate] added odds_snapshot.{_col}")
                 except Exception:
                     _mdb.rollback()
-            for _col, _typ in (("buy_line", "FLOAT"), ("buy_price", "INTEGER"), ("model_line", "FLOAT")):
+            for _col, _typ in (("buy_line", "FLOAT"), ("buy_price", "INTEGER"), ("model_line", "FLOAT"),
+                               ("caution", "TEXT")):
                 try:
                     _mdb.execute(_sqltext(f"ALTER TABLE posted_plays ADD COLUMN {_col} {_typ}"))
                     _mdb.commit()
@@ -4468,29 +4469,27 @@ def _is_value_play(p):
             return False
         if mo > 0 and mo > PLAY_ODDS_RANGE[1]:
             return False
-        if _market_failing(p.get("sport"), "spread" if p.get("kind") == "spread" else "moneyline"):
-            return False                     # this market's leans lose to the closing line: no official plays
-        if p.get("kind") == "spread":
-            try:
-                import clv_board
-                _gap = (p.get("ats") or {}).get("edge_pts")
-                if clv_board.trust_hold(SessionLocal, p.get("sport"), _gap)[0]:
-                    return False             # results clearly side with the close at this gap size
-            except Exception:
-                pass
+        # A market that loses to the closing line is never switched off: its
+        # plays post at reduced stake with a caution note (_play_caution).
         return True
     except Exception:
         return False
 
 
-def _market_failing(sport, market):
-    """True when a sport+market's model leans lose to the closing line over a
-    real sample (clv_board.license). Unproven markets keep posting on probation."""
+def _play_caution(p):
+    """None, or why this play goes out at reduced stake: its sport, market and
+    edge size have clearly lost to the closing line (clv_board.caution)."""
     try:
         import clv_board
-        return clv_board.license(SessionLocal, sport, market)[0] == "failing"
+        sp = p.get("sport")
+        if p.get("kind") == "spread":
+            gap = (p.get("ats") or {}).get("edge_pts")
+            return clv_board.caution(SessionLocal, sp, "spread", gap, gap_pts=gap)
+        if p.get("kind") == "draw":
+            return None
+        return clv_board.caution(SessionLocal, sp, "moneyline", p.get("edge_pct"))
     except Exception:
-        return False
+        return None
 
 
 def _play_stake_units(prob, odds, max_u=3.0):
@@ -4600,6 +4599,11 @@ def _post_plays(target, plays):
                     pk = re.sub(r"\s+to\s+win\s*$", "", str(p.get("pick") or ""), flags=re.I).strip().lower()
                     side = "home" if pk == hm else ("away" if pk == aw else None)
                 bl, bp, ml_fair = _play_buy_to(p, kind, side, prob, price)
+                stake = _play_stake_units(prob, float(price))
+                why = _play_caution(p)
+                if why:
+                    import clv_board
+                    stake = max(0.5, round(stake * clv_board.CAUTION_STAKE * 2) / 2)
                 db.add(PostedPlay(
                     play_date=day, sport=p["sport"], ref=ref, kind=kind,
                     side=side, pick=str(p.get("pick") or "")[:160],
@@ -4608,10 +4612,11 @@ def _post_plays(target, plays):
                     price=int(round(float(price))),
                     line=(ap.get("line") if kind == "spread" else None),
                     prob=prob, edge_pct=float(p.get("edge_pct") or 0),
-                    stake_u=_play_stake_units(prob, float(price)), posted_at=now,
-                    buy_line=bl, buy_price=bp, model_line=ml_fair))
+                    stake_u=stake, posted_at=now,
+                    buy_line=bl, buy_price=bp, model_line=ml_fair, caution=(why or None) and why[:240]))
                 p["_buy_to"] = _buy_to_txt(kind, bl, bp)
-                p["_stake_u"] = _play_stake_units(prob, float(price))
+                p["_stake_u"] = stake
+                p["_caution"] = why
                 new.append(p)
             db.commit()
             if new:
@@ -4655,7 +4660,8 @@ def _alert_new_plays(target, plays):
             stake = p.get("_stake_u")
             lines.append(f"• {str(p.get('sport','')).upper()} — **{p.get('pick')}** {price}"
                          f"{f' · {stake:g}u' if stake else ''} · edge +{p.get('edge_pct')}%"
-                         f"{f' · playable to **{bt}**' if bt else ''} · {p.get('match','')}")
+                         f"{f' · playable to **{bt}**' if bt else ''} · {p.get('match','')}"
+                         f"{' · ⚠️ half stake: line has moved against reads like this' if p.get('_caution') else ''}")
         if len(ps) > 12:
             lines.append(f"…and {len(ps) - 12} more")
         lines.append("Past the playable-to number, the edge is gone: pass. Every play is locked and graded at "
@@ -6908,7 +6914,7 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
                         "buy_line": pp.buy_line,
                         "buy_price": (pp.buy_price if pp.buy_price is not None else
                                       (_ml_buy_to(pp.sport, pp.kind, pp.prob, pp.price) if pp.kind != "spread" else None)),
-                        "model_line": pp.model_line,
+                        "model_line": pp.model_line, "caution": pp.caution,
                         "result": res, "units": _play_units(pp, res) if res else None})
         allr = db.query(PostedPlay).all()
         w = l = pu = 0

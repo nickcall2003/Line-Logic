@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=64">
+<link rel="stylesheet" href="/app.css?v=65">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -3644,7 +3644,7 @@ function propClvHTML(p){
 function clvHTML(d){if(!d||d.error)return "";
   var rows=(d[_clvMk]||[]).filter(function(r){return r.moved>=10;});
   var lab=function(k){return (typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||String(k).toUpperCase();};
-  var st=function(r){var m={proven:["ok","Proven"],failing:["no","Failing \u00b7 no plays"],probation:["pend","Unproven"]}[r.status]||["pend","Unproven"];
+  var st=function(r){var m={proven:["ok","Proven"],failing:["no","Losing to the close"],probation:["pend","Unproven"]}[r.status]||["pend","Unproven"];
     return '<span class="cl-st '+m[0]+'">'+m[1]+'</span>';};
   var pct=function(x){return x==null?"\u2014":x+"%";};
   var h='<div class="sx-wrap cl-wrap"><div class="sx-h">The model vs the closing line</div>'+
@@ -3656,7 +3656,7 @@ function clvHTML(d){if(!d||d.error)return "";
       return '<div class="sx-row cl-row"><span>'+esc2(lab(r.sport))+'</span><span>'+r.moved+'</span><span class="'+((r.beat_pct||0)>=50?"pos":"neg")+'">'+pct(r.beat_pct)+'</span>'+
         '<span>'+(s&&s.moved?pct(s.beat_pct)+'<em>'+s.moved+'</em>':'<em>building</em>')+'</span><span>'+st(r)+'</span></div>';}).join("")+
     (d.timing&&d.timing.n?'<div class="cl-note"><b>Our posted spread plays</b> got the line '+(d.timing.avg_open_to_post>=0?'+':'')+d.timing.avg_open_to_post+' pts vs the open and '+(d.timing.avg_post_to_close>=0?'+':'')+d.timing.avg_post_to_close+' pts vs the close on average ('+d.timing.n+' plays).</div>':'')+
-    '<div class="sx-note"><b>Moved our way</b> uses the model\u2019s last read before the game against the opening line. That read already knows some of the news that moved the line, so it flatters the model: it can only fail a market, never prove one. The <b>strict test</b> uses the read recorded when the line first appeared, against the close with the juice removed; it decides once a sport has '+d.min_n+' leans. A failing market posts no official plays.</div></div>');
+    '<div class="sx-note"><b>Moved our way</b> uses the model\u2019s last read before the game against the opening line. That read already knows some of the news that moved the line, so it flatters the model: it can only fail a market, never prove one. The <b>strict test</b> uses the read recorded when the line first appeared, against the close with the juice removed; it decides once a sport has '+d.min_n+' leans. Nothing gets switched off: when the reads at a play\u2019s edge size have clearly lost to the close, the play still posts, at half stake, with a note saying why.</div></div>');
   return h;}
 var _splitTab="market",_splitData=null;
 function fillSplits(id){getJSON("/api/plays/splits").then(function(d){_splitData=d;var el=document.getElementById(id);if(el)el.innerHTML=splitsHTML(d);}).catch(function(){});}
@@ -5364,6 +5364,7 @@ function _plCard(p,bank){
     '</div>'+
     ((!res&&(p.buy_line!=null||p.buy_price!=null))?'<div class="pl-buy" title="The worst number this play still clears its minimum edge at. Past it, the edge is gone: pass.">'+llIcon("target","pl-buy-ic")+
       'Playable to <b>'+(p.kind==="spread"&&p.buy_line!=null?_lineTxt(p.buy_line)+' (\u2212110)':(Math.abs(p.buy_price)===100?'EVEN':fmtOdds(p.buy_price)))+'</b><span>past this number, pass</span></div>':'')+
+    (p.caution?'<div class="pl-caution">'+llIcon("alert","pl-caution-ic")+'<span><b>Half stake.</b> '+esc2(p.caution)+'. The edge is still there, so it posts, sized down.</span></div>':'')+
     '<div class="pl-posted">Posted '+posted+' \u00b7 locked, graded at this price'+
       (p.close?(p.closed
         ?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':'')
@@ -5506,7 +5507,7 @@ function renderTransparency(){
 var CHANGELOG=[
   {v:"4.3", date:"2026-12-06", items:[
     "The model vs the closing line, on Track Record: every game the model had an opinion on, scored by whether the line moved toward its side by game time, for spreads, moneylines and now player props. The model\u2019s read is recorded when a line first appears and can\u2019t be changed afterwards, so the test can\u2019t be flattered by news that came later.",
-    "Markets earn the right to post. A sport and market whose reads lose to the closing line stops posting official plays (MLB moneylines are off for now; tennis already was). A spread gap size that clearly fails to cover the close is held the same way, automatically, once the sample is big enough to say so.",
+    "Stakes follow the closing line. When reads like a play\u2019s (same sport, market and edge size) have clearly lost to the close, the play still posts, at half stake, with a note on the card saying why. Nothing is switched off; plays without an edge never posted in the first place.",
     "Injury holds: when a key player is questionable, doubtful or a game-time call, official plays on that game wait until it\u2019s known. The injury report refreshes every 15 minutes, and a status change on today\u2019s games is re-run and posted to Discord with the model\u2019s new number next to the market\u2019s.",
     "A projection history for every game: each meaningful move in the model\u2019s number is logged with the time and model version."
   ]},
@@ -6253,6 +6254,7 @@ async function renderVerify(){
 // One stroke-icon set for the home page (replaces emoji: they render differently
 // on every phone and read as clip art next to the data).
 var LL_ICONS={
+  alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   star:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
   crown:'<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7z"/><path d="M5 20h14"/>',

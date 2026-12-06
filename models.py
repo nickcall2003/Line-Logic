@@ -189,6 +189,9 @@ class PostedPlay(Base):
     buy_line: Mapped[float | None] = mapped_column(Float, nullable=True)
     buy_price: Mapped[int | None] = mapped_column(nullable=True)
     model_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Why the play went out at reduced stake (its kind of read has lost to the
+    # closing line), or None. Plays are never removed for this.
+    caution: Mapped[str | None] = mapped_column(String(240), nullable=True)
 
     __table_args__ = (UniqueConstraint("sport", "ref", "kind", name="uq_posted_play"),)
 

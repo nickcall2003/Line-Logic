@@ -326,3 +326,55 @@ def trust_hold(db_factory, sport, gap_pts):
                 return True, f"{sport} {lab}-point gaps cover the close under 50%"
     return False, None
 
+
+
+# ---------- caution (replaces the old hard block) ----------
+# A market is never switched off. A play whose kind of read has clearly lost to
+# the closing line still posts, at HALF stake, with a visible caution note.
+# "Its kind of read" = same sport, market and edge band as the play itself, so
+# no-edge leans that would never post can't drag a real edge band down.
+# Clearly = the top of the 95% interval on the beat rate is under 50%, with
+# CAUTION_MIN_N reads whose line moved. The strict whole-market test, once it
+# has MIN_N, can also trigger it. The spread trust guard (trust_hold) feeds in
+# the same way.
+CAUTION_MIN_N = 100
+CAUTION_STAKE = 0.5
+
+
+def _band_for(market, edge):
+    bands = SPREAD_BANDS if market == "spread" else ML_BANDS
+    for lo, hi, lab in bands:
+        if lo <= edge < hi:
+            return lab
+    return bands[-1][2]
+
+
+def caution(db_factory, sport, market, edge, gap_pts=None):
+    """None, or a one-line reason this play should go out at reduced stake.
+    market: 'spread' | 'moneyline'. edge: the play's edge in the board's units
+    (spread: model-vs-line gap in points; moneyline: edge in prob points)."""
+    mk = "spread" if market == "spread" else "moneyline"
+    try:
+        data = board(db_factory)
+    except Exception:
+        return None
+    row = next((r for r in data.get(mk, []) if r["sport"] == sport), None)
+    name = sport.upper()
+    if row is not None and edge is not None:
+        lab = _band_for(mk, float(edge))
+        b = next((x for x in row.get("bands") or [] if x.get("band") == lab), None)
+        if b and (b.get("moved") or 0) >= CAUTION_MIN_N:
+            hi = _wilson_hi(b["toward"], b["moved"])
+            if hi < 0.5:
+                what = "spread" if mk == "spread" else "moneyline"
+                return (f"{name} {what} reads with a {lab.replace(' pts', ' pt')} edge have moved against the model by game time "
+                        f"({b['toward']} of {b['moved']} moved our way)")
+        s = row.get("strict")
+        if s and (s.get("moved") or 0) >= MIN_N and _wilson_hi(s["toward"], s["moved"]) < 0.5:
+            return (f"{name} {'spread' if mk == 'spread' else 'moneyline'} reads have lost to the closing line "
+                    f"on the strict test ({s['toward']} of {s['moved']})")
+    if mk == "spread":
+        held, why = trust_hold(db_factory, sport, gap_pts)
+        if held:
+            return why
+    return None
