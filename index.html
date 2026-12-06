@@ -4539,7 +4539,7 @@ function trendsHTML(g,sp){var d=_trCache[sp+":"+g.id];
   h+='<div class="tr-sec">Recent results</div><div class="tr-cols"><div><div class="tr-ch">'+esc2(aa)+'</div>'+_trGames(A,aa)+'</div>'+
     '<div><div class="tr-ch">'+esc2(ha)+'</div>'+_trGames(H,ha)+'</div></div>';
   var incomplete=(A.complete===false||H.complete===false);
-  h+='<div class="note">Lines: ESPN BET’s number as posted on ESPN’s final scoreboard. '+
+  h+='<div class="note">Lines: the closing spread and total from ESPN\u2019s odds feed (DraftKings). '+
     (A.played!=null?esc2(aa)+' '+A.lined+' of '+A.played+' finals have a line; ':'')+(H.played!=null?esc2(ha)+' '+H.lined+' of '+H.played+'. ':'')+
     'Past results describe what happened — they’re context, not a prediction.'+(incomplete?' Older games are still loading.':'')+'</div></div>';
   return h;}

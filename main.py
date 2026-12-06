@@ -1493,7 +1493,7 @@ def team_trends(sport: str, home: str = "", away: str = ""):
     import trends as _tr
     if sport not in _tr.SPORTS:
         return {"error": "unsupported sport"}
-    out = {"sport": sport, "source": "ESPN BET line as posted on ESPN's final scoreboard"}
+    out = {"sport": sport, "source": "Closing line from ESPN's odds feed (DraftKings)"}
     for k, tid in (("home", home), ("away", away)):
         if tid and re.match(r"^[0-9]{1,8}$", tid):
             try:

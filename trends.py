@@ -3,10 +3,10 @@ trends.py — results & trends for a team: every final this season with the line
 it closed at, against-the-spread and over/under records (overall, home/away, as
 favorite/underdog, last 10) and the average cover margin.
 
-Lines are the ones ESPN posts on its final scoreboard (ESPN BET). Each past
-date's scoreboard is fetched once and kept on the volume, so a team page never
-waits on the network for history; a background warmer fills missing dates a
-few at a time.
+Lines are the closing spread and total from ESPN's odds feed (DraftKings, else
+ESPN BET). Each past date's finals and lines are fetched once and kept on the
+volume, so a team page never waits on the network for history; a background
+warmer fills missing dates, newest first.
 """
 from __future__ import annotations
 
@@ -96,6 +96,20 @@ def _fetch_day(sport, d):
     return out
 
 
+def _save(sport, d, games):
+    fn = _path(sport, d)
+    if not fn or d >= _ct_today().isoformat():
+        return
+    try:
+        os.makedirs(_DIR, exist_ok=True)
+        tmp = f"{fn}.{threading.get_ident()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(games, f)
+        os.replace(tmp, fn)
+    except Exception:
+        pass
+
+
 def day(sport, d, fetch_ok=True):
     """Finals for one date. Past dates come from memory/disk; fetched at most once."""
     k = (sport, d)
@@ -111,24 +125,89 @@ def day(sport, d, fetch_ok=True):
         except Exception:
             pass
     if not fetch_ok:
-        return None
+        return _DAY.get(k)
     try:
         games = _fetch_day(sport, d)
     except Exception as e:
         print(f"[trends] {sport} {d} fetch failed: {e}")
-        return None
+        return _DAY.get(k)
+    prev = {g["id"]: g for g in (_DAY.get(k) or [])}      # keep lines already looked up today
+    for g in games:
+        p = prev.get(g["id"])
+        if p and p.get("lk"):
+            g.update({"spread_home": p.get("spread_home"), "total": p.get("total"), "book": p.get("book"), "lk": True})
     _DAY[k] = games
     _today_ts[k] = time.time()
-    if d < today and fn:
-        try:
-            os.makedirs(_DIR, exist_ok=True)
-            tmp = f"{fn}.{threading.get_ident()}.tmp"
-            with open(tmp, "w") as f:
-                json.dump(games, f)
-            os.replace(tmp, fn)
-        except Exception:
-            pass
+    _save(sport, d, games)
     return games
+
+
+CORE_LG = {"nba": "basketball/leagues/nba", "ncaab": "basketball/leagues/mens-college-basketball",
+           "wncaab": "basketball/leagues/womens-college-basketball", "nfl": "football/leagues/nfl",
+           "ncaaf": "football/leagues/college-football"}
+_PREF = {"100": 0, "58": 1}          # DraftKings, then ESPN BET
+
+
+def _num(v):
+    try:
+        if v in (None, ""):
+            return None
+        if str(v).upper() in ("EVEN", "PK"):
+            return 0.0
+        return float(str(v).replace("+", ""))
+    except ValueError:
+        return None
+
+
+def _core_line(sport, eid):
+    """(home spread at close, total at close, book) from ESPN's odds feed."""
+    import httpx
+    from espn_provider import _HDRS
+    url = f"https://sports.core.api.espn.com/v2/sports/{CORE_LG[sport]}/events/{eid}/competitions/{eid}/odds"
+    r = httpx.get(url, headers=_HDRS, timeout=12, follow_redirects=True)
+    if r.status_code == 404:
+        return None, None, None
+    if r.status_code != 200:
+        raise RuntimeError(f"http {r.status_code}")
+    items = [x for x in (r.json() or {}).get("items") or []
+             if "live" not in (((x.get("provider") or {}).get("name")) or "").lower()]
+    items.sort(key=lambda x: _PREF.get(str((x.get("provider") or {}).get("id")), 9))
+    for x in items:
+        h = x.get("homeTeamOdds") or {}
+        sp = _num(((h.get("close") or {}).get("pointSpread") or {}).get("american"))
+        if sp is None:
+            sp = _num(x.get("spread"))
+        tot = _num(x.get("overUnder"))
+        if sp is not None or tot is not None:
+            return sp, tot, (x.get("provider") or {}).get("name")
+    return None, None, None
+
+
+def fill_lines(sport, d):
+    """Attach the closing spread/total to each final of a date that hasn't been
+    looked up yet. Returns how many games were looked up."""
+    games = day(sport, d, fetch_ok=False)
+    todo = [g for g in (games or []) if not g.get("lk")]
+    if not todo:
+        return 0
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(g):
+        try:
+            sp, tot, bk = _core_line(sport, g["id"])
+        except Exception:
+            return False
+        if sp is not None or g.get("spread_home") is None:
+            g["spread_home"] = sp
+        if tot is not None or g.get("total") is None:
+            g["total"] = tot
+        g["book"] = bk
+        g["lk"] = True
+        return True
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        n = sum(1 for ok in ex.map(one, todo) if ok)
+    _save(sport, d, games)
+    return n
 
 
 def _dates(sport):
@@ -141,18 +220,21 @@ def _dates(sport):
 
 
 def warm(budget=12):
-    """Fill missing past dates for sports in season, a few per call."""
+    """Newest dates first: fetch each date's finals once, then the closing line
+    of every final. `budget` caps scoreboard fetches + line-filled dates per call."""
     used = 0
     for sp in SPORTS:
         if dt.date.fromisoformat(SEASON_START[sp]) > _ct_today():
             continue
-        for d in _dates(sp):
+        for d in reversed(list(_dates(sp))):
             if used >= budget:
                 return used
-            if day(sp, d, fetch_ok=False) is None:
-                day(sp, d)
+            if day(sp, d, fetch_ok=False) is None or d == _ct_today().isoformat():
+                if day(sp, d) is None:
+                    continue
                 used += 1
-                time.sleep(0.2)
+            if fill_lines(sp, d):
+                used += 1
     return used
 
 
