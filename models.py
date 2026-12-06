@@ -341,6 +341,17 @@ class PropResult(Base):
     correct: Mapped[bool | None] = mapped_column(nullable=True)          # lean hit? (None = push)
     odds: Mapped[int | None] = mapped_column(nullable=True)    # price on the leaned side
     other_odds: Mapped[int | None] = mapped_column(nullable=True)  # price on the other side (no-vig math)
+    # The number when we FIRST showed the prop (never overwritten), so the
+    # closing-line test can ask: did the market move toward the model's side?
+    # line/odds/other_odds above keep refreshing until tip and freeze there,
+    # so they are the close.
+    open_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    open_over: Mapped[int | None] = mapped_column(nullable=True)
+    open_under: Mapped[int | None] = mapped_column(nullable=True)
+    open_proj: Mapped[float | None] = mapped_column(Float, nullable=True)
+    open_lean: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    open_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    close_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     __table_args__ = (UniqueConstraint("sport", "game_ref", "player", "stat",
                                        name="uq_prop_ref"),)

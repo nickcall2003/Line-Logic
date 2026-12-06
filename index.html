@@ -671,7 +671,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.2</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.3</span>
   </footer>
 </div>
 <script>
@@ -838,7 +838,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v4.2";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v4.3";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -3624,7 +3624,19 @@ function _postedRecHTML(d){
 // ---- Every model lean vs the closing line (the scoreboard that settles fastest) ----
 var _clvMk="spread";
 function fillClv(id){getJSON("/api/clv/board").then(function(d){window._clvData=d;var el=document.getElementById(id);if(el)el.innerHTML=clvHTML(d);}).catch(function(){});}
-function setClvMk(m){_clvMk=m;var el=document.getElementById("rec-clv");if(el&&window._clvData)el.innerHTML=clvHTML(window._clvData);}
+function setClvMk(m){_clvMk=m;var el=document.getElementById("rec-clv");if(el&&window._clvData)el.innerHTML=clvHTML(window._clvData);
+  if(m==="props"&&!window._propClv)getJSON("/api/props/clv?days=60").then(function(p){window._propClv=p||{};var e2=document.getElementById("rec-clv");if(e2&&window._clvData)e2.innerHTML=clvHTML(window._clvData);}).catch(function(){window._propClv={};});}
+function propClvHTML(p){
+  var lab=function(k){return (typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||String(k).toUpperCase();};
+  var pct=function(x){return x==null?"\u2014":x+"%";};
+  if(!p)return '<div class="cl-note">Loading\u2026</div>';
+  var rs=Object.keys(p.by_sport||{}).map(function(k){return Object.assign({sport:k},p.by_sport[k]);}).filter(function(r){return r.props>=10;});
+  if(!rs.length)return '<div class="cl-note">Props started recording their opening number on Dec 6, 2026. This fills in as games close.</div>';
+  var st=function(r){var m={beating:["ok","Beating the close"],failing:["no","Losing to the close"],measuring:["pend","Measuring"]}[r.status]||["pend","Measuring"];return '<span class="cl-st '+m[0]+'">'+m[1]+'</span>';};
+  return '<div class="sx-row cl-row sx-head"><span>Sport</span><span>Props</span><span>Moved our way</span><span>Hit at open</span><span>Status</span></div>'+
+    rs.map(function(r){return '<div class="sx-row cl-row"><span>'+esc2(lab(r.sport))+'</span><span>'+r.props+'</span><span class="'+(r.beat_pct==null?"":(r.beat_pct>=50?"pos":"neg"))+'">'+pct(r.beat_pct)+(r.moved?'<em>'+r.moved+'</em>':'')+'</span>'+
+      '<span>'+pct(r.hit_pct)+(r.graded?'<em>'+r.graded+'</em>':'')+'</span><span>'+st(r)+'</span></div>';}).join("")+
+    '<div class="sx-note">The model\u2019s side is locked the moment a prop first shows, so nothing it learns later counts. <b>Moved our way</b> is the share of props whose number or price moved before the game that moved toward the model\u2019s side; a verdict needs '+(p.min_n||120)+' that moved. Props are tracked for model quality and are not part of the betting record.</div>';}
 function clvHTML(d){if(!d||d.error)return "";
   var rows=(d[_clvMk]||[]).filter(function(r){return r.moved>=10;});
   var lab=function(k){return (typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||String(k).toUpperCase();};
@@ -3633,13 +3645,14 @@ function clvHTML(d){if(!d||d.error)return "";
   var pct=function(x){return x==null?"\u2014":x+"%";};
   var h='<div class="sx-wrap cl-wrap"><div class="sx-h">The model vs the closing line</div>'+
     '<p class="cl-lead">Every game the model had an opinion on, not just the plays we posted. If the line keeps moving toward the model\u2019s side by game time, the model saw something the opening price missed. Over 50% is the bar.</p>'+
-    '<div class="sx-tabs">'+[["spread","Spreads"],["moneyline","Moneylines"]].map(function(t){return '<button class="'+(_clvMk===t[0]?"on":"")+'" onclick="setClvMk(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>'+
-    '<div class="sx-row cl-row sx-head"><span>Sport</span><span>Leans</span><span>Moved our way</span><span>Strict test</span><span>Status</span></div>'+
+    '<div class="sx-tabs">'+[["spread","Spreads"],["moneyline","Moneylines"],["props","Player props"]].map(function(t){return '<button class="'+(_clvMk===t[0]?"on":"")+'" onclick="setClvMk(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>'+
+    (_clvMk==="props"?propClvHTML(window._propClv)+'</div>':'')+
+    (_clvMk==="props"?'':'<div class="sx-row cl-row sx-head"><span>Sport</span><span>Leans</span><span>Moved our way</span><span>Strict test</span><span>Status</span></div>'+
     rows.map(function(r){var s=r.strict;
       return '<div class="sx-row cl-row"><span>'+esc2(lab(r.sport))+'</span><span>'+r.moved+'</span><span class="'+((r.beat_pct||0)>=50?"pos":"neg")+'">'+pct(r.beat_pct)+'</span>'+
         '<span>'+(s&&s.moved?pct(s.beat_pct)+'<em>'+s.moved+'</em>':'<em>building</em>')+'</span><span>'+st(r)+'</span></div>';}).join("")+
     (d.timing&&d.timing.n?'<div class="cl-note"><b>Our posted spread plays</b> got the line '+(d.timing.avg_open_to_post>=0?'+':'')+d.timing.avg_open_to_post+' pts vs the open and '+(d.timing.avg_post_to_close>=0?'+':'')+d.timing.avg_post_to_close+' pts vs the close on average ('+d.timing.n+' plays).</div>':'')+
-    '<div class="sx-note"><b>Moved our way</b> uses the model\u2019s last read before the game against the opening line. That read already knows some of the news that moved the line, so it flatters the model: it can only fail a market, never prove one. The <b>strict test</b> uses the read recorded when the line first appeared, against the close with the juice removed; it decides once a sport has '+d.min_n+' leans. A failing market posts no official plays.</div></div>';
+    '<div class="sx-note"><b>Moved our way</b> uses the model\u2019s last read before the game against the opening line. That read already knows some of the news that moved the line, so it flatters the model: it can only fail a market, never prove one. The <b>strict test</b> uses the read recorded when the line first appeared, against the close with the juice removed; it decides once a sport has '+d.min_n+' leans. A failing market posts no official plays.</div></div>');
   return h;}
 var _splitTab="market",_splitData=null;
 function fillSplits(id){getJSON("/api/plays/splits").then(function(d){_splitData=d;var el=document.getElementById(id);if(el)el.innerHTML=splitsHTML(d);}).catch(function(){});}
@@ -5487,6 +5500,12 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"4.3", date:"2026-12-06", items:[
+    "The model vs the closing line, on Track Record: every game the model had an opinion on, scored by whether the line moved toward its side by game time, for spreads, moneylines and now player props. The model\u2019s read is recorded when a line first appears and can\u2019t be changed afterwards, so the test can\u2019t be flattered by news that came later.",
+    "Markets earn the right to post. A sport and market whose reads lose to the closing line stops posting official plays (MLB moneylines are off for now; tennis already was). A spread gap size that clearly fails to cover the close is held the same way, automatically, once the sample is big enough to say so.",
+    "Injury holds: when a key player is questionable, doubtful or a game-time call, official plays on that game wait until it\u2019s known. The injury report refreshes every 15 minutes, and a status change on today\u2019s games is re-run and posted to Discord with the model\u2019s new number next to the market\u2019s.",
+    "A projection history for every game: each meaningful move in the model\u2019s number is logged with the time and model version."
+  ]},
   {v:"4.2", date:"2026-12-06", items:[
     "New Stats tab on every NBA, NFL, NHL and college game: both teams\u2019 season numbers side by side, with league ranks for scoring, points allowed and margin, then the detail (shooting, rebounding, turnovers; yards, third downs, turnover margin; shots and save % for hockey).",
     "Neutral sites aren\u2019t always neutral: college games now give a crowd edge to the nearby team, fitted on every neutral-site final of the last two seasons (about 0.6 pts in hoops for a team within driving distance, 1 pt in football for the in-state team). The game page shows each team\u2019s miles to the venue."

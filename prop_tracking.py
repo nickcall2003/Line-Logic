@@ -64,9 +64,12 @@ def _stat_label(s):
 
 
 # ---------- record (when props are shown) ----------
-def log_props(db, sport, game_ref, props, when=None):
-    """Upsert the props we showed for a game (projection/line/lean), ungraded."""
-    if not props:
+def log_props(db, sport, game_ref, props, when=None, pregame=True):
+    """Upsert the props we showed for a game (projection/line/lean), ungraded.
+    Pre-game only: once the game is live the stored numbers freeze (they are
+    the close) and no new props are logged, since a live line against a
+    pre-game projection is not a fair test."""
+    if not props or not pregame:
         return 0
     when = when or dt.datetime.now()
     n = 0
@@ -96,6 +99,7 @@ def log_props(db, sport, game_ref, props, when=None):
                     PropResult.sport == sport, PropResult.game_ref == str(game_ref),
                     PropResult.player == player, PropResult.stat == stat)
             ).scalar_one_or_none()
+            ov, un = p.get("over_odds"), p.get("under_odds")
             if existing:
                 if existing.actual is None:      # not graded yet -> refresh the numbers
                     existing.line = float(line)
@@ -104,13 +108,24 @@ def log_props(db, sport, game_ref, props, when=None):
                     existing.odds = odds
                     try:
                         existing.other_odds = other
+                        existing.close_at = dt.datetime.now()
+                        if existing.open_line is None:          # first sighting since this was added
+                            existing.open_line, existing.open_proj, existing.open_lean = float(line), float(proj), lean
+                            existing.open_over, existing.open_under = ov, un
+                            existing.open_at = dt.datetime.now()
+                        elif existing.open_over is None and ov is not None and un is not None \
+                                and float(line) == existing.open_line:
+                            existing.open_over, existing.open_under = ov, un   # prices arrived later, same number
                     except Exception:
                         pass
                 continue
+            now = dt.datetime.now()
             db.add(PropResult(
                 sport=sport, game_ref=str(game_ref), settled_date=when,
                 player=player, stat=stat, line=float(line), projection=float(proj),
-                lean=lean, odds=odds, other_odds=other, actual=None, correct=None))
+                lean=lean, odds=odds, other_odds=other, actual=None, correct=None,
+                open_line=float(line), open_over=ov, open_under=un, open_proj=float(proj),
+                open_lean=lean, open_at=now, close_at=now))
             n += 1
         except Exception:
             continue
@@ -354,3 +369,94 @@ def value_test(db, days=60, sport=None):
     return {"days": days, "sport": sport or "all", "graded_with_both_prices": len(rows),
             "by_edge": acc,
             "note": "Edge = calibrated probability minus the price's implied probability, in points."}
+
+
+# ---------- props against the closing line ----------
+PROP_CLV_MIN_N = 120     # props whose number moved, before a verdict
+
+
+def clv(db, days=60, sport=None):
+    """Did the market move toward the model's side after we first showed a prop?
+
+    The model's side is frozen at FIRST sighting (open_lean / open_line /
+    open prices), so there is no look-ahead: whatever moved the prop afterwards
+    (news, sharp money) happened after the model's read. The close is the last
+    pre-game refresh (rows freeze at tip).
+      * line moved -> toward the model if an OVER lean's line went up or an
+        UNDER lean's went down;
+      * same line  -> compare the no-vig probability of the model's side at the
+        open and at the close (both prices needed; under half a point = flat).
+    Also grades the opening lean at the opening number and price."""
+    import prop_value as PV
+    since = dt.datetime.now() - dt.timedelta(days=days)
+    q = select(PropResult).where(PropResult.settled_date >= since, PropResult.open_line.isnot(None),
+                                 PropResult.open_lean.isnot(None))
+    if sport:
+        q = q.where(PropResult.sport == sport)
+    rows = db.execute(q).scalars().all()
+
+    def dec(o):
+        return 1 + o / 100 if o > 0 else 1 + 100 / abs(o)
+
+    def blank():
+        return {"n": 0, "toward": 0, "away": 0, "flat": 0, "line_moves": 0,
+                "w": 0, "l": 0, "units": 0.0, "priced": 0}
+    tot, by_sport, by_stat, by_edge = blank(), {}, {}, {}
+    bands = [(-99, 0, "no edge"), (0, 3, "0-3 pts"), (3, 6, "3-6 pts"), (6, 99, "6+ pts")]
+    for r in rows:
+        side = r.open_lean
+        cl_over = r.odds if r.lean == "OVER" else r.other_odds
+        cl_under = r.other_odds if r.lean == "OVER" else r.odds
+        move = "flat"
+        if r.line is not None and float(r.line) != float(r.open_line):
+            up = float(r.line) > float(r.open_line)
+            move = "toward" if (up == (side == "OVER")) else "away"
+        elif None not in (r.open_over, r.open_under, cl_over, cl_under):
+            po, _ = PV.no_vig(r.open_over, r.open_under)
+            pc, _ = PV.no_vig(cl_over, cl_under)
+            d = (pc - po) if side == "OVER" else (po - pc)
+            move = "toward" if d > 0.005 else ("away" if d < -0.005 else "flat")
+        ev = None
+        if r.open_over is not None and r.open_under is not None:
+            ev = PV.evaluate(r.open_proj, r.open_line, r.stat, r.open_over, r.open_under)
+        eb = "no price"
+        if ev:
+            e = ev["edge_pp"] if ev["side"] == side else -abs(ev["edge_pp"])
+            eb = next((lab for lo, hi, lab in bands if lo <= e < hi), "6+ pts")
+        res, price = None, (r.open_over if side == "OVER" else r.open_under)
+        if r.actual is not None and float(r.actual) != float(r.open_line):
+            res = (float(r.actual) > float(r.open_line)) == (side == "OVER")
+        for d in (tot, by_sport.setdefault(r.sport, blank()),
+                  by_stat.setdefault(f"{r.sport}|{r.stat}", blank()), by_edge.setdefault(eb, blank())):
+            d["n"] += 1
+            d[move] += 1
+            if move != "flat" and r.line is not None and float(r.line) != float(r.open_line):
+                d["line_moves"] += 1
+            if res is not None:
+                d["w" if res else "l"] += 1
+                if price is not None:
+                    d["priced"] += 1
+                    d["units"] += (dec(price) - 1) if res else -1.0
+
+    def fin(d):
+        mv = d["toward"] + d["away"]
+        g = d["w"] + d["l"]
+        out = {"props": d["n"], "moved": mv, "toward": d["toward"], "away": d["away"],
+               "beat_pct": round(100 * d["toward"] / mv, 1) if mv else None,
+               "line_moves": d["line_moves"],
+               "graded": g, "hit_pct": round(100 * d["w"] / g, 1) if g else None,
+               "roi_pct": round(100 * d["units"] / d["priced"], 1) if d["priced"] else None,
+               "priced": d["priced"]}
+        if mv < PROP_CLV_MIN_N:
+            out["status"] = "measuring"
+        else:
+            out["status"] = "beating" if d["toward"] / mv > 0.5 else "failing"
+        return out
+    stats = sorted(((k, fin(v)) for k, v in by_stat.items()), key=lambda kv: -kv[1]["moved"])
+    return {"days": days, "all": fin(tot),
+            "by_sport": {k: fin(v) for k, v in sorted(by_sport.items())},
+            "by_stat": [dict(sport=k.split("|")[0], stat=k.split("|")[1], **v) for k, v in stats[:20]],
+            "by_edge": {lab: fin(by_edge[lab]) for _, _, lab in bands + [(0, 0, "no price")] if lab in by_edge},
+            "min_n": PROP_CLV_MIN_N,
+            "how": ("The model's side is locked when a prop is first shown. Beat % = of the props "
+                    "whose number moved before the game, the share that moved toward the model's side.")}

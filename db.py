@@ -136,6 +136,13 @@ def init_db() -> None:
         ("odds_snapshot", "ml_away_last", "INTEGER"),
         ("odds_snapshot", "subcat", "TEXT"),
         ("prop_results", "other_odds", "INTEGER"),
+        ("prop_results", "open_line", "REAL"),
+        ("prop_results", "open_over", "INTEGER"),
+        ("prop_results", "open_under", "INTEGER"),
+        ("prop_results", "open_proj", "REAL"),
+        ("prop_results", "open_lean", "TEXT"),
+        ("prop_results", "open_at", "DATETIME"),
+        ("prop_results", "close_at", "DATETIME"),
     )
     try:
         from sqlalchemy import text

@@ -8842,7 +8842,8 @@ def _enrich_props(sport, game_id, date, result, status, league=None):
     try:
         import prop_tracking as PT
         with SessionLocal() as _db:
-            PT.log_props(_db, sport, game_id, props)
+            PT.log_props(_db, sport, game_id, props,
+                         pregame=not (status and str(status).lower() in _LIVE_OR_FINAL))
             done = {}
             for p in props:
                 a = p.get("actual")
@@ -9117,6 +9118,24 @@ def props_value_test(days: int = 60, sport: str = ""):
     import prop_tracking as PT
     with SessionLocal() as db:
         return PT.value_test(db, days, sport or None)
+
+
+@app.get("/api/props/clv")
+def props_clv(days: int = 60, sport: str = ""):
+    """Player props against the closing line: the model's side at first sighting
+    vs where the prop closed (prop_tracking.clv). 10-minute cache."""
+    import prop_tracking as PT
+    k = (days, sport or "")
+    c = _PROP_CLV.get(k)
+    if c and time.time() - c[0] < 600:
+        return c[1]
+    with SessionLocal() as db:
+        out = PT.clv(db, days, sport or None)
+    _PROP_CLV[k] = (time.time(), out)
+    return out
+
+
+_PROP_CLV: dict = {}
 
 
 @app.get("/api/props/export")
