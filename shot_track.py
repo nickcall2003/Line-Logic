@@ -95,6 +95,11 @@ async def main():
                         el = await page.query_selector("#bc-mount")
                         if el:
                             await el.screenshot(path=f"shots/{prof}_betcenter_tracked.png")
+                await page.evaluate("setTeamTab('trends')")
+                await page.wait_for_timeout(12000)
+                await page.screenshot(path=f"shots/{prof}_{sp}_trends.png", full_page=True)
+                print(prof, sp, "TRENDS:\n", (await page.evaluate("() => (document.querySelector('.tr-wrap')||document.getElementById('detail')).innerText.slice(0,1500)")))
+                await page.evaluate("setTeamTab('prediction')")
                 await page.evaluate("goBack()")
                 await page.wait_for_timeout(1500)
             await page.evaluate("openBets()")
