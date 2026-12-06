@@ -196,12 +196,17 @@ def _mirror_rows():
                 for r in df.to_dict("records"):
                     # the same match appears in several mirrors, sometimes with the
                     # day and month swapped: same year + players + set scores = same match
+                    def _n(v):
+                        v = fnum(v)
+                        return "" if v is None or math.isnan(v) else str(int(v))
                     k = (str(r.get("Date"))[:4], key_td(str(r.get("Winner"))), key_td(str(r.get("Loser"))),
-                         str(r.get("W1")), str(r.get("L1")), str(r.get("W2")), str(r.get("L2")))
+                         _n(r.get("W1")), _n(r.get("L1")), _n(r.get("W2")), _n(r.get("L2")))
                     if k in seen:
                         continue
                     seen.add(k)
-                    r["_tour"] = "wta" if wta else "atp"
+                    tier, ser = r.get("Tier"), r.get("Series")
+                    has = lambda v: v is not None and str(v).strip() not in ("", "nan", "None")
+                    r["_tour"] = "wta" if (has(tier) and not has(ser)) or (wta and not has(ser)) else "atp"
                     rows.append(r)
         print(f"[mirror] {url}: {nfile} files", flush=True)
     _MIRRORS = rows
@@ -229,7 +234,7 @@ def games(r, n):
     gw = gl = 0
     for i in range(1, n + 1):
         a, b = fnum(r.get(f"W{i}")), fnum(r.get(f"L{i}"))
-        if a is None or b is None or (isinstance(a, float) and math.isnan(a)):
+        if a is None or b is None or math.isnan(a) or math.isnan(b):
             continue
         gw += int(a); gl += int(b)
     return gw, gl
