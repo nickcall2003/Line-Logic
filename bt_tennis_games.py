@@ -188,6 +188,10 @@ def _mirror_rows():
                 if not {"Winner", "Loser", "Date", "W1", "L1"} <= cols or not ({"PSW", "PSL"} <= cols or {"AvgW", "AvgL"} <= cols):
                     continue
                 nfile += 1
+                try:
+                    df["Date"] = pd.to_datetime(df["Date"], dayfirst=("/" in str(df["Date"].iloc[0]))).dt.strftime("%Y-%m-%d")
+                except Exception:
+                    continue
                 wta = "Tier" in cols and "Series" not in cols      # tennis-data: WTA files say Tier, ATP Series
                 for r in df.to_dict("records"):
                     k = (str(r.get("Date"))[:10], str(r.get("Winner")), str(r.get("Loser")))
