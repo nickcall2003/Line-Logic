@@ -128,12 +128,19 @@ nT = len(teams)
 
 
 def neutral_P(g, scale):
+    """scale: miles for the distance decay, or 'state' (venue in the team's home
+    state) or 'drive' (within 400 miles)."""
     v = geo.locate(g["city"], g["state"])
     th, ta = homes.get(g["home"]), homes.get(g["away"])
     if v is None or not th or not ta:
         return 0.0, None, None
     dh = geo.miles(v, (th["lat"], th["lon"]))
     da = geo.miles(v, (ta["lat"], ta["lon"]))
+    if scale == "state":
+        vs = geo.norm_state(g["state"])
+        return float(th["state"] == vs) - float(ta["state"] == vs), dh, da
+    if scale == "drive":
+        return float(dh < 400) - float(da < 400), dh, da
     return geo.proximity(dh, scale) - geo.proximity(da, scale), dh, da
 
 
@@ -165,12 +172,12 @@ def fit(scale, use_prox=True, lam=2.0, rows=None):
 base = fit(250, use_prox=False)
 print("no proximity:", base)
 results = {"base": base, "scales": {}}
-for sc in (100, 150, 250, 400, 700):
+for sc in (100, 150, 250, 400, 700, "state", "drive"):
     r = fit(sc)
     r["sse_gain"] = round(base["sse_neutral"] - r["sse_neutral"], 1)
     results["scales"][sc] = r
     print(f"scale {sc}:", r)
-best = max(results["scales"], key=lambda k: results["scales"][k]["sse_gain"])
+best = max((k for k in results["scales"] if isinstance(k, int)), key=lambda k: results["scales"][k]["sse_gain"])
 results["best_scale"] = best
 print("best scale", best)
 
@@ -208,7 +215,7 @@ def close_line(eid):
     return None
 
 
-sample = [g for g in games if g["neutral"] and abs(neutral_P(g, best)[0]) >= 0.15]
+sample = [g for g in games if g["neutral"] and (abs(neutral_P(g, best)[0]) >= 0.15 or neutral_P(g, "state")[0] != 0)]
 with ThreadPoolExecutor(max_workers=8) as ex:
     lines = list(ex.map(lambda g: close_line(g["id"]), sample))
 xs, ys = [], []
@@ -217,6 +224,18 @@ for g, ln in zip(sample, lines):
         continue
     xs.append(neutral_P(g, best)[0])
     ys.append((g["hs"] - g["as"]) + ln)          # cover margin for the home side
+st_x, st_y = [], []
+for g, ln in zip(sample, lines):
+    if ln is None:
+        continue
+    ps = neutral_P(g, "state")[0]
+    if ps:
+        st_x.append(ps)
+        st_y.append((g["hs"] - g["as"]) + ln)
+if st_x:
+    cov = [(y > 0) if x > 0 else (y < 0) for x, y in zip(st_x, st_y) if y != 0]
+    print("market check, in-state team:", {"n": len(st_x), "avg_cover_margin_instate": round(float(np.mean([x * y for x, y in zip(st_x, st_y)])), 2),
+                                           "instate_cover_pct": round(100 * sum(cov) / len(cov), 1) if cov else None})
 if len(xs) >= 30:
     xs, ys = np.array(xs), np.array(ys)
     slope = float((xs * ys).sum() / (xs * xs).sum())
@@ -234,4 +253,10 @@ ex_rows = sorted(((neutral_P(g, best), g) for g in games if g["neutral"]), key=l
 for (p, dh, da), g in ex_rows:
     print(f"  {g['date']} {g['away_abbr']}@{g['home_abbr']} {g['as']}-{g['hs']} at {g['city']}, {g['state']}: "
           f"home {dh and round(dh)}mi away {da and round(da)}mi P={p:+.2f} -> {B * p:+.1f} pts")
+for g in games:
+    if g["neutral"] and {g["home_abbr"], g["away_abbr"]} & {"TTU", "UTAH"} and g["season"] == len(SEASONS) - 1:
+        for sc in (best, "state", "drive"):
+            p, dh, da = neutral_P(g, sc)
+            print(f"  example {g['date']} {g['away_abbr']}@{g['home_abbr']} {g['as']}-{g['hs']} at {g['city']}, {g['state']} "
+                  f"[{sc}] P={p:+.2f} home {dh and round(dh)}mi away {da and round(da)}mi")
 json.dump(results, open(f"shots/prox_fit_{SPORT}.json", "w"), indent=1)
