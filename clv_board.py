@@ -258,3 +258,71 @@ def trust_fit(db):
             bands[lab] = {"n": w + l, "cover_pct": round(100 * w / (w + l), 1) if (w + l) else None}
         out[sp] = {"n": n, "slope": round(beta, 3), "se": round(se, 3) if se else None, "bands": bands}
     return out
+
+
+# ---------- automatic trust guard (spreads) ----------
+# The fit above answers: when the model disagrees with the CLOSING spread, does
+# the result side with the model? Nothing changes on noise. A guard switches on
+# only when the data is clear:
+#   * a sport's slope is clearly NEGATIVE (slope + 2 SE < 0 on 150+ games):
+#     its disagreements with the close are wrong more than right -> hold all of
+#     that sport's spread plays;
+#   * a gap band (e.g. "7+") covers the close clearly under 50% (upper end of
+#     the 95% interval below 50%, 60+ games) -> hold plays of that gap size.
+TRUST_MIN_N = 150
+TRUST_BAND_MIN_N = 60
+_TRUST = {"t": 0.0, "data": None}
+_GAP_BANDS = ((0, 1, "<1"), (1, 2, "1-2"), (2, 4, "2-4"), (4, 7, "4-7"), (7, 99, "7+"))
+
+
+def _wilson_hi(w, n, z=1.96):
+    import math
+    if not n:
+        return 1.0
+    p = w / n
+    d = 1 + z * z / n
+    c = p + z * z / (2 * n)
+    m = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return (c + m) / d
+
+
+def trust(db_factory):
+    """trust_fit(), cached 10 minutes, with the guard verdict per sport."""
+    if _TRUST["data"] is not None and time.time() - _TRUST["t"] < TTL:
+        return _TRUST["data"]
+    with db_factory() as db:
+        fit = trust_fit(db)
+    for sp, r in fit.items():
+        se = r.get("se") or 0.0
+        r["clear_negative"] = bool(r["n"] >= TRUST_MIN_N and r["slope"] + 2 * se < 0)
+        r["clear_positive"] = bool(r["n"] >= TRUST_MIN_N and r["slope"] - 2 * se > 0)
+        held = []
+        for lab, b in (r.get("bands") or {}).items():
+            n, pct = b.get("n") or 0, b.get("cover_pct")
+            if n >= TRUST_BAND_MIN_N and pct is not None:
+                hi = _wilson_hi(round(n * pct / 100), n)
+                b["upper95"] = round(100 * hi, 1)
+                if hi < 0.5:
+                    held.append(lab)
+        r["held_bands"] = held
+    _TRUST.update(t=time.time(), data=fit)
+    return fit
+
+
+def trust_hold(db_factory, sport, gap_pts):
+    """(True, reason) when the trust guard says not to post this spread play."""
+    try:
+        r = trust(db_factory).get(sport)
+    except Exception:
+        return False, None
+    if not r:
+        return False, None
+    if r.get("clear_negative"):
+        return True, f"{sport} spread disagreements with the close have lost ({r['n']} games)"
+    if gap_pts is not None:
+        g = abs(float(gap_pts))
+        for lo, hi, lab in _GAP_BANDS:
+            if lo <= g < hi and lab in (r.get("held_bands") or []):
+                return True, f"{sport} {lab}-point gaps cover the close under 50%"
+    return False, None
+

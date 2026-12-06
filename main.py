@@ -1513,8 +1513,7 @@ def clv_trust_api():
     """Per-sport: how much of the model's disagreement with the closing spread
     the results bear out (see clv_board.trust_fit)."""
     import clv_board
-    with SessionLocal() as db:
-        return clv_board.trust_fit(db)
+    return clv_board.trust(SessionLocal)
 
 
 @app.get("/api/{sport}/matchup")
@@ -4471,6 +4470,14 @@ def _is_value_play(p):
             return False
         if _market_failing(p.get("sport"), "spread" if p.get("kind") == "spread" else "moneyline"):
             return False                     # this market's leans lose to the closing line: no official plays
+        if p.get("kind") == "spread":
+            try:
+                import clv_board
+                _gap = (p.get("ats") or {}).get("edge_pts")
+                if clv_board.trust_hold(SessionLocal, p.get("sport"), _gap)[0]:
+                    return False             # results clearly side with the close at this gap size
+            except Exception:
+                pass
         return True
     except Exception:
         return False
