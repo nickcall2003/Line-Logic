@@ -87,7 +87,7 @@ _seen = None                     # {"sport:name": {"first": iso, "last": iso}}
 # A player missing from a loaded usage map (top-350 scorers) is a deep-bench
 # player or has not played all season -- either way not a full-value loss.
 _USAGE_MISSING = 0.35
-_TTL = 3600
+_TTL = 900                       # 15 min: a status change should move the number fast
 _cache = {}
 _USAGE = {}                      # sport -> {normalized player name: value multiplier}
 
@@ -342,6 +342,7 @@ def _build(sport):
         pen = 0.0
         other = 0.0
         notable = []
+        uncertain = []
         for it in items:
             ath = it.get("athlete") or {}
             pos = ((ath.get("position") or {}).get("abbreviation")
@@ -351,6 +352,11 @@ def _build(sport):
             val = _player_value(sport, pos, status, ath.get("displayName"))
             if val <= 0:
                 continue
+            if _uncertain(status):
+                full = _player_value(sport, pos, "out", ath.get("displayName"))
+                if full >= _KEY.get(sport, 999):
+                    uncertain.append({"name": ath.get("displayName", "?"), "pos": pos, "status": status,
+                                      "full": round(full)})
             md = 0.0
             if _status_factor(status, sport) >= 0.7:
                 # Season games the team has already played without him: the
@@ -368,10 +374,11 @@ def _build(sport):
                 notable.append({"name": ath.get("displayName", "?"), "pos": pos,
                                 "status": status, "impact": round(val),
                                 "days": days_out, "priced_in": round(1 - aw, 2)})
-        if pen <= 0:
+        if pen <= 0 and not uncertain:
             continue
         notable.sort(key=lambda x: -x["impact"])
-        entry = {"penalty": round(min(pen, cap), 1), "players": notable[:6], "team": tname}
+        entry = {"penalty": round(min(pen, cap), 1), "players": notable[:6], "team": tname,
+                 "uncertain": sorted(uncertain, key=lambda x: -x["full"])[:3]}
         if tid:
             by_id[tid] = entry
         if tname:
@@ -381,6 +388,17 @@ def _build(sport):
     _prune_seen()
     _save_seen()
     return {"by_id": by_id, "by_name": by_name, "by_abbr": by_abbr}
+
+
+# A key player whose status is still open (questionable, doubtful, day-to-day,
+# game-time decision) moves the number by more than most edges are worth either
+# way, so a play on that game waits until the status is known.
+_KEY = {"nba": 60, "wnba": 60, "ncaab": 44, "wncaab": 44, "nfl": 60, "ncaaf": 50}   # stars, starting QBs, lead guards/bigs
+
+
+def _uncertain(status):
+    s = (status or "").strip().lower()
+    return any(k in s for k in ("questionable", "doubtful", "day-to-day", "game-time", "gtd"))
 
 
 def _table(sport):
@@ -448,6 +466,10 @@ def apply_pred(sport, pred, home, away):
     ih = for_team(sport, h.get("team_id"), h.get("name"), h.get("abbr"))
     ia = for_team(sport, a.get("team_id"), a.get("name"), a.get("abbr"))
     net = (ia.get("penalty", 0.0) - ih.get("penalty", 0.0))   # + favors home
+    unc = [dict(x, team="home") for x in (ih.get("uncertain") or [])] + \
+          [dict(x, team="away") for x in (ia.get("uncertain") or [])]
+    if unc:
+        pred["injury_hold"] = unc
     if net and pred.get("prob_home") is not None:
         pred["prob_home"] = adjust_prob(pred["prob_home"], net)
         mpe = _MARGIN_PER_ELO.get(sport)

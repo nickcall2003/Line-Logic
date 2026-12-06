@@ -1813,11 +1813,14 @@ function injuryNoteHTML(g){if(!g||!g.injuries)return"";
   const parts=[injSideHTML(g.away.abbr,ia),injSideHTML(g.home.abbr,ih)].filter(Boolean);
   if(!parts.length)return"";
   return '<div class="inj-note"><span class="inj-ico">\u2695</span>'+parts.join('<span class="inj-sep">\u00b7</span>')+'</div>';}
-function injuryPanelHTML(g){if(!g||!g.injuries)return"";
-  const ih=g.injuries.home||[],ia=g.injuries.away||[];if(!ih.length&&!ia.length)return"";
+function injuryHoldHTML(g){var u=g&&g.injury_hold;if(!u||!u.length||g.status==="finished")return "";
+  var nm=function(x){return esc2(x.name)+' ('+esc2((x.team==="home"?g.home.abbr:g.away.abbr)||"")+', '+esc2(injStatusShort(x.status))+')';};
+  return '<div class="inj-hold">'+llIcon("clock","inj-hold-ic")+'<span><b>Waiting on '+u.map(nm).join(", ")+'.</b> A key player\u2019s status is still open, so no play posts on this game until it\u2019s known. The model re-checks the injury report every 15 minutes.</span></div>';}
+function injuryPanelHTML(g){if(!g)return"";var _hold=injuryHoldHTML(g);if(!g.injuries)return _hold;
+  const ih=g.injuries.home||[],ia=g.injuries.away||[];if(!ih.length&&!ia.length)return _hold;
   const col=(abbr,arr)=>{const rows=arr.length?arr.map(p=>'<div class="injp-row"><span class="injp-nm">'+p.name+'</span><span class="injp-pos">'+(p.pos||"")+'</span><span class="injp-st">'+injStatusShort(p.status)+'</span></div>').join(""):'<div class="injp-none">no key injuries</div>';
     return '<div class="injp-col"><div class="injp-team">'+abbr+'</div>'+rows+'</div>';};
-  return '<div class="injp"><div class="injp-h"><span class="inj-ico">\u2695</span> Injuries factored into this prediction</div>'+
+  return _hold+'<div class="injp"><div class="injp-h"><span class="inj-ico">\u2695</span> Injuries factored into this prediction</div>'+
     '<div class="injp-cols">'+col(g.away.abbr,ia)+col(g.home.abbr,ih)+'</div></div>';}
 function _paintGameCard(el,g){el.classList.add("gcard");
   el.style.setProperty("--awayC",(g.away&&g.away.color)||"#c8612f");

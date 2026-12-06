@@ -573,6 +573,7 @@ def get_games(sport: str, date: dt.date, force_live=False):
             "home_rating_base": pred.get("home_rating_base"), "home_edge_pts": pred.get("home_edge_pts"),
             "neutral": bool(comp.get("neutralSite")),
             "site_edge": pred.get("site_edge") if isinstance(pred, dict) else None,
+            "injury_hold": pred.get("injury_hold") if isinstance(pred, dict) else None,
             "site": pred.get("site") if isinstance(pred, dict) else None,
             "factors": pred.get("factors"), "situation": situation,
             "injuries": pred.get("injuries"),

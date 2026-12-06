@@ -4396,6 +4396,8 @@ def _is_value_play(p):
     try:
         if p.get("sport") in PLAY_EXCLUDE or p.get("suspect_line"):
             return False
+        if p.get("injury_hold"):
+            return False                     # a key player's status is still open: wait for it
         e = p.get("edge_pct")
         mo = p.get("market_odds")
         if e is None or mo is None:
@@ -5546,6 +5548,7 @@ def _gather_plays_uncached(target: dt.date):
                             "dog_name": dog.get("name"), "factors": g.get("factors"),
                             "avg_total": g.get("avg_total")},
                     "ats": _atsmap.get(str(g["id"])),
+                    "injury_hold": g.get("injury_hold"),
                     "score_key": prob + 0.05 * _confidence_rank(g["confidence"]),
                 })
         except Exception as e:
