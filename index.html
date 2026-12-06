@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=61">
+<link rel="stylesheet" href="/app.css?v=62">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -551,7 +551,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-view="plays">&#127919; Today&rsquo;s Plays</div>
           <div class="menu-item" data-view="free">&#11088; Free Picks</div>
           <div class="menu-item" data-view="best">&#128081; Best Bets</div>
-          <div class="menu-item" data-view="parlays">&#127915; Parlays</div>
+          <div class="menu-item" data-view="parlays">&#127915; Parlays <span class="lab-tag">Lab</span></div>
           <div class="menu-item" data-view="bets">&#127903;&#65039; Bet Tracker</div>
           <div class="menu-sec menu-gear open" id="sports-toggle" onclick="var s=document.getElementById('sports-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#127942; Sports</div>
           <div id="sports-body">
@@ -588,7 +588,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-view="wintotals">&#127942; Win Totals</div>
           <div class="menu-item" data-view="transparency">&#128270; How the model works</div>
           <div class="menu-item" data-view="verify">&#128274; Locked record</div>
-          <div class="menu-item" data-view="stocks">&#128200; Markets</div>
+          <div class="menu-item" data-view="stocks">&#128200; Markets <span class="lab-tag">Lab</span></div>
           <div class="menu-item" data-view="help">&#10067; How to use</div>
           <div class="menu-item" data-view="promote" id="promote-nav" style="display:none">&#128227; Promote</div>
           <div class="menu-item" id="menu-account" data-view="auth">&#128100; Sign in</div>
@@ -671,7 +671,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.0</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.1</span>
   </footer>
 </div>
 <script>
@@ -838,7 +838,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v4.0";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v4.1";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -3604,10 +3604,25 @@ function _postedRecHTML(d){
            :'First plays grading today';
   return '<div class="chart-card pr-card"><div class="chart-h">Posted plays <span>since '+esc2(r.since||"")+' \u00b7 locked before the game, graded at the posted price</span></div>'+
     '<div class="pr-line">'+body+(r.beat_close_pct!=null?' \u00b7 beat the close <b>'+r.beat_close_pct+'%</b> ('+r.clv_n+')':'')+'</div>'+
-    '<div id="rec-curve"></div>'+
+    '<div id="rec-curve"></div><div id="rec-split"></div>'+
     '<a class="hh-atsbtn" onclick="openPlays()">See today\u2019s plays \u203a</a>'+
     '<a class="hh-atsbtn" onclick="openVerify()" style="margin-top:8px">Every play is locked once it posts \u203a</a></div>'+
-    (setTimeout(function(){fillCurve("rec-curve",100,false,0);},30),'');}
+    (setTimeout(function(){fillCurve("rec-curve",100,false,0);fillSplits("rec-split");},30),'');}
+var _splitTab="market",_splitData=null;
+function fillSplits(id){getJSON("/api/plays/splits").then(function(d){_splitData=d;var el=document.getElementById(id);if(el)el.innerHTML=splitsHTML(d);}).catch(function(){});}
+function setSplitTab(t){_splitTab=t;var el=document.getElementById("rec-split");if(el&&_splitData)el.innerHTML=splitsHTML(_splitData);}
+function splitsHTML(d){if(!d||!d.n)return "";
+  var rows=d[_splitTab]||[];
+  var lab=function(k){if(_splitTab==="sport")return (typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||String(k).toUpperCase();return k;};
+  return '<div class="sx-wrap"><div class="sx-h">Where the record comes from</div>'+
+    '<div class="sx-tabs">'+[["market","Market & price"],["sport","Sport"],["stake","Stake size"]].map(function(t){
+      return '<button class="'+(_splitTab===t[0]?"on":"")+'" onclick="setSplitTab(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>'+
+    '<div class="sx-row sx-head"><span>Segment</span><span>N</span><span>Record</span><span>Units</span><span>ROI</span><span>Beat close</span></div>'+
+    rows.map(function(r){return '<div class="sx-row"><span>'+esc2(lab(r.key))+'</span><span>'+r.n+'</span><span>'+r.w+'\u2013'+r.l+(r.p?'\u2013'+r.p:'')+'</span>'+
+      '<span class="'+(r.units>=0?"pos":"neg")+'">'+(r.units>=0?"+":"")+r.units.toFixed(2)+'u</span>'+
+      '<span class="'+(r.roi_pct==null?"":r.roi_pct>=0?"pos":"neg")+'">'+(r.roi_pct==null?"\u2014":(r.roi_pct>=0?"+":"")+r.roi_pct+'%')+'</span>'+
+      '<span>'+(r.beat_close_pct==null?"\u2014":r.beat_close_pct+'%<em>'+r.clv_n+'</em>')+'</span></div>';}).join("")+
+    '<div class="sx-note">Every graded posted play at its posted price and stake. Small samples swing hard; the beat-the-close rate settles much faster than win-loss and is the better early read.</div></div>';}
 function profitBySportHTML(rows,minN){
   var pts=(rows||[]).filter(function(r){
     return r.sport!=="golf" && r.mature && r.units!=null && !isNaN(r.units);});
@@ -4698,6 +4713,22 @@ function _bcModel(g,sp,market,side){
   if(market==="moneyline"&&g.prob_home!=null&&side!=="draw"){var p=side==="home"?g.prob_home:(g.prob_away!=null?g.prob_away:1-g.prob_home);
     return {pct:Math.round(p*100),lab:"to win"};}
   return null;}
+// Model vs market for one tappable line: model probability, the no-vig market
+// probability (both sides' prices), and expected value per unit at this price.
+function _bcValue(g,sp,of){
+  var O=g.odds||{},p=null,mk=null;
+  if(of.market==="moneyline"&&of.side!=="draw"&&g.prob_home!=null){
+    p=of.side==="home"?g.prob_home:(g.prob_away!=null?g.prob_away:1-g.prob_home);
+    if(O.ml_home!=null&&O.ml_away!=null){var ih=amToImp(O.ml_home),ia=amToImp(O.ml_away);mk=(of.side==="home"?ih:ia)/(ih+ia);}}
+  else if(of.market==="spread"&&g.ats_pick&&typeof atsShown==="function"){var s=atsShown(g);
+    if(s&&s.cp!=null&&s.line!=null){var myLine=s.side===of.side?s.line:-s.line;
+      if(Math.abs(myLine-of.line)<0.01&&!s.suspect)p=s.side===of.side?s.cp:1-s.cp;}
+    var X=_bcCtx(g,sp),m=X.M.spread;
+    if(m&&m.home&&m.away&&m.home.odds!=null&&m.away.odds!=null){var a=amToImp(m[of.side].odds),b=amToImp(m[of.side==="home"?"away":"home"].odds);mk=a/(a+b);}
+    else mk=0.5;}
+  if(p==null)return null;
+  var ev=null;if(of.odds!=null&&!of.approx){var dec=amToDec(of.odds);ev=100*(p*dec-(1-p));}
+  return {p:p,mk:mk,ev:ev};}
 function _bcBar(lab,l,r,lc,rc){
   l=Math.max(0,Math.min(100,l||0));r=Math.max(0,Math.min(100,r||0));var t=(l+r)||1;
   return '<div class="bc-row"><span class="bc-lab">'+lab+'</span><span class="bc-pct'+(l>=r?' maj':'')+'">'+l+'%</span>'+
@@ -4739,7 +4770,7 @@ function betCenterHTML(g,sp){
       var md=_bcModel(g,sp,mk,sd);
       btns+='<button class="bc-btn'+(mine?' mine':'')+'"'+(live?' disabled':'')+' onclick="bcTrack('+i+')">'+
         '<span class="bc-t">'+esc2(of.txt)+'</span><span class="bc-o">'+(of.approx?'~':'')+fmtOdds(of.odds)+'</span>'+
-        '<span class="bc-s">'+(mine?'✓ Tracked':(md?'Model '+md.pct+'%':(of.book?esc2(of.book):'Tap to track')))+'</span></button>';});
+        '<span class="bc-s">'+(mine?'\u2713 Tracked':(md?'Model '+md.pct+'%'+(function(){var v=_bcValue(g,sp,of);return (v&&v.mk!=null&&of.market==="moneyline")?' \u00b7 mkt '+Math.round(v.mk*100)+'%':'';})():(of.book?esc2(of.book):'Tap to track')))+'</span></button>';});
     var m=M[mk],bars="";
     if(m){var L=mk==="total"?m.over:m.away,R=mk==="total"?m.under:m.home;
       var lc=mk==="total"?"#6E8FB8":aC,rc=mk==="total"?"#B88A4E":hC;
@@ -4780,8 +4811,11 @@ function loadBetCenter(g,sp){
 function bcTrack(i){var of=_bcOffers[i];if(!of||!_bcGame)return;var g=_bcGame.g,sp=_bcGame.sp;
   var mine=_trkMine[sp+"|"+g.id+"|"+of.market+"|"+of.side];
   var X=_bcCtx(g,sp),m=X.M[of.market],sd=m&&m[of.side];
-  var md=_bcModel(g,sp,of.market,of.side),ins=[];
-  if(md)ins.push('Model: <b>'+md.pct+'%</b> '+md.lab);
+  var md=_bcModel(g,sp,of.market,of.side),ins=[],vv=_bcValue(g,sp,of);
+  if(vv){ins.push('Model <b>'+Math.round(vv.p*100)+'%</b> '+(of.market==="spread"?"to cover":"to win")+
+      (vv.mk!=null?' \u00b7 market <b>'+Math.round(vv.mk*100)+'%</b> (no vig)':'')+
+      (vv.ev!=null?' \u00b7 EV at this price <b class="'+(vv.ev>=0?"pos":"neg")+'">'+(vv.ev>=0?"+":"")+vv.ev.toFixed(1)+'%</b>':''));}
+  else if(md)ins.push('Model: <b>'+md.pct+'%</b> '+md.lab);
   if(sd)ins.push('Public: <b>'+sd.bets+'%</b> of bets · <b>'+sd.handle+'%</b> of money');
   if(mine)ins.push('You already tracked this side ('+esc2(mine.label)+' '+fmtOdds(mine.odds)+')');
   openSlip({sport:sp,ref:String(g.id),market:of.market,side:of.side,line:of.line,odds:of.odds,book:of.book,approx:of.approx,
@@ -5252,7 +5286,10 @@ function _plCard(p,bank){
       '<span><em>Edge</em> +'+p.edge_pct+'%</span>'+
       '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':p.kind==="draw"?' draw':'')+'</span>'+
       '<span><em>Stake</em> '+stakeTxt+'</span>'+
+      (p.kind==="spread"&&p.model_line!=null?'<span><em>Model line</em> '+_lineTxt(p.model_line)+'</span>':'')+
     '</div>'+
+    ((!res&&(p.buy_line!=null||p.buy_price!=null))?'<div class="pl-buy" title="The worst number this play still clears its minimum edge at. Past it, the edge is gone: pass.">'+llIcon("target","pl-buy-ic")+
+      'Playable to <b>'+(p.kind==="spread"&&p.buy_line!=null?_lineTxt(p.buy_line)+' (\u2212110)':(Math.abs(p.buy_price)===100?'EVEN':fmtOdds(p.buy_price)))+'</b><span>past this number, pass</span></div>':'')+
     '<div class="pl-posted">Posted '+posted+' \u00b7 locked, graded at this price'+
       (p.close?(p.closed
         ?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':'')
@@ -5393,6 +5430,11 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"4.1", date:"2026-12-05", items:[
+    "\u201cPlayable to\u201d on every posted play: the worst number it still clears its minimum edge at (a spread at \u2212110, or a moneyline price), plus the model\u2019s own line on spread plays. Past that number the edge is gone, so pass. Discord alerts carry it too, with the stake.",
+    "Track Record breaks the posted-play record down by market and price band (spreads; moneyline favorites, coin flips, underdogs), by sport and by stake size: sample size, record, units, ROI and beat-the-close rate for each.",
+    "The bet center shows model vs market on every line you can tap: the model\u2019s probability, the market\u2019s with the juice removed, and the expected value at that price.",
+    "The record page is plain language now: every play is sealed when it posts, with a live intact check. Markets and Parlays are labeled Lab."]},
   {v:"4.0", date:"2026-12-05", items:[
     "Bet center on every game: tap the spread, total or moneyline you bet and it\u2019s tracked, with the line, price and book filled in. Change anything that\u2019s different from what you got.",
     "Public betting splits from DraftKings Sportsbook on every game page and board card: the share of bets and the share of money on each side. When the money runs well ahead of the bets (fewer, bigger wagers), the side is flagged as big money, next to where the model sits.",

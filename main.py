@@ -493,6 +493,13 @@ async def lifespan(app: FastAPI):
                     print(f"[migrate] added odds_snapshot.{_col}")
                 except Exception:
                     _mdb.rollback()
+            for _col, _typ in (("buy_line", "FLOAT"), ("buy_price", "INTEGER"), ("model_line", "FLOAT")):
+                try:
+                    _mdb.execute(_sqltext(f"ALTER TABLE posted_plays ADD COLUMN {_col} {_typ}"))
+                    _mdb.commit()
+                    print(f"[migrate] added posted_plays.{_col}")
+                except Exception:
+                    _mdb.rollback()
             # ats_results gained team-name columns for the public results log.
             for _col in ("home_name", "away_name"):
                 try:
@@ -4310,6 +4317,68 @@ def _play_stake_units(prob, odds, max_u=3.0):
         return 1.0
 
 
+def _ml_buy_to(sport, kind, prob, price):
+    """Worst moneyline price a play still clears its minimum edge at."""
+    import math
+    try:
+        min_e = (UFC_MIN_EDGE if sport == "ufc" else SOCCER_DRAW_MIN_EDGE if kind == "draw" else PLAY_MIN_EDGE) / 100.0
+        imp = float(prob) - min_e
+        if not (0.02 < imp < 0.98):
+            return None
+        am = -100.0 * imp / (1 - imp) if imp >= 0.5 else 100.0 * (1 - imp) / imp
+        am = math.ceil(am)
+        if -100 < am < 100:
+            am = -100 if imp >= 0.5 else 100
+        am = max(am, PLAY_ODDS_RANGE[0])
+        if price is not None and float(price) < am:      # already past it
+            return None
+        return int(am)
+    except Exception:
+        return None
+
+
+def _spread_buy_to(sport, side, line, model_margin):
+    """Worst half-point spread (at -110) a spread play still qualifies at, and
+    the model's own fair line for that side."""
+    import math
+    import ats
+    try:
+        if side not in ("home", "away") or line is None or model_margin is None:
+            return None, None
+        sig = _ATS_SIGMA.get(sport, 12.0)
+        em_side = float(model_margin) if side == "home" else -float(model_margin)
+        fair = round(-em_side * 2) / 2
+        best, ln = None, round(float(line) * 2) / 2
+        for _ in range(60):
+            p_raw = 0.5 * (1 + math.erf(((em_side + ln) / sig) / math.sqrt(2)))
+            line_home = ln if side == "home" else -ln
+            cp = _ats_fav_damp(sport, side, line_home, _ats_cal(p_raw, sport))
+            if (cp - ATS_BREAKEVEN) * 100 < ats.PLAY_MIN_EDGE:
+                break
+            best = ln
+            ln -= 0.5
+        return best, fair
+    except Exception:
+        return None, None
+
+
+def _play_buy_to(p, kind, side, prob, price):
+    """(buy_line, buy_price, model_line) for a play about to be posted."""
+    if kind == "spread":
+        ap = p.get("ats") or {}
+        bl, fair = _spread_buy_to(p.get("sport"), side, ap.get("line"), ap.get("model_margin"))
+        return bl, (-110 if bl is not None else None), fair
+    return None, _ml_buy_to(p.get("sport"), kind, prob, price), None
+
+
+def _buy_to_txt(kind, line, price):
+    if kind == "spread" and line is not None:
+        return f"{_fmt_spread(line)} (-110)"
+    if price is not None:
+        return "EVEN" if abs(price) == 100 else (f"+{price}" if price > 0 else str(price))
+    return ""
+
+
 def _post_plays(target, plays):
     """Lock each value play into posted_plays the first time it qualifies."""
     if not plays:
@@ -4338,6 +4407,7 @@ def _post_plays(target, plays):
                     aw, hm = [x.strip().lower() for x in p["match"].split(" @ ", 1)]
                     pk = re.sub(r"\s+to\s+win\s*$", "", str(p.get("pick") or ""), flags=re.I).strip().lower()
                     side = "home" if pk == hm else ("away" if pk == aw else None)
+                bl, bp, ml_fair = _play_buy_to(p, kind, side, prob, price)
                 db.add(PostedPlay(
                     play_date=day, sport=p["sport"], ref=ref, kind=kind,
                     side=side, pick=str(p.get("pick") or "")[:160],
@@ -4346,7 +4416,10 @@ def _post_plays(target, plays):
                     price=int(round(float(price))),
                     line=(ap.get("line") if kind == "spread" else None),
                     prob=prob, edge_pct=float(p.get("edge_pct") or 0),
-                    stake_u=_play_stake_units(prob, float(price)), posted_at=now))
+                    stake_u=_play_stake_units(prob, float(price)), posted_at=now,
+                    buy_line=bl, buy_price=bp, model_line=ml_fair))
+                p["_buy_to"] = _buy_to_txt(kind, bl, bp)
+                p["_stake_u"] = _play_stake_units(prob, float(price))
                 new.append(p)
             db.commit()
             if new:
@@ -4383,11 +4456,15 @@ def _alert_new_plays(target, plays):
         for p in ps[:12]:
             o = p.get("market_odds")
             price = (f"+{int(o)}" if o and o > 0 else f"{int(o)}") if o is not None else ""
-            lines.append(f"• {str(p.get('sport','')).upper()} — **{p.get('pick')}** {price} · "
-                         f"edge +{p.get('edge_pct')}% · {p.get('match','')}")
+            bt = p.get("_buy_to")
+            stake = p.get("_stake_u")
+            lines.append(f"• {str(p.get('sport','')).upper()} — **{p.get('pick')}** {price}"
+                         f"{f' · {stake:g}u' if stake else ''} · edge +{p.get('edge_pct')}%"
+                         f"{f' · playable to **{bt}**' if bt else ''} · {p.get('match','')}")
         if len(ps) > 12:
             lines.append(f"…and {len(ps) - 12} more")
-        lines.append("Every play is locked and graded at this price: https://www.thelinelogic.com")
+        lines.append("Past the playable-to number, the edge is gone: pass. Every play is locked and graded at "
+                     "the posted price. Tap Tail to track it: https://www.thelinelogic.com/#plays")
         httpx.post(hook, json={"content": "\n".join(lines)[:1990]}, timeout=10.0)
     except Exception as e:
         print(f"[plays] alert failed: {e}")
@@ -6315,6 +6392,59 @@ def _graded_posted(since=None, until=None):
     return by
 
 
+def _odds_band(price):
+    if price is None:
+        return "Other"
+    if price < -150:
+        return "Favorites (shorter than \u2212150)"
+    if price <= 150:
+        return "Coin flips (\u2212150 to +150)"
+    return "Underdogs (longer than +150)"
+
+
+@app.get("/api/plays/splits")
+def plays_splits():
+    """The posted-play record cut by market and price band, sport and stake:
+    sample size, record, units, ROI and how often the close moved our way."""
+    by = _graded_posted()
+    rows = [x for d in by.values() for x in d]
+
+    def seg(keyf):
+        out = {}
+        for x in rows:
+            k = keyf(x)
+            d = out.setdefault(k, {"n": 0, "w": 0, "l": 0, "p": 0, "units": 0.0, "risked": 0.0, "beat": 0, "clv_n": 0})
+            d["n"] += 1
+            d["w" if x["result"] == "win" else "l" if x["result"] == "loss" else "p"] += 1
+            d["units"] += x["units"]
+            if x["result"] != "push":
+                d["risked"] += float(x["stake_u"] or 0)
+            if x.get("beat_close") is not None:
+                d["clv_n"] += 1
+                d["beat"] += 1 if x["beat_close"] else 0
+        res = []
+        for k, d in out.items():
+            res.append({"key": k, "n": d["n"], "w": d["w"], "l": d["l"], "p": d["p"],
+                        "units": round(d["units"], 2),
+                        "roi_pct": round(100 * d["units"] / d["risked"], 1) if d["risked"] else None,
+                        "beat_close_pct": round(100 * d["beat"] / d["clv_n"]) if d["clv_n"] else None,
+                        "clv_n": d["clv_n"]})
+        return sorted(res, key=lambda r: -r["n"])
+
+    def market(x):
+        if x["kind"] == "spread":
+            return "Spreads"
+        if x["kind"] == "draw":
+            return "Draws (3-way)"
+        return "Moneyline \u00b7 " + _odds_band(x["price"])
+
+    def stake(x):
+        u = float(x["stake_u"] or 0)
+        return "0.5u" if u < 1 else ("1\u20131.5u" if u < 2 else "2u+")
+    return JSONResponse({"n": len(rows), "market": seg(market), "sport": seg(lambda x: x["sport"]),
+                         "stake": seg(stake)}, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/plays/recent")
 def plays_recent(days: int = 7):
     """Graded posted plays for the last N slates, newest first: the betting
@@ -6556,6 +6686,10 @@ def todays_plays(date: str | None = None):
                         "league": pp.league, "price": pp.price, "line": pp.line,
                         "prob": round(pp.prob, 3), "edge_pct": round(pp.edge_pct, 1),
                         "stake_u": pp.stake_u, "posted_at": pp.posted_at.isoformat() + "Z",
+                        "buy_line": pp.buy_line,
+                        "buy_price": (pp.buy_price if pp.buy_price is not None else
+                                      (_ml_buy_to(pp.sport, pp.kind, pp.prob, pp.price) if pp.kind != "spread" else None)),
+                        "model_line": pp.model_line,
                         "result": res, "units": _play_units(pp, res) if res else None})
         allr = db.query(PostedPlay).all()
         w = l = pu = 0

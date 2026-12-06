@@ -183,6 +183,12 @@ class PostedPlay(Base):
     edge_pct: Mapped[float] = mapped_column(Float)
     stake_u: Mapped[float] = mapped_column(Float)
     posted_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    # "Playable to": the worst number the play still qualifies at (spread line at
+    # -110, or moneyline price) and the model's own fair line. Guidance for the
+    # reader, not part of the locked record (see ledger.FIELDS).
+    buy_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    buy_price: Mapped[int | None] = mapped_column(nullable=True)
+    model_line: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     __table_args__ = (UniqueConstraint("sport", "ref", "kind", name="uq_posted_play"),)
 
