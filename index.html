@@ -4980,7 +4980,7 @@ function renderAuth(mode){
       '<div class="auth-h">Signed in</div>'+
       '<div class="auth-user">\u{1F464} '+authUser+'</div>'+
       '<div class="auth-sub">Your bets sync to this account across any device you sign in on.</div>'+
-      '<button class="auth-btn" onclick="openBets()">View My Bets</button>'+
+      '<button class="auth-btn" onclick="openBets()">Open my Bet Tracker</button>'+
       '<button class="auth-btn ghost" onclick="renderAuth(\'pw\')">Change password</button>'+
       '<button class="auth-btn ghost" onclick="doLogout()">Log out</button>'+
       '</div></div>';
@@ -5753,7 +5753,7 @@ function renderHelp(){
     ["\u{1F504}","Roster Moves","Who each team added and lost. Pro boards (NBA \u00b7 MLB \u00b7 NFL \u00b7 NHL) cover trades, signings and free agency from the offseason through the trade deadline; college boards cover the transfer portal (football, basketball, baseball). Ranked and searchable by team."],
     ["\u{1F9FE}","Track Record &amp; Recent Results","The receipts. Units and ROI on the market each sport is bet in (spreads for football and basketball, moneylines elsewhere), the posted-plays record with closing-line value, and straight-up accuracy for every sport. Recent Results lists every graded posted play by day. Prop-model accuracy is tracked separately and never counts toward the betting units."],
     ["\u{1F4F0}","News &amp; Injuries","The day\u2019s injury report (most actionable first), plus trades, signings and headlines by sport \u2014 from ESPN &amp; Yardbarker."],
-    ["\u{1F9F0}","More tools","<b>My Bets</b> logs your own wagers and keeps your record \u00b7 <b>My Board</b> stars games into a personal board \u00b7 <b>Win Totals</b> shows the model\u2019s season-long over/under leans \u00b7 the <b>Ladder Challenge</b> is a running stake-building run \u00b7 <b>How the model works</b> is a plain-English breakdown of the method."],
+    ["\u{1F9F0}","More tools","<b>Bet Tracker</b> tracks your own bets from any game, grades them itself and shows whether you beat the closing line \u00b7 <b>My Board</b> stars games into a personal board \u00b7 <b>Win Totals</b> shows the model\u2019s season-long over/under leans \u00b7 the <b>Ladder Challenge</b> is a running stake-building run \u00b7 <b>How the model works</b> is a plain-English breakdown of the method."],
   ];
   const cards=items.map(it=>'<div class="help-card"><div class="help-ic">'+it[0]+'</div><div class="help-body"><div class="help-t">'+it[1]+'</div><div class="help-d">'+it[2]+'</div></div></div>').join("");
   document.getElementById("list").innerHTML=
