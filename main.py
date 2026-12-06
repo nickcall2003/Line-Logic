@@ -1319,6 +1319,7 @@ async def lifespan(app: FastAPI):
                 _trends_warm()                        # season finals + lines for team trends
                 _backfill_buy_to()                    # playable-to for earlier spread plays
                 _injury_watch()                       # key-player status changes -> Discord
+                _tennis_lines_tick()                  # tennis game spreads + totals: lock, close, grade
                 _t.sleep(max(60, _BEST_TTL - 60))
         _thr_elo.Thread(target=_best_warmer, daemon=True).start()
 
@@ -1630,6 +1631,126 @@ def _injury_watch():
 
 
 _TRENDS_BOOT = []
+
+
+def _tennis_lines_tick():
+    """Paper-track tennis games handicaps and total games (tennis_track.py):
+    lock the model's side on first sighting, refresh the close until the start,
+    grade from ESPN set scores. Uses the cached odds-API tennis events (no extra
+    requests beyond the board's own refresh)."""
+    try:
+        import odds_api
+        import tennis_track as TT
+        evs = odds_api.get_tennis_events() or []
+        with SessionLocal() as db:
+            new, upd = TT.log(db, evs)
+            if new:
+                print(f"[tennis-lines] {new} new line(s) locked, {upd} refreshed")
+            try:
+                from espntennis import ESPNTennisProvider
+                g = TT.grade(db, ESPNTennisProvider().final_results)
+                if g:
+                    print(f"[tennis-lines] graded {g}")
+            except Exception as e:
+                print(f"[tennis-lines] grade failed: {e}")
+        _tennis_post_plays()
+    except Exception as e:
+        print(f"[tennis-lines] tick failed: {e}")
+
+
+# Tennis posts GAME SPREADS only (moneylines stay off: the market's match price
+# beats the model's). A spread posts when the calibrated model, with both
+# players' serve/return profiles in play, clears TENNIS_SPREAD_MIN_EV at the
+# real price. Half stake until the tracked lines prove they beat the close.
+TENNIS_SPREAD_MIN_EV = float(os.environ.get("TENNIS_SPREAD_MIN_EV", "0.05"))
+TENNIS_SPREAD_MAX_EV = 0.20
+
+
+def _tennis_spread_caution():
+    """Half-stake note until tennis game spreads have proven themselves against
+    the closing line (120+ tracked lines that moved, 50%+ toward the model)."""
+    try:
+        import tennis_track as TT
+        with SessionLocal() as db:
+            rec = TT.record(db, 365).get("spread", {}).get("all") or {}
+        mv = (rec.get("toward") or 0) + (rec.get("against") or 0)
+        if mv >= 120 and (rec.get("beat_pct") or 0) >= 50:
+            return None
+        return (f"Tennis game spreads are new: half stake until the tracked lines prove they beat the "
+                f"closing line ({mv} of 120 measured so far)")
+    except Exception:
+        return "Tennis game spreads are new: half stake until they prove they beat the closing line"
+
+
+def _tennis_post_plays():
+    if os.environ.get("TENNIS_SPREAD_PLAYS", "1") != "1":
+        return
+    try:
+        import tennis_track as TT
+        from clv import american_to_prob
+        now = dt.datetime.utcnow()
+        plays = []
+        for ref, (e, reads) in list(TT.LAST_READS.items()):
+            r = reads.get("spread")
+            m = reads.get("_model") or {}
+            start = TT._parse_dt(e.get("commence"))
+            if not r or start is None or start <= now + dt.timedelta(minutes=10) or start > now + dt.timedelta(hours=36):
+                continue
+            if not m.get("calibrated") or not (m.get("profile_shift") or {}).get("used"):
+                continue                     # no player info in play: the book knows at least as much
+            ev = float(r["ev"])
+            price = int(r["p1"] if r["side"] == "a" else r["p2"])
+            if not (TENNIS_SPREAD_MIN_EV <= ev <= TENNIS_SPREAD_MAX_EV) or not (-250 <= price <= 250):
+                continue
+            imp = american_to_prob(price)
+            prob = float(r["p"])
+            if imp is None or not (0.30 <= prob <= 0.85):
+                continue
+            side = "home" if r["side"] == "a" else "away"
+            line = float(r["line"]) if r["side"] == "a" else -float(r["line"])
+            name = e.get("home") if r["side"] == "a" else e.get("away")
+            ct = start - dt.timedelta(hours=6)
+            plays.append({"sport": "tennis", "id": ref, "kind": "spread", "market_odds": price,
+                          "prob": round(prob, 4), "edge_pct": round(100 * (prob - imp), 1),
+                          "pick": f"{name} {_fmt_spread(line)} games",
+                          "match": f"{e.get('home')} vs {e.get('away')}",
+                          "event_time": ct.strftime("%-I:%M %p CT"), "league": e.get("title"),
+                          "ats": {"side": side, "line": line},
+                          "_buy": (None, None, None), "_caution_override": True,
+                          "play_day": ct.date()})
+        if not plays:
+            return
+        why = _tennis_spread_caution()
+        by_day = {}
+        for p in plays:
+            p["_caution_text"] = why
+            by_day.setdefault(p.pop("play_day"), []).append(p)
+        for day, ps in by_day.items():
+            _post_plays(day, ps)
+    except Exception as e:
+        print(f"[tennis-lines] post failed: {e}")
+
+
+@app.get("/api/tennis/lines")
+def tennis_lines_api(days: int = 120):
+    """Tennis game spreads and total games: the model's read on every line the
+    books post (locked at first sighting), how often the line moved its way,
+    and how the side did at the opening price. Plus today's open reads."""
+    import tennis_track as TT
+    from models import TennisLine
+    with SessionLocal() as db:
+        out = TT.record(db, days)
+        now = dt.datetime.utcnow()
+        rows = (db.query(TennisLine).filter(TennisLine.result.is_(None), TennisLine.start.isnot(None),
+                                            TennisLine.start > now - dt.timedelta(hours=3))
+                .order_by(TennisLine.start).limit(200).all())
+        out["open"] = [{"ref": r.ref, "market": r.market, "tour": r.tour, "tournament": r.tournament,
+                        "start": r.start.isoformat() + "Z", "a": r.player_a, "b": r.player_b,
+                        "side": r.open_side, "line": r.open_line, "price_1": r.open_price_1,
+                        "price_2": r.open_price_2, "p": r.open_p, "mkt": r.open_mkt, "ev": r.open_ev,
+                        "now_line": r.last_line, "now_side": r.last_side, "now_ev": r.last_ev}
+                       for r in rows]
+    return out
 
 
 def _trends_warm():
@@ -4000,7 +4121,7 @@ def _pregame(db, sport, ref):
         return None
 
 
-MODEL_VERSION = "4.3"
+MODEL_VERSION = "4.4"
 _PROJ_LAST = {}          # (sport, ref) -> (margin, spread, ts) of the last logged read
 
 
@@ -4561,6 +4682,8 @@ def _spread_buy_to(sport, side, line, model_margin):
 
 def _play_buy_to(p, kind, side, prob, price):
     """(buy_line, buy_price, model_line) for a play about to be posted."""
+    if p.get("_buy") is not None:
+        return p["_buy"]
     if kind == "spread":
         ap = p.get("ats") or {}
         bl, fair = _spread_buy_to(p.get("sport"), side, ap.get("line"), ap.get("model_margin"))
@@ -4606,7 +4729,7 @@ def _post_plays(target, plays):
                     side = "home" if pk == hm else ("away" if pk == aw else None)
                 bl, bp, ml_fair = _play_buy_to(p, kind, side, prob, price)
                 stake = _play_stake_units(prob, float(price))
-                why = _play_caution(p)
+                why = p.get("_caution_text") if p.get("_caution_override") else _play_caution(p)
                 if why:
                     import clv_board
                     stake = max(0.5, round(stake * clv_board.CAUTION_STAKE * 2) / 2)
@@ -4680,6 +4803,16 @@ def _alert_new_plays(target, plays):
 def _posted_result(db, pp):
     """'win'/'loss'/'push'/None for a posted play, graded at what was posted."""
     from models import ATSResult, PickResult
+    if pp.kind == "spread" and pp.sport == "tennis":
+        from models import TennisLine
+        t = db.query(TennisLine).filter_by(ref=pp.ref, market="spread").first()
+        if t is None or t.result is None or pp.line is None:
+            return None
+        if t.result == "void" or t.games_a is None:
+            return "push"                    # retirement / walkover: no action
+        m = (t.games_a - t.games_b) if pp.side == "home" else (t.games_b - t.games_a)
+        d = m + pp.line
+        return "win" if d > 0 else ("loss" if d < 0 else "push")
     if pp.kind == "spread":
         r = db.query(ATSResult).filter_by(sport=pp.sport, ref=pp.ref).first()
         if r is None or pp.line is None or pp.side not in ("home", "away"):
@@ -4701,6 +4834,14 @@ def _posted_clv(db, pp):
     """Did the posted price/line beat the closing (last pre-game) number?
     Returns (close_str, beat: True/False/None)."""
     from models import OddsSnapshot
+    if pp.sport == "tennis" and pp.kind == "spread":
+        from models import TennisLine
+        t = db.query(TennisLine).filter_by(ref=pp.ref, market="spread").first()
+        if t is None or t.last_line is None or pp.line is None:
+            return None, None
+        close = t.last_line if pp.side == "home" else -t.last_line
+        txt = f"{close:+g}" if close else "PK"
+        return txt, (None if close == pp.line else pp.line > close)
     s = db.query(OddsSnapshot).filter_by(sport=pp.sport, ref=pp.ref).first()
     if s is None:
         return None, None

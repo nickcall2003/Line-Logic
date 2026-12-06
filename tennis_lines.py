@@ -259,4 +259,30 @@ def price(ml_a, ml_b, pa_prof, pb_prof, tour="atp", surface="Hard", best_of=3,
         go, gpu = over_prob(gdist, float(total))
         out["total"] = {"line": float(total), "p_over": round(o, 4), "push": round(pu, 4),
                         "p_over_generic": round(go, 4)}
+    # The raw DP runs ~2 games long on totals (real matches are more lopsided
+    # than independent points imply). When the calibrated model is present it
+    # does the pricing: the measured distribution for this win probability,
+    # surface shift, and only the fitted share of what the profiles add
+    # (profile DP minus generic DP). The DP numbers stay as *_dp for reference.
+    try:
+        import tennis_games
+        _, n_a = _rate(pa_prof, surface, "spw", _tour_spw(tour, surface))
+        _, n_b = _rate(pb_prof, surface, "spw", _tour_spw(tour, surface))
+        cal = tennis_games.price(p_mkt, tour, best_of, surface, spread_a=spread_a, total=total,
+                                 d_total=out["exp_total"] - out["generic"]["exp_total"],
+                                 d_margin_a=out["exp_margin_a"] - out["generic"]["exp_margin_a"],
+                                 n_a=n_a, n_b=n_b)
+    except Exception:
+        cal = None
+    if cal:
+        out["dp"] = {"exp_total": out["exp_total"], "exp_margin_a": out["exp_margin_a"]}
+        out["exp_total"], out["exp_margin_a"] = cal["exp_total"], cal["exp_margin_a"]
+        out["profile_shift"] = cal["profile_shift"]
+        out["calibrated"] = True
+        for k in ("spread", "total"):
+            if k in out and k in cal:
+                out[k + "_dp"] = out[k]
+                out[k] = cal[k]
+    else:
+        out["calibrated"] = False
     return out

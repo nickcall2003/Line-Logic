@@ -692,3 +692,57 @@ class PushSub(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     last_sent: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     fails: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class TennisLine(Base):
+    """A tennis games handicap or total-games line, tracked from the first
+    sighting to the start and graded from the set scores. Model-quality tracking
+    (tennis_track.py): nothing here touches the posted-play record.
+
+    Spreads are stored from player A's view (A = the book's home name): line -3.5
+    means A gives 3.5 games. Totals: line = total games; side over/under.
+    The model's side is LOCKED at the first sighting (open_*); last_* keep
+    refreshing until the match starts and are the close."""
+    __tablename__ = "tennis_lines"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ref: Mapped[str] = mapped_column(String(80), index=True)
+    market: Mapped[str] = mapped_column(String(8))               # spread | total
+    tour: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    tournament: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    surface: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    best_of: Mapped[int] = mapped_column(Integer, default=3)
+    start: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    player_a: Mapped[str] = mapped_column(String(80))
+    player_b: Mapped[str] = mapped_column(String(80))
+    profile_weight: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    open_side: Mapped[str] = mapped_column(String(6))            # a | b | over | under
+    open_line: Mapped[float] = mapped_column(Float)
+    open_price_1: Mapped[int] = mapped_column(Integer)           # A / over
+    open_price_2: Mapped[int] = mapped_column(Integer)           # B / under
+    open_ml_a: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    open_ml_b: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    open_p: Mapped[float] = mapped_column(Float)                 # model P(side wins), ex-push
+    open_push: Mapped[float | None] = mapped_column(Float, nullable=True)
+    open_p_generic: Mapped[float | None] = mapped_column(Float, nullable=True)
+    open_mkt: Mapped[float] = mapped_column(Float)               # no-vig market P(side)
+    open_ev: Mapped[float] = mapped_column(Float)                # EV per 1u at the price
+    open_at: Mapped[datetime] = mapped_column(DateTime)
+
+    last_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_price_1: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_price_2: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_ml_a: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_ml_b: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_side: Mapped[str | None] = mapped_column(String(6), nullable=True)   # model's side at the close
+    last_ev: Mapped[float | None] = mapped_column(Float, nullable=True)
+    last_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    games_a: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    games_b: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    result: Mapped[str | None] = mapped_column(String(6), nullable=True)      # win|loss|push|void
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    __table_args__ = (UniqueConstraint("ref", "market", name="uq_tennis_line"),)
+

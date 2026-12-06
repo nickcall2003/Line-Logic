@@ -955,6 +955,44 @@ _tennis_events_cache = {"ts": 0.0, "events": []}
 _TENNIS_EVENTS_TTL = float(os.environ.get("TENNIS_EVENTS_TTL_H", "3")) * 3600
 
 
+def _tennis_lines_on():
+    return os.environ.get("TENNIS_LINES", "1").lower() in ("1", "true", "yes")
+
+
+def _tennis_consensus(sp_a, sp_b, over, under):
+    """Consensus games handicap and total across books: the line most books
+    post (ties -> the one nearer the median), priced at the median of the books
+    that post exactly that line. Both sides must be priced at the same number."""
+    import statistics
+    out = {}
+
+    def pick(pairs):
+        if not pairs:
+            return None
+        cnt = {}
+        for pt, _ in pairs:
+            cnt[pt] = cnt.get(pt, 0) + 1
+        med = statistics.median([pt for pt, _ in pairs])
+        return max(cnt, key=lambda pt: (cnt[pt], -abs(pt - med)))
+
+    la = pick(sp_a)
+    if la is not None:
+        pa = [px for pt, px in sp_a if pt == la]
+        pb = [px for pt, px in sp_b if pt == -la]
+        if pa and pb:
+            out.update(spread_home=la, spread_home_price=int(statistics.median(pa)),
+                       spread_away=-la, spread_away_price=int(statistics.median(pb)),
+                       spread_books=min(len(pa), len(pb)))
+    lt = pick(over)
+    if lt is not None:
+        po = [px for pt, px in over if pt == lt]
+        pu = [px for pt, px in under if pt == lt]
+        if po and pu:
+            out.update(total=lt, over_price=int(statistics.median(po)),
+                       under_price=int(statistics.median(pu)), total_books=min(len(po), len(pu)))
+    return out
+
+
 def get_tennis_events():
     """Upcoming ATP/WTA matches from The Odds API — a reliable schedule source for
     the board (ESPN's free tennis feed lags and misses events). One h2h credit per
@@ -974,10 +1012,14 @@ def get_tennis_events():
             break
         try:
             import httpx
+            # TENNIS_LINES=1 (default) also pulls game spreads + total games in
+            # the same request (3 credits instead of 1) for the tennis lines
+            # tracker (tennis_track.py). TENNIS_LINES=0 goes back to h2h only.
+            _mk = "h2h,spreads,totals" if _tennis_lines_on() else "h2h"
             r = httpx.get(f"{BASE}/sports/{key}/odds",
-                          params={"regions": "us", "markets": "h2h",
+                          params={"regions": "us", "markets": _mk,
                                   "oddsFormat": "american", "apiKey": API_KEY}, timeout=6)
-            _charge("tennis_schedule", 1)   # h2h x 1 region (used for schedule)
+            _charge("tennis_schedule", _mk.count(",") + 1)   # markets x 1 region
             _quota["remaining"] = r.headers.get("x-requests-remaining")
             _quota["used"] = r.headers.get("x-requests-used")
             r.raise_for_status()
@@ -999,23 +1041,32 @@ def get_tennis_events():
                     or _nb.startswith("winner of")):
                 continue
             pas, pbs = [], []
+            sp = {a: [], b: []}               # player -> [(games handicap, price)]
+            tot = {"over": [], "under": []}   # [(total games, price)]
             for bk in g.get("bookmakers", []):
                 for mk in bk.get("markets", []):
-                    if mk.get("key") != "h2h":
-                        continue
+                    k = mk.get("key")
                     for oc in mk.get("outcomes", []):
                         if oc.get("price") is None:
                             continue
-                        if oc.get("name") == a:
-                            pas.append(oc["price"])
-                        elif oc.get("name") == b:
-                            pbs.append(oc["price"])
+                        if k == "h2h":
+                            if oc.get("name") == a:
+                                pas.append(oc["price"])
+                            elif oc.get("name") == b:
+                                pbs.append(oc["price"])
+                        elif k == "spreads" and oc.get("point") is not None and oc.get("name") in sp:
+                            sp[oc["name"]].append((float(oc["point"]), oc["price"]))
+                        elif k == "totals" and oc.get("point") is not None:
+                            nm = str(oc.get("name", "")).lower()
+                            if nm in tot:
+                                tot[nm].append((float(oc["point"]), oc["price"]))
+            lines = _tennis_consensus(sp.get(a, []), sp.get(b, []), tot["over"], tot["under"])
             out.append({
                 "tour": tour, "title": g.get("sport_title") or key,
                 "home": a, "away": b, "commence": g.get("commence_time"),
                 "ml_home": int(statistics.median(pas)) if pas else None,
                 "ml_away": int(statistics.median(pbs)) if pbs else None,
-                "key": key, "id": g.get("id"),
+                "key": key, "id": g.get("id"), **lines,
             })
     _tennis_events_cache.update(ts=time.time(), events=out)
     return out
