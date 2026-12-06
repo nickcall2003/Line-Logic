@@ -1308,6 +1308,7 @@ async def lifespan(app: FastAPI):
                 _morning_tasks()                      # daily receipts + ledger anchor
                 _splits_warm()                        # DK betting splits
                 _track_tick()                         # tracked bets: closing lines + grading
+                _trends_warm()                        # season finals + lines for team trends
                 _t.sleep(max(60, _BEST_TTL - 60))
         _thr_elo.Thread(target=_best_warmer, daemon=True).start()
 
@@ -1483,6 +1484,44 @@ try:
     app.include_router(tracker_router)
 except Exception as _trk_err:
     print(f"[startup] tracker router not loaded: {_trk_err}")
+
+
+@app.get("/api/{sport}/trends")
+def team_trends(sport: str, home: str = "", away: str = ""):
+    """Results & trends for both teams of a game: closing line per final, ATS and
+    over/under records (overall, home/away, fav/dog, last 10)."""
+    import trends as _tr
+    if sport not in _tr.SPORTS:
+        return {"error": "unsupported sport"}
+    out = {"sport": sport, "source": "ESPN BET line as posted on ESPN's final scoreboard"}
+    for k, tid in (("home", home), ("away", away)):
+        if tid and re.match(r"^[0-9]{1,8}$", tid):
+            try:
+                out[k] = _tr.team(sport, tid, fetch_ok=True)
+            except Exception as e:
+                print(f"[trends] {sport} {tid} failed: {e}")
+    return out
+
+
+_TRENDS_BOOT = []
+
+
+def _trends_warm():
+    """First call fills the whole season in its own thread (one request per past
+    date, kept on the volume); later calls top up yesterday/today."""
+    def run(budget):
+        try:
+            import trends as _tr
+            n = _tr.warm(budget=budget)
+            if n:
+                print(f"[trends] filled {n} scoreboard days")
+        except Exception as e:
+            print(f"[trends] warm failed: {e}")
+    if not _TRENDS_BOOT:
+        _TRENDS_BOOT.append(1)
+        threading.Thread(target=run, args=(600,), daemon=True).start()
+    else:
+        run(8)
 
 
 @app.get("/api/splits/{sport}")

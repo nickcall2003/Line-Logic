@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=59">
+<link rel="stylesheet" href="/app.css?v=60">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -2134,7 +2134,7 @@ async function openTeamDetail(id){detailId=sport+id;teamDetailTab="prediction";t
     if(cur&&cur.status==="live")refreshTeamDetail(id,sp);
   },10000);}
 async function refreshTeamDetail(id,sp){let g;try{g=await getJSON("/api/"+sp+"/game/"+id+"?date="+ymd(selected));}catch(e){return;}if(detailId!==sp+id||g.error)return;calDisplay(sp,g);teamGame=g;teamGame._sp=sp;keepScroll(function(){renderTeamDetail(g,sp);});if(teamDetailTab==="box"&&teamBox&&teamBox!=="loading")loadTeamBox(id,sp,true);if(teamDetailTab==="plays")loadTeamPlays(id,sp,true);}
-function setTeamTab(t){teamDetailTab=t;renderTeamDetail(teamGame,teamGame._sp);
+function setTeamTab(t){teamDetailTab=t;if(t==="trends")loadTrends(teamGame,teamGame._sp);renderTeamDetail(teamGame,teamGame._sp);
   if(t==="props"&&teamProps===null)loadTeamProps(teamGame.id,teamGame._sp);
   if(t==="box"&&teamBox===null)loadTeamBox(teamGame.id,teamGame._sp);
   if(t==="plays"&&(teamPlays===null||teamPlays==="loading"))loadTeamPlays(teamGame.id,teamGame._sp);}
@@ -2540,10 +2540,13 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
     ((g.status==="live"&&sp==="ncaabb")?ncaabbLiveBarHTML(g):(g.status==="live"&&(sp==="nfl"||sp==="ncaaf"))?nflLiveBarHTML(g):(g.status==="live"&&sp==="nba")?nbaLiveBarHTML(g):(g.status==="live"&&sp==="nhl")?nhlLiveBarHTML(g):(g.status==="live"&&sp==="ncaab")?ncaabLiveBarHTML(g):(g.status==="live"&&sp==="wncaab")?wncaabLiveBarHTML(g):g.status==="live"?predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status):dPredBar(g.away.abbr,pa,g.home.abbr,ph))+((g.status==="live"&&(sp==="nfl"||sp==="ncaaf"))?nflFieldHTML(g):(g.status==="live"&&sp==="ncaabb")?mlbSituationHTML(g):"")+'</div>';
   const propsTab=(sp==="nba"||sp==="wnba"||sp==="nfl"||sp==="nhl")?'<button class="d-tab '+(teamDetailTab==="props"?"active":"")+'" onclick="setTeamTab(\'props\')">Props</button>':'';
   const playsTab=(PBP_SPORTS.indexOf(sp)>=0)?'<button class="d-tab '+(teamDetailTab==="plays"?"active":"")+'" onclick="setTeamTab(\'plays\')">Plays</button>':'';
-  const tabs='<div class="d-tabs"><button class="d-tab '+(teamDetailTab==="prediction"?"active":"")+'" onclick="setTeamTab(\'prediction\')">Game Analysis</button>'+propsTab+playsTab+
+  const trendsTab=(TRENDS_SPORTS.indexOf(sp)>=0)?'<button class="d-tab '+(teamDetailTab==="trends"?"active":"")+'" onclick="setTeamTab(\'trends\')">Trends</button>':'';
+  const tabs='<div class="d-tabs"><button class="d-tab '+(teamDetailTab==="prediction"?"active":"")+'" onclick="setTeamTab(\'prediction\')">Game Analysis</button>'+trendsTab+propsTab+playsTab+
     '<button class="d-tab '+(teamDetailTab==="box"?"active":"")+'" onclick="setTeamTab(\'box\')">Live Stats</button></div>';
   let body;
-  if(teamDetailTab==="plays"){body=playsHTML(teamPlays,g,sp);}
+  if(teamDetailTab==="trends"&&TRENDS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
+  if(teamDetailTab==="trends"){body=trendsHTML(g,sp);}
+  else if(teamDetailTab==="plays"){body=playsHTML(teamPlays,g,sp);}
   else if(teamDetailTab==="box"){body=boxscoreHTML(teamBox);}
   else if(teamDetailTab==="props"){body=(sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div class="panel">'+gameScriptHTML(g)+'<div id="pe-mount" class="pew"><div class="pe-empty">Loading Player Edge&hellip;</div></div></div>':propsPanelHTML(teamProps);}
   else{const mp=writeupHTML(g.analysis);
@@ -4493,6 +4496,53 @@ async function delBet(id){
   if(!confirm("Delete this bet?"))return;
   try{await betDel(id);}catch(e){}
   renderBets();}
+/* ===== Trends tab: results with the closing line, ATS + over/under records ===== */
+var TRENDS_SPORTS=["nba","ncaab","wncaab","nfl","ncaaf"],_trCache={};
+function loadTrends(g,sp){var k=sp+":"+g.id;if(_trCache[k]&&_trCache[k]!=="err")return;_trCache[k]="loading";
+  var hid=g.home.team_id||"",aid=g.away.team_id||"";
+  getJSON("/api/"+sp+"/trends?home="+encodeURIComponent(hid)+"&away="+encodeURIComponent(aid)).then(function(d){_trCache[k]=d||"err";
+    if(teamDetailTab==="trends"&&teamGame&&String(teamGame.id)===String(g.id))keepScroll(function(){renderTeamDetail(teamGame,sp);});})
+  .catch(function(){_trCache[k]="err";if(teamDetailTab==="trends"&&teamGame)renderTeamDetail(teamGame,sp);});}
+function _trRec(r){if(!r)return "—";var w=r[0]||0,l=r[1]||0,p=r[2]||0;if(!(w+l+p))return "—";return w+"–"+l+(p?"–"+p:"");}
+function _trPct(r){if(!r)return null;var w=r[0]||0,l=r[1]||0;return (w+l)?w/(w+l):null;}
+function _trRow(lab,sub,av,hv,ap,hp,fmt){
+  var best=(ap!=null&&hp!=null&&Math.abs(ap-hp)>0.001)?(ap>hp?"a":"h"):"";
+  var cell=function(v,p,me){return '<div class="tr-v'+(best===me?' best':'')+'">'+v+(p!=null&&fmt!=="raw"?'<span>'+Math.round(p*100)+'%</span>':'')+'</div>';};
+  return '<div class="tr-row">'+cell(av,ap,"a")+'<div class="tr-k">'+lab+(sub?'<em>'+sub+'</em>':'')+'</div>'+cell(hv,hp,"h")+'</div>';}
+function _trGames(t,ab,col){
+  if(!t||!t.games||!t.games.length)return '<div class="tr-none">No finals this season yet.</div>';
+  return t.games.slice(0,10).map(function(r){
+    var d="";try{d=new Date(r.date+"T12:00:00").toLocaleDateString(undefined,{month:"numeric",day:"numeric"});}catch(e){}
+    var ats=r.ats?'<span class="tr-chip '+(r.ats==="W"?"w":r.ats==="L"?"l":"p")+'">'+(r.ats==="W"?"Cover":r.ats==="L"?"No cover":"Push")+'</span>':'<span class="tr-chip n">No line</span>';
+    var ou=r.ou?'<span class="tr-chip '+(r.ou==="O"?"o":r.ou==="U"?"u":"p")+'">'+(r.ou==="O"?"Over":r.ou==="U"?"Under":"Push")+' '+r.total+'</span>':'';
+    return '<div class="tr-g"><span class="tr-d">'+d+'</span><span class="tr-o">'+(r.neutral?'vs ':r.home?'vs ':'@ ')+esc2(r.opp)+'</span>'+
+      '<span class="tr-s '+(r.won?"w":"l")+'">'+(r.won?"W":"L")+' '+r.ms+'–'+r.os+'</span>'+
+      '<span class="tr-l">'+(r.spread!=null?_lineTxt(r.spread):'')+'</span>'+ats+ou+'</div>';}).join("");}
+function trendsHTML(g,sp){var d=_trCache[sp+":"+g.id];
+  if(!d||d==="loading")return '<div class="panel"><div class="empty">Loading results &amp; trends…</div></div>';
+  if(d==="err"||d.error||(!d.home&&!d.away))return '<div class="panel"><div class="empty">Trends aren’t available for this game yet.</div></div>';
+  var H=d.home||{},A=d.away||{},ha=g.home.abbr||g.home.short,aa=g.away.abbr||g.away.short;
+  var hA=H.ats||{},aA=A.ats||{},hO=H.ou||{},aO=A.ou||{};
+  var shm=(g.odds||{}).spread_home,homeFav=(shm!=null&&Math.abs(shm)>0.01)?shm<0:null;
+  var h='<div class="panel tr-wrap"><div class="tr-head"><div class="tr-team"><img src="'+(g.away.logo||"")+'" alt="" onerror="this.style.visibility=\'hidden\'">'+esc2(aa)+'</div>'+
+    '<div class="tr-title">This season</div><div class="tr-team r">'+esc2(ha)+'<img src="'+(g.home.logo||"")+'" alt="" onerror="this.style.visibility=\'hidden\'"></div></div>';
+  h+=_trRow("Against the spread","",_trRec(aA.all),_trRec(hA.all),_trPct(aA.all),_trPct(hA.all));
+  h+=_trRow("ATS in tonight’s spot",(g.neutral?"neutral site":aa+" away · "+ha+" home"),_trRec(g.neutral?aA.all:aA.away),_trRec(g.neutral?hA.all:hA.home),_trPct(g.neutral?aA.all:aA.away),_trPct(g.neutral?hA.all:hA.home));
+  if(homeFav!=null)h+=_trRow("ATS in tonight’s role",(homeFav?aa+" as dog · "+ha+" as favorite":aa+" as favorite · "+ha+" as dog"),
+    _trRec(homeFav?aA.dog:aA.fav),_trRec(homeFav?hA.fav:hA.dog),_trPct(homeFav?aA.dog:aA.fav),_trPct(homeFav?hA.fav:hA.dog));
+  h+=_trRow("ATS last 10","",_trRec(aA.l10),_trRec(hA.l10),_trPct(aA.l10),_trPct(hA.l10));
+  var cv=function(x){return x==null?"—":(x>0?"+":"")+x;};
+  h+=_trRow("Avg cover margin","points vs the line",cv(A.avg_cover),cv(H.avg_cover),A.avg_cover,H.avg_cover,"raw");
+  h+=_trRow("Over / under","",_trRec(aO.all),_trRec(hO.all),null,null);
+  h+=_trRow("O/U last 10","",_trRec(aO.l10),_trRec(hO.l10),null,null);
+  h+=_trRow("Straight up","",_trRec((A.su||{}).all),_trRec((H.su||{}).all),_trPct((A.su||{}).all),_trPct((H.su||{}).all));
+  h+='<div class="tr-sec">Recent results</div><div class="tr-cols"><div><div class="tr-ch">'+esc2(aa)+'</div>'+_trGames(A,aa)+'</div>'+
+    '<div><div class="tr-ch">'+esc2(ha)+'</div>'+_trGames(H,ha)+'</div></div>';
+  var incomplete=(A.complete===false||H.complete===false);
+  h+='<div class="note">Lines: ESPN BET’s number as posted on ESPN’s final scoreboard. '+
+    (A.played!=null?esc2(aa)+' '+A.lined+' of '+A.played+' finals have a line; ':'')+(H.played!=null?esc2(ha)+' '+H.lined+' of '+H.played+'. ':'')+
+    'Past results describe what happened — they’re context, not a prediction.'+(incomplete?' Older games are still loading.':'')+'</div></div>';
+  return h;}
 /* ===== Bet tracker (automatic) + bet center (public splits) =====
    Tap a line on any game (or tail a posted play) and the bet is saved with the
    line, price and book filled in. It grades itself from the final score and the
@@ -5346,7 +5396,8 @@ var CHANGELOG=[
     "Bet center on every game: tap the spread, total or moneyline you bet and it\u2019s tracked, with the line, price and book filled in. Change anything that\u2019s different from what you got.",
     "Public betting splits from DraftKings Sportsbook on every game page and board card: the share of bets and the share of money on each side. When the money runs well ahead of the bets (fewer, bigger wagers), the side is flagged as big money, next to where the model sits.",
     "The bet tracker grades itself. No more marking wins and losses: each bet settles from the final score, and the closing line is attached so you can see whether you beat the close. Works without an account; sign in and your bets move with you.",
-    "Tail any posted play in one tap from Today\u2019s Plays, and see how other Line Logic bettors split on each game."]},
+    "Tail any posted play in one tap from Today\u2019s Plays, and see how other Line Logic bettors split on each game.",
+    "New Trends tab on NBA, NFL and college games: each team\u2019s record against the spread and over/under this season (overall, in tonight\u2019s home/away spot, as favorite or underdog, last 10), average cover margin, and every recent result with the line it closed at."]},
   {v:"3.9", date:"2026-12-05", items:[
     "NBA runs on power ratings: every final margin this season and last, solved each morning with recent games counting more. Tested on three seasons against ESPN BET\u2019s opening lines, they beat the old Elo on error (14.4 vs 14.6 points) and on how much their disagreements with the line predicted the result.",
     "NBA cover % now follows what the history shows: no edge for gaps under 5 points, rising to about 60% by 11. Plays need roughly 7.5+ points of disagreement. Win totals use the same ratings (Houston 60-22, was 65-17).",
