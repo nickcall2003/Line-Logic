@@ -6973,6 +6973,7 @@ function tennisReportHTML(m){
 function edgeLineHTML(g,homeWP){
   if(homeWP==null||isNaN(homeWP))return "";
   const favHome=homeWP>=0.5,modelProb=favHome?homeWP:(1-homeWP);
+  if(modelProb>=0.995)return "";
   const fair=modelProb>=0.5?-Math.round(100*modelProb/(1-modelProb)):Math.round(100*(1-modelProb)/modelProb);
   let parts='<span class="el-lab">Model</span><span class="el-v">'+fmtOdds(fair)+'</span>';
   const o=g.odds||null,mkt=o?(favHome?o.ml_home:o.ml_away):null;
@@ -6997,7 +6998,7 @@ function soccerEdgeLineHTML(g){
                ["away",g.prob_away||0,(g.away&&g.away.name)||"Away",o.ml_away]];
   sides.sort((a,b)=>b[1]-a[1]);
   const top=sides[0],mp=top[1];
-  if(!mp)return "";
+  if(!mp||mp>=0.995)return "";          // settled or all-but-settled: a fair line means nothing
   const fair=mp>=0.5?-Math.round(100*mp/(1-mp)):Math.round(100*(1-mp)/mp);
   const nm=top[0]==="draw"?"Draw":((top[2]||"").length>16?(top[2]).slice(0,16):top[2]);
   let parts='<span class="el-lab">Model</span><span class="el-v">'+nm+' '+fmtOdds(fair)+'</span>';
