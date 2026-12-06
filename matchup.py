@@ -110,8 +110,12 @@ def league_table(sport):
                     a["pf"] += me["score"]
                     a["pa"] += op["score"]
     tab = {}
+    # college: lower-division teams show up with a few games against D1/FBS
+    # opponents; once the season is underway, require 5 games to be ranked
+    most = max((a["g"] for a in agg.values()), default=0)
+    need = 5 if (sport in ("ncaab", "wncaab", "ncaaf") and most >= 8) else 3
     for tid, a in agg.items():
-        if a["g"] >= 3:
+        if a["g"] >= need:
             tab[tid] = {"g": a["g"], "pf": a["pf"] / a["g"], "pa": a["pa"] / a["g"],
                         "margin": (a["pf"] - a["pa"]) / a["g"]}
 
@@ -152,4 +156,4 @@ def matchup(sport, home_id, away_id):
         fmt = lambda v: None if v is None else (f"{v:.{dec}f}{suf}" if dec else f"{v:+.0f}" if "margin" in label else f"{v:.0f}{suf}")
         rows.append({"label": label, "home": fmt(hv), "away": fmt(av), "better": better})
     return {"sport": sport, "ranked": ranked, "rows": rows,
-            "source": "Ranks: every final this season, all teams with 3+ games. Detail: ESPN team season stats."}
+            "source": "Ranks: every final this season, across every team with enough games to rank. Detail: ESPN team season stats."}
