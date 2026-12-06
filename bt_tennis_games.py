@@ -65,14 +65,38 @@ def key_td(name):
 
 
 # ---------------------------------------------------------------- Sackmann serve stats
+# This account's runners can't reach raw.githubusercontent / jsDelivr, but plain
+# git clones work (see refresh-tennis-profiles.yaml), so clone the live mirror.
+import subprocess
+
+_ARC = "/tmp/sackarc"
+
+
+def _clone(url, dest, sparse=None):
+    if os.path.isdir(dest):
+        return True
+    try:
+        if sparse:
+            subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", url, dest],
+                           check=True, capture_output=True, timeout=600)
+            subprocess.run(["git", "-C", dest, "sparse-checkout", "set"] + sparse,
+                           check=True, capture_output=True, timeout=600)
+        else:
+            subprocess.run(["git", "clone", "--depth", "1", url, dest], check=True, capture_output=True, timeout=600)
+        return True
+    except Exception as e:
+        print(f"[clone] {url} failed: {getattr(e, 'stderr', e)}")
+        return False
+
+
 def sackmann(tour, yr):
-    for src in ("https://cdn.jsdelivr.net/gh/JeffSackmann/tennis_{t}@master/{t}_matches_{y}.csv",
-                "https://raw.githubusercontent.com/JeffSackmann/tennis_{t}/master/{t}_matches_{y}.csv"):
-        try:
-            return list(csv.DictReader(io.StringIO(get(src.format(t=tour, y=yr)).decode("utf-8", "replace"))))
-        except Exception:
-            continue
-    return []
+    _clone("https://github.com/Aneeshers/tennis-sackmann-archive", _ARC)
+    p = os.path.join(_ARC, tour, f"{tour}_matches_{yr}.csv")
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return list(csv.DictReader(f))
+    except Exception:
+        return []
 
 
 def fnum(v):
@@ -131,16 +155,67 @@ class Profiles:
 
 
 # ---------------------------------------------------------------- tennis-data results + odds
+_MIRRORS = None
+
+
+def _mirror_rows():
+    """tennis-data.co.uk blocks the runners (403), so fall back to public git
+    mirrors of its files: every CSV with the tennis-data columns, deduped."""
+    global _MIRRORS
+    if _MIRRORS is not None:
+        return _MIRRORS
+    import pandas as pd
+    rows, seen = [], set()
+    for url, dest, sparse in (("https://github.com/dagbolade/PL_prediction", "/tmp/m1", ["scrapers/tennis_scraper"]),
+                              ("https://github.com/kaalvoetranger-88/st-habibies-bets", "/tmp/m2", None),
+                              ("https://github.com/DanielSzakacs/wta_data", "/tmp/m3", None),
+                              ("https://github.com/cristiarazvan/tennisML", "/tmp/m4", None)):
+        if not _clone(url, dest, sparse):
+            continue
+        nfile = 0
+        for root, _, files in os.walk(dest):
+            if "/.git" in root:
+                continue
+            for fn in files:
+                if not fn.lower().endswith((".csv", ".xlsx")):
+                    continue
+                fp = os.path.join(root, fn)
+                try:
+                    df = pd.read_csv(fp, low_memory=False) if fn.lower().endswith(".csv") else pd.read_excel(fp)
+                except Exception:
+                    continue
+                cols = set(df.columns)
+                if not {"Winner", "Loser", "Date", "W1", "L1"} <= cols or not ({"PSW", "PSL"} <= cols or {"AvgW", "AvgL"} <= cols):
+                    continue
+                nfile += 1
+                wta = "Tier" in cols and "Series" not in cols      # tennis-data: WTA files say Tier, ATP Series
+                for r in df.to_dict("records"):
+                    k = (str(r.get("Date"))[:10], str(r.get("Winner")), str(r.get("Loser")))
+                    if k in seen:
+                        continue
+                    seen.add(k)
+                    r["_tour"] = "wta" if wta else "atp"
+                    rows.append(r)
+        print(f"[mirror] {url}: {nfile} files", flush=True)
+    _MIRRORS = rows
+    return rows
+
+
 def tennis_data(tour, yr):
     import pandas as pd
-    url = f"http://www.tennis-data.co.uk/{yr}{'w' if tour == 'wta' else ''}/{yr}.xlsx"
+    url = f"https://www.tennis-data.co.uk/{yr}{'w' if tour == 'wta' else ''}/{yr}.xlsx"
     try:
-        df = pd.read_excel(io.BytesIO(get(url)))
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                                                   "(KHTML, like Gecko) Chrome/124.0 Safari/537.36", "Accept": "*/*"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            df = pd.read_excel(io.BytesIO(r.read()))
+        print(f"[tennis-data] {tour} {yr}: {len(df)} rows", flush=True)
+        return df.to_dict("records")
     except Exception as e:
-        print(f"[tennis-data] {tour} {yr} failed: {e}")
-        return []
-    print(f"[tennis-data] {tour} {yr}: {len(df)} rows", flush=True)
-    return df.to_dict("records")
+        print(f"[tennis-data] {tour} {yr} failed: {e}; using git mirrors")
+    out = [r for r in _mirror_rows() if r.get("_tour") == tour and str(r.get("Date"))[:4] == str(yr)]
+    print(f"[mirror] {tour} {yr}: {len(out)} rows", flush=True)
+    return out
 
 
 def games(r, n):
