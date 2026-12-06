@@ -27,6 +27,8 @@ async def main():
         await page.add_style_tag(content="#ll-chat-fab{display:none!important}")
         await page.evaluate("toggleMenu(true)")
         await page.wait_for_timeout(1200)
+        await page.evaluate("() => { const it = document.querySelector('.menu-item[data-view=bets]'); if (it) { it.scrollIntoView({block:'center'}); it.style.outline='3px solid #E8B04B'; it.style.borderRadius='10px'; } }")
+        await page.wait_for_timeout(600)
         await page.screenshot(path="shots/menu.png")
         await page.evaluate("toggleMenu(false)")
         await page.evaluate("setSport('nba')")
