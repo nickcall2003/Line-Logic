@@ -168,7 +168,12 @@ def build(db, days=None):
         for sport, d in sorted(out[mk].items(), key=lambda kv: -kv[1]["all"]["n"]):
             row = dict(_fin(d["all"], unit), sport=sport)
             row["bands"] = [dict(_fin(d["bands"][lab], unit), band=lab) for *_, lab in (SPREAD_BANDS if mk == "spread" else ML_BANDS)]
-            row["status"] = _status(row)
+            # Moneylines: the raw read compares prices WITH the juice in them, and
+            # books' margins shrink toward game time (and some feeds were a best-
+            # of-N price that drifts longer as books join), so every side's
+            # implied % tends to fall -> it reads "against" no matter what the
+            # model picked. Only the strict test (juice removed) can judge them.
+            row["status"] = _status(row) if mk == "spread" else "probation"
             res[mk].append(row)
     for mk in ("spread", "moneyline"):
         for row in res[mk]:
@@ -360,7 +365,7 @@ def caution(db_factory, sport, market, edge, gap_pts=None):
         return None
     row = next((r for r in data.get(mk, []) if r["sport"] == sport), None)
     name = sport.upper()
-    if row is not None and edge is not None:
+    if row is not None and edge is not None and mk == "spread":     # see build(): raw ML moves are biased
         lab = _band_for(mk, float(edge))
         b = next((x for x in row.get("bands") or [] if x.get("band") == lab), None)
         if b and (b.get("moved") or 0) >= CAUTION_MIN_N:

@@ -4063,6 +4063,12 @@ def _snapshot_odds(sport, ref, side, odds, prob=None, subcat=None, gate=None,
                                     open_margin=margin, open_prob_home=prob_home,
                                     ml_home_open=_mh, ml_away_open=_ma, ml_home_last=_mh, ml_away_last=_ma))
             else:
+                if side is not None and row.side is not None and str(row.side) != str(side) and odds is not None:
+                    # The model switched sides. open_odds belonged to the OTHER
+                    # player, so pricing the new pick (and its CLV) at it was
+                    # wrong; the new side is taken at its first price.
+                    row.open_odds = odds
+                    row.first_seen = now
                 row.last_odds = odds
                 row.last_seen = now
                 row.side = side
