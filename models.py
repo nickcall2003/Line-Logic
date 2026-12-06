@@ -254,6 +254,25 @@ class LedgerAnchor(Base):
     channel: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
 
+class ProjectionLog(Base):
+    """Append-only history of the model's read on a game: every time the margin
+    or the market moves enough (or every few hours), a new row. Never edited,
+    so 'what did the model say at 9 AM vs right before tip-off' is answerable."""
+    __tablename__ = "projection_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sport: Mapped[str] = mapped_column(String(10), index=True)
+    ref: Mapped[str] = mapped_column(String(40), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    margin: Mapped[float | None] = mapped_column(Float, nullable=True)       # home-relative
+    prob_home: Mapped[float | None] = mapped_column(Float, nullable=True)
+    spread_home: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ml_home: Mapped[int | None] = mapped_column(nullable=True)
+    ml_away: Mapped[int | None] = mapped_column(nullable=True)
+    model_version: Mapped[str | None] = mapped_column(String(12), nullable=True)
+
+
 class PregameLock(Base):
     """
     The model's pick as it stood BEFORE the game: side, win probability and
@@ -435,6 +454,16 @@ class OddsSnapshot(Base):
     # movement for optional closing-line context.
     open_spread: Mapped[float | None] = mapped_column(Float, nullable=True)
     last_spread: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # The model's read AT THE OPEN (first sighting), never overwritten: the
+    # strict closing-line test scores this, not the final pre-game read (which
+    # already knows the news that moved the line). Both moneyline prices too, so
+    # either side's close is known and the juice can be removed.
+    open_margin: Mapped[float | None] = mapped_column(Float, nullable=True)
+    open_prob_home: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ml_home_open: Mapped[int | None] = mapped_column(nullable=True)
+    ml_away_open: Mapped[int | None] = mapped_column(nullable=True)
+    ml_home_last: Mapped[int | None] = mapped_column(nullable=True)
+    ml_away_last: Mapped[int | None] = mapped_column(nullable=True)
     prob: Mapped[float | None] = mapped_column(Float, nullable=True)  # model P(pick) at snapshot — durable edge/wager source
     subcat: Mapped[str | None] = mapped_column(String(16), nullable=True)  # sub-league tag (tennis tour) carried to settle
     first_seen: Mapped[datetime] = mapped_column(DateTime)

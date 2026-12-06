@@ -128,6 +128,12 @@ def init_db() -> None:
         ("pick_results", "prob", "REAL"),
         ("pick_results", "subcat", "TEXT"),
         ("odds_snapshot", "prob", "REAL"),
+        ("odds_snapshot", "open_margin", "REAL"),
+        ("odds_snapshot", "open_prob_home", "REAL"),
+        ("odds_snapshot", "ml_home_open", "INTEGER"),
+        ("odds_snapshot", "ml_away_open", "INTEGER"),
+        ("odds_snapshot", "ml_home_last", "INTEGER"),
+        ("odds_snapshot", "ml_away_last", "INTEGER"),
         ("odds_snapshot", "subcat", "TEXT"),
         ("prop_results", "other_odds", "INTEGER"),
     )

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=63">
+<link rel="stylesheet" href="/app.css?v=64">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -3614,10 +3614,30 @@ function _postedRecHTML(d){
            :'First plays grading today';
   return '<div class="chart-card pr-card"><div class="chart-h">Posted plays <span>since '+esc2(r.since||"")+' \u00b7 locked before the game, graded at the posted price</span></div>'+
     '<div class="pr-line">'+body+(r.beat_close_pct!=null?' \u00b7 beat the close <b>'+r.beat_close_pct+'%</b> ('+r.clv_n+')':'')+'</div>'+
-    '<div id="rec-curve"></div><div id="rec-split"></div>'+
+    '<div id="rec-curve"></div><div id="rec-split"></div><div id="rec-clv"></div>'+
     '<a class="hh-atsbtn" onclick="openPlays()">See today\u2019s plays \u203a</a>'+
     '<a class="hh-atsbtn" onclick="openVerify()" style="margin-top:8px">Every play is locked once it posts \u203a</a></div>'+
-    (setTimeout(function(){fillCurve("rec-curve",100,false,0);fillSplits("rec-split");},30),'');}
+    (setTimeout(function(){fillCurve("rec-curve",100,false,0);fillSplits("rec-split");fillClv("rec-clv");},30),'');}
+// ---- Every model lean vs the closing line (the scoreboard that settles fastest) ----
+var _clvMk="spread";
+function fillClv(id){getJSON("/api/clv/board").then(function(d){window._clvData=d;var el=document.getElementById(id);if(el)el.innerHTML=clvHTML(d);}).catch(function(){});}
+function setClvMk(m){_clvMk=m;var el=document.getElementById("rec-clv");if(el&&window._clvData)el.innerHTML=clvHTML(window._clvData);}
+function clvHTML(d){if(!d||d.error)return "";
+  var rows=(d[_clvMk]||[]).filter(function(r){return r.moved>=10;});
+  var lab=function(k){return (typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||String(k).toUpperCase();};
+  var st=function(r){var m={proven:["ok","Proven"],failing:["no","Failing \u00b7 no plays"],probation:["pend","Unproven"]}[r.status]||["pend","Unproven"];
+    return '<span class="cl-st '+m[0]+'">'+m[1]+'</span>';};
+  var pct=function(x){return x==null?"\u2014":x+"%";};
+  var h='<div class="sx-wrap cl-wrap"><div class="sx-h">The model vs the closing line</div>'+
+    '<p class="cl-lead">Every game the model had an opinion on, not just the plays we posted. If the line keeps moving toward the model\u2019s side by game time, the model saw something the opening price missed. Over 50% is the bar.</p>'+
+    '<div class="sx-tabs">'+[["spread","Spreads"],["moneyline","Moneylines"]].map(function(t){return '<button class="'+(_clvMk===t[0]?"on":"")+'" onclick="setClvMk(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>'+
+    '<div class="sx-row cl-row sx-head"><span>Sport</span><span>Leans</span><span>Moved our way</span><span>Strict test</span><span>Status</span></div>'+
+    rows.map(function(r){var s=r.strict;
+      return '<div class="sx-row cl-row"><span>'+esc2(lab(r.sport))+'</span><span>'+r.moved+'</span><span class="'+((r.beat_pct||0)>=50?"pos":"neg")+'">'+pct(r.beat_pct)+'</span>'+
+        '<span>'+(s&&s.moved?pct(s.beat_pct)+'<em>'+s.moved+'</em>':'<em>building</em>')+'</span><span>'+st(r)+'</span></div>';}).join("")+
+    (d.timing&&d.timing.n?'<div class="cl-note"><b>Our posted spread plays</b> got the line '+(d.timing.avg_open_to_post>=0?'+':'')+d.timing.avg_open_to_post+' pts vs the open and '+(d.timing.avg_post_to_close>=0?'+':'')+d.timing.avg_post_to_close+' pts vs the close on average ('+d.timing.n+' plays).</div>':'')+
+    '<div class="sx-note"><b>Moved our way</b> uses the model\u2019s last read before the game against the opening line. That read already knows some of the news that moved the line, so it flatters the model: it can only fail a market, never prove one. The <b>strict test</b> uses the read recorded when the line first appeared, against the close with the juice removed; it decides once a sport has '+d.min_n+' leans. A failing market posts no official plays.</div></div>';
+  return h;}
 var _splitTab="market",_splitData=null;
 function fillSplits(id){getJSON("/api/plays/splits").then(function(d){_splitData=d;var el=document.getElementById(id);if(el)el.innerHTML=splitsHTML(d);}).catch(function(){});}
 function setSplitTab(t){_splitTab=t;var el=document.getElementById("rec-split");if(el&&_splitData)el.innerHTML=splitsHTML(_splitData);}

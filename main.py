@@ -3801,9 +3801,14 @@ def _attach_odds(sport, games):
             taken = g["odds"]["ml_home"] if side == "home" else g["odds"]["ml_away"]
             if taken is not None and str(g.get("status") or "").lower() in _PRE_STATES:
                 try:
+                    _o = g.get("odds") or {}
                     _snapshot_odds(sport, str(g["id"]), side, int(round(taken)),
                                    prob=(g["prob_home"] if side == "home" else g.get("prob_away", 1 - g["prob_home"])),
-                                   spread=(g.get("odds") or {}).get("spread_home"))
+                                   spread=_o.get("spread_home"), margin=g.get("exp_margin"),
+                                   prob_home=g.get("prob_home"), ml_home=_o.get("ml_home"), ml_away=_o.get("ml_away"))
+                    _log_projection(sport, str(g["id"]), margin=g.get("exp_margin"), prob_home=g.get("prob_home"),
+                                    spread=_o.get("spread_home"), total=_o.get("total"),
+                                    ml_home=_o.get("ml_home"), ml_away=_o.get("ml_away"))
                 except Exception:
                     pass
     _attach_ats_picks(sport, games)
@@ -3942,8 +3947,41 @@ def _pregame(db, sport, ref):
         return None
 
 
+MODEL_VERSION = "4.3"
+_PROJ_LAST = {}          # (sport, ref) -> (margin, spread, ts) of the last logged read
+
+
+def _log_projection(sport, ref, margin=None, prob_home=None, spread=None, total=None,
+                    ml_home=None, ml_away=None):
+    """Append the model's read to projection_log when it changed enough (margin
+    0.5+, a new spread or moneyline) or 3 hours passed. Never edits old rows."""
+    from models import ProjectionLog
+    k = (sport, str(ref))
+    prev = _PROJ_LAST.get(k)
+    now = time.time()
+    if prev is not None:
+        pm, ps, pml, pt = prev
+        changed = ((margin is not None and pm is not None and abs(float(margin) - pm) >= 0.5)
+                   or (spread is not None and spread != ps) or ((ml_home, ml_away) != pml))
+        if not changed and now - pt < 3 * 3600:
+            return
+    _PROJ_LAST[k] = (None if margin is None else float(margin), spread, (ml_home, ml_away), now)
+    try:
+        with SessionLocal() as db:
+            db.add(ProjectionLog(sport=sport, ref=str(ref), at=dt.datetime.utcnow(),
+                                 margin=None if margin is None else round(float(margin), 2),
+                                 prob_home=None if prob_home is None else round(float(prob_home), 4),
+                                 spread_home=spread, total=total,
+                                 ml_home=None if ml_home is None else int(round(float(ml_home))),
+                                 ml_away=None if ml_away is None else int(round(float(ml_away))),
+                                 model_version=MODEL_VERSION))
+            db.commit()
+    except Exception as e:
+        print(f"[projlog] {sport} {ref} failed: {e}")
+
+
 def _snapshot_odds(sport, ref, side, odds, prob=None, subcat=None, gate=None,
-                   spread=None):
+                   spread=None, margin=None, prob_home=None, ml_home=None, ml_away=None):
     """Record/refresh the market line for a pick (open = first seen, last = now).
     Also captures the model's probability and sub-league tag (tennis tour) for the
     picked side so every settled game carries them for edge/wager/tour tracking.
@@ -3962,15 +4000,29 @@ def _snapshot_odds(sport, ref, side, odds, prob=None, subcat=None, gate=None,
             row = db.query(OddsSnapshot).filter_by(sport=sport, ref=ref).first()
             if row is None and gate:
                 return                        # gated: never becomes a tracked wager
+            _mh = None if ml_home is None else int(round(float(ml_home)))
+            _ma = None if ml_away is None else int(round(float(ml_away)))
             if row is None:
                 db.add(OddsSnapshot(sport=sport, ref=ref, side=side,
                                     open_odds=odds, last_odds=odds, prob=prob,
                                     subcat=subcat, first_seen=now, last_seen=now,
-                                    open_spread=spread, last_spread=spread))
+                                    open_spread=spread, last_spread=spread,
+                                    open_margin=margin, open_prob_home=prob_home,
+                                    ml_home_open=_mh, ml_away_open=_ma, ml_home_last=_mh, ml_away_last=_ma))
             else:
                 row.last_odds = odds
                 row.last_seen = now
                 row.side = side
+                if _mh is not None:
+                    row.ml_home_last = _mh
+                    if row.ml_home_open is None:
+                        row.ml_home_open = _mh
+                if _ma is not None:
+                    row.ml_away_last = _ma
+                    if row.ml_away_open is None:
+                        row.ml_away_open = _ma
+                # open_margin / open_prob_home are set only at first sighting: a
+                # snapshot older than these columns stays out of the strict test
                 if prob is not None:
                     row.prob = prob
                 if subcat is not None:
@@ -4362,7 +4414,19 @@ def _is_value_play(p):
             return False
         if mo > 0 and mo > PLAY_ODDS_RANGE[1]:
             return False
+        if _market_failing(p.get("sport"), "spread" if p.get("kind") == "spread" else "moneyline"):
+            return False                     # this market's leans lose to the closing line: no official plays
         return True
+    except Exception:
+        return False
+
+
+def _market_failing(sport, market):
+    """True when a sport+market's model leans lose to the closing line over a
+    real sample (clv_board.license). Unproven markets keep posting on probation."""
+    try:
+        import clv_board
+        return clv_board.license(SessionLocal, sport, market)[0] == "failing"
     except Exception:
         return False
 

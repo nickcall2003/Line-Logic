@@ -116,14 +116,67 @@ def build(db, days=None):
         if (r.sport, str(r.ref), "moneyline") in posted:
             _add(out["posted"].setdefault(f"{r.sport}|moneyline", _blank()), move, bool(r.correct))
 
+    # --- the STRICT test: the model's read at the open (recorded at first
+    # sighting, never updated) against the close, with the juice removed on
+    # moneylines. Grows from Dec 6, 2026; replaces the read below as it fills.
+    strict = {"spread": {}, "moneyline": {}}
+    ats_by = {(r.sport, str(r.ref)): r for r in db.query(ATSResult).all()}
+    pr_by = {(r.sport, str(r.ref)): r for r in db.query(PickResult).all()}
+    import ats as _ats
+    for k, s in snaps.items():
+        if s.open_margin is not None and s.open_spread is not None and s.last_spread is not None and k in ats_by:
+            side = _ats.pick_side(float(s.open_margin), float(s.open_spread))
+            if side:
+                op, cl = float(s.open_spread), float(s.last_spread)
+                move = (op - cl) if side == "home" else (cl - op)
+                am = float(ats_by[k].actual_margin)
+                c = (am + op) if side == "home" else (-am - op)
+                _add(strict["spread"].setdefault(k[0], _blank()), move, None if c == 0 else c > 0)
+        if (s.open_prob_home is not None and None not in (s.ml_home_open, s.ml_away_open, s.ml_home_last, s.ml_away_last)
+                and k in pr_by):
+            side = "home" if s.open_prob_home >= 0.5 else "away"
+            ho, ao, hl, al = (_imp(s.ml_home_open), _imp(s.ml_away_open), _imp(s.ml_home_last), _imp(s.ml_away_last))
+            if None in (ho, ao, hl, al):
+                continue
+            nv_o = (ho if side == "home" else ao) / (ho + ao)
+            nv_c = (hl if side == "home" else al) / (hl + al)
+            act = str(pr_by[k].actual or "").lower()
+            won = (act == side) if act in ("home", "away") else None
+            _add(strict["moneyline"].setdefault(k[0], _blank()), 100.0 * (nv_c - nv_o), won)
+
+    # --- timing of posted spread plays: points gained/lost between the open and
+    # the moment we posted, and between posting and the close ---
+    tim = {"n": 0, "open_to_post": 0.0, "post_to_close": 0.0}
+    for p in db.query(PostedPlay).filter(PostedPlay.kind == "spread").all():
+        s = snaps.get((p.sport, str(p.ref)))
+        if s is None or s.open_spread is None or s.last_spread is None or p.line is None or p.side not in ("home", "away"):
+            continue
+        op = float(s.open_spread) if p.side == "home" else -float(s.open_spread)
+        cl = float(s.last_spread) if p.side == "home" else -float(s.last_spread)
+        tim["n"] += 1
+        tim["open_to_post"] += float(p.line) - op         # + = we got a better number than the opener
+        tim["post_to_close"] += float(p.line) - cl        # + = we beat the close
+
     res = {"generated": dt.datetime.utcnow().isoformat() + "Z", "min_n": MIN_N, "beat_min": round(100 * BEAT_MIN),
-           "spread": [], "moneyline": [], "posted": []}
+           "spread": [], "moneyline": [], "posted": [],
+           "strict": {mk: [dict(_fin(d, "pts" if mk == "spread" else "no-vig pts"), sport=sp)
+                           for sp, d in sorted(v.items(), key=lambda kv: -kv[1]["n"])] for mk, v in strict.items()},
+           "timing": {"n": tim["n"],
+                      "avg_open_to_post": round(tim["open_to_post"] / tim["n"], 2) if tim["n"] else None,
+                      "avg_post_to_close": round(tim["post_to_close"] / tim["n"], 2) if tim["n"] else None}}
     for mk, unit in (("spread", "pts"), ("moneyline", "prob pts")):
         for sport, d in sorted(out[mk].items(), key=lambda kv: -kv[1]["all"]["n"]):
             row = dict(_fin(d["all"], unit), sport=sport)
             row["bands"] = [dict(_fin(d["bands"][lab], unit), band=lab) for *_, lab in (SPREAD_BANDS if mk == "spread" else ML_BANDS)]
             row["status"] = _status(row)
             res[mk].append(row)
+    for mk in ("spread", "moneyline"):
+        for row in res[mk]:
+            srow = next((r for r in res["strict"][mk] if r["sport"] == row["sport"]), None)
+            st = _strict_status(srow)
+            if st:
+                row["status"] = st                          # the strict test, once it has the sample, decides
+            row["strict"] = srow
     for key, d in out["posted"].items():
         sp, mk = key.split("|")
         res["posted"].append(dict(_fin(d, "pts" if mk == "spread" else "prob pts"), sport=sp, market=mk))
@@ -131,8 +184,17 @@ def build(db, days=None):
 
 
 def _status(row):
+    """The after-the-fact read (final pre-game opinion vs the opener) flatters
+    the model: it already knows the news that moved the line. So it can only
+    FAIL a market (bad even when flattered), never prove one."""
     if row["moved"] < MIN_N:
         return "probation"
+    return "probation" if (row["beat_pct"] or 0) >= 100 * BEAT_MIN else "failing"
+
+
+def _strict_status(row):
+    if row is None or row["moved"] < MIN_N:
+        return None
     return "proven" if (row["beat_pct"] or 0) >= 100 * BEAT_MIN else "failing"
 
 
@@ -156,4 +218,4 @@ def license(db_factory, sport, market):
     row = next((r for r in data.get(mk, []) if r["sport"] == sport), None)
     if row is None:
         return "probation", None
-    return ("ok" if row["status"] == "proven" else row["status"]), row
+    return {"proven": "ok", "failing": "failing"}.get(row["status"], "probation"), row
