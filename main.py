@@ -1192,20 +1192,50 @@ async def lifespan(app: FastAPI):
     # makes the prop model-quality record a complete, unbiased sample.
     if run_bg and os.environ.get("PROPS_AUTOLOG", "1").strip().lower() not in ("0", "false", "no"):
         def _props_sweeper():
+            # Base sweep every PROPS_AUTOLOG_INTERVAL (6h), plus one extra sweep
+            # 30-90 minutes before each tip-off window so every prop's closing
+            # number is captured close to the game (that is what the props
+            # closing-line test needs). Same free-tier data budget as before:
+            # ~4 base sweeps + 1-3 pre-tip sweeps a day.
             import time as _t
             _t.sleep(120)          # let startup settle first
+            last, pre_done = 0.0, set()
+            base = int(os.environ.get("PROPS_AUTOLOG_INTERVAL", "21600"))
             while True:
-                try:
-                    res = _autolog_props()
-                    if res.get("logged"):
-                        print(f"[props] autolog {res['logged']}")
-                    # grade anything that has finished (yesterday included)
-                    g = _settle_props(days=3)
-                    if g.get("graded"):
-                        print(f"[props] graded {g['graded']}")
-                except Exception as e:
-                    print(f"[props] autolog sweep failed: {e}")
-                _t.sleep(int(os.environ.get("PROPS_AUTOLOG_INTERVAL", "14400")))
+                due = time.time() - last >= base
+                if not due:
+                    try:
+                        now = dt.datetime.utcnow()
+                        day_ = (now - dt.timedelta(hours=6)).date()
+                        for sp_ in ("nba", "nfl"):
+                            if day_.month not in SPORT_SEASON.get(sp_, set(range(1, 13))):
+                                continue
+                            gl = team_games(sp_, day_.isoformat())
+                            gl = gl.get("games") if isinstance(gl, dict) else gl
+                            for g_ in gl or []:
+                                st_ = _parse_iso_utc(g_.get("start_ts"))
+                                if st_ is None or str(g_.get("status") or "").lower() not in ("scheduled", "pre", ""):
+                                    continue
+                                mins = (st_ - now).total_seconds() / 60
+                                win = (sp_, st_.strftime("%Y-%m-%dT%H"))
+                                if 30 <= mins <= 90 and win not in pre_done:
+                                    pre_done.add(win)
+                                    due = True
+                    except Exception as e:
+                        print(f"[props] pre-tip check failed: {e}")
+                if due:
+                    last = time.time()
+                    try:
+                        res = _autolog_props()
+                        if res.get("logged"):
+                            print(f"[props] autolog {res['logged']}")
+                        # grade anything that has finished (yesterday included)
+                        g = _settle_props(days=3)
+                        if g.get("graded"):
+                            print(f"[props] graded {g['graded']}")
+                    except Exception as e:
+                        print(f"[props] autolog sweep failed: {e}")
+                _t.sleep(600)
         import threading as _thr_pa
         _thr_pa.Thread(target=_props_sweeper, daemon=True).start()
         print("[props] auto-logger started")
@@ -9299,12 +9329,22 @@ def hoops_upload(payload: dict, token: str = ""):
         return {"error": str(e)[:300]}
 
 
+def _parse_iso_utc(s_):
+    try:
+        return dt.datetime.fromisoformat(str(s_).replace("Z", "+00:00")).replace(tzinfo=None)
+    except Exception:
+        return None
+
+
 def _autolog_props(day=None, sports=("nba", "wnba", "nfl", "mlb")):
     """Load + log props for EVERY game on the slate, so prop tracking is a complete,
     unbiased sample instead of only the games someone happened to open. Idempotent:
     re-running refreshes ungraded props and grades any that have finished.
     Best-effort per game; one bad game never stops the sweep."""
-    day = day or dt.date.today()
+    # the slate is the CENTRAL day: the server clock is UTC, so after 6 PM CT
+    # date.today() was already tomorrow and tonight's games missed their last
+    # pre-tip refresh (the props' closing line)
+    day = day or (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()
     out = {"date": day.isoformat(), "logged": {}, "errors": 0}
     for sport in sports:
         # only sweep sports that are actually in season today
