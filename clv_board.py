@@ -403,6 +403,7 @@ def reliability(db_factory):
         return _REL["data"]
     from models import ATSResult, PickResult
     out = {"moneyline": {}, "spread": {}}
+    roles = {}
     with db_factory() as db:
         for r in db.query(PickResult).filter(PickResult.prob.isnot(None), PickResult.taken_odds.isnot(None)).all():
             imp = _imp(r.taken_odds)
@@ -448,6 +449,12 @@ def reliability(db_factory):
         for r in db.query(ATSResult).all():
             if r.result == "push" or r.model_margin is None or r.open_spread is None:
                 continue
+            line_side = float(r.open_spread) if r.pick_side == "home" else -float(r.open_spread)
+            role = "fav" if line_side < 0 else ("dog 15+" if line_side >= 15 else ("dog 7-15" if line_side >= 7 else "dog <7"))
+            for key in ("all", r.sport):
+                rb = roles.setdefault(key, {}).setdefault(role, [0, 0])
+                rb[0] += 1
+                rb[1] += bool(r.covered)
             gap = abs(float(r.model_margin) + float(r.open_spread))
             lab = next((l for lo, hi, l in REL_SP_BANDS if lo <= gap < hi), "7+")
             for key in ("all", r.sport):
@@ -498,6 +505,8 @@ def reliability(db_factory):
                     "brier_model_priced": round(c["bb"] / c["nm"], 4) if c["nm"] else None,
                     "brier_market_priced": round(c["bk"] / c["nm"], 4) if c["nm"] else None}
     res["calibration"] = calib
+    res["spread_roles"] = {k: {role: {"n": n, "cover_pct": round(100 * w / n, 1)} for role, (n, w) in v.items() if n >= 20}
+                           for k, v in roles.items()}
     res["calibration_how"] = ("Every graded straight-up pick with a model win probability, grouped by that probability. "
                               "A well-calibrated model's 60% picks win about 60% of the time. Brier score = average "
                               "squared miss (lower is better; always saying 50% scores 0.25). Market = the price's "

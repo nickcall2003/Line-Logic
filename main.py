@@ -4933,11 +4933,18 @@ def _posted_clv(db, pp):
         if close == pp.line:
             return txt, None
         return txt, pp.line > close
-    if s.last_odds is None or not pp.side or s.side != pp.side:
+    last = None
+    if pp.side in ("home", "away"):
+        # both sides' last moneyline are kept (from Dec 2026); the older single
+        # last_odds only follows whichever side the model leaned at the time
+        last = getattr(s, "ml_home_last" if pp.side == "home" else "ml_away_last", None)
+    if last is None and s.last_odds is not None and pp.side and s.side == pp.side:
+        last = s.last_odds
+    if last is None:
         return None, None
     from clv import american_to_prob
-    a, b = american_to_prob(pp.price), american_to_prob(s.last_odds)
-    txt = f"+{s.last_odds}" if s.last_odds > 0 else str(s.last_odds)
+    a, b = american_to_prob(pp.price), american_to_prob(last)
+    txt = f"+{last}" if last > 0 else str(last)
     if a is None or b is None or a == b:
         return txt, None
     return txt, a < b
