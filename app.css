@@ -2770,3 +2770,5 @@ body.bs-lock{overflow:hidden}
 /* chat bubble: smaller, lifted off the bottom edge, fades away while scrolling */
 #ll-chat-fab{width:48px;height:48px;bottom:calc(20px + env(safe-area-inset-bottom,0px));transition:opacity .2s,transform .2s}
 #ll-chat-fab.ll-scrolling{opacity:0;pointer-events:none;transform:translateY(12px)}
+.pl-sc-btn{text-align:left}
+.pl-sc-btn span{flex:1;min-width:0}
