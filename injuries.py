@@ -19,6 +19,8 @@ handled separately, so MLB injury weights are deliberately light.
 
 from __future__ import annotations
 
+import os
+
 import math
 import re
 import time
@@ -489,6 +491,9 @@ _MARGIN_PER_ELO = {
 }
 
 
+INJ_SCALE = {"nba": 0.25}
+
+
 def apply_pred(sport, pred, home, away):
     """Shift pred['prob_home'] AND pred['exp_margin'] by the net injury Elo, and
     attach pred['injuries'] (with the net point swing). Matches teams by id, then
@@ -503,6 +508,12 @@ def apply_pred(sport, pred, home, away):
     ih = for_team(sport, h.get("team_id"), h.get("name"), h.get("abbr"))
     ia = for_team(sport, a.get("team_id"), a.get("name"), a.get("abbr"))
     net = (ia.get("penalty", 0.0) - ih.get("penalty", 0.0))   # + favors home
+    # NBA: a walk-forward check on the 272 graded 2026-27 games found the full
+    # injury move made margins WORSE (error 15.8 pts vs 14.6 for the ratings
+    # alone; the line itself is 14.1) and created the 7+ point gaps that went
+    # 32-40 ATS. The ratings already carry most absences, so only a quarter of
+    # the move is applied. INJ_SCALE_<SPORT> overrides.
+    net *= float(os.environ.get(f"INJ_SCALE_{sport.upper()}", INJ_SCALE.get(sport, 1.0)))
     unc = [dict(x, team="home") for x in (ih.get("uncertain") or [])] + \
           [dict(x, team="away") for x in (ia.get("uncertain") or [])]
     if unc:

@@ -672,7 +672,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.4</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.5</span>
   </footer>
 </div>
 <script>
@@ -839,7 +839,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v4.4";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v4.5";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -5639,6 +5639,10 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"4.5", date:"2026-12-08", items:[
+    "NBA: injuries now move the projected margin a quarter as much. Re-running every graded NBA game this season showed the full injury move made projections worse (average miss 15.8 points vs 14.6 for the team ratings alone; the betting line misses by 14.1) and created the 7+ point disagreements with the line that went 32\u201340 against the spread. The team ratings already carry most absences.",
+    "Spread stakes are judged by the play\u2019s own sport and gap size: a gap size that has covered under 52.4% over 50+ games in that sport posts at half stake."
+  ]},
   {v:"4.4", date:"2026-12-08", items:[
     "Every posted play has a Scorecard: the model\u2019s probability, what the price implies, the edge in percentage points, the model\u2019s fair price, and how the model\u2019s reads of the same kind and size have actually done, with 95% ranges.",
     "Track Record adds Edge reliability (stated edge vs what showed up in results) and Calibration (when the model says 60%, how often it wins, with a Brier score against the market on the same games), plus the exact grading rules.",
