@@ -1,6 +1,6 @@
 {
   "season": 2026,
-  "updated": "2026-12-08T00:23:27.958512Z",
+  "updated": "2026-12-08T22:20:30.034354Z",
   "source": "nflverse pbp",
   "prior_plays": 400.0,
   "lg_off": 0.0112,
@@ -8,7 +8,7 @@
   "teams": {
     "ari": {
       "name": "ARI",
-      "off_epa": -0.0346,
+      "off_epa": -0.0345,
       "def_epa": 0.0823,
       "net_epa": -0.1168,
       "plays": 818,
@@ -27,7 +27,7 @@
     "bal": {
       "name": "BAL",
       "off_epa": 0.0118,
-      "def_epa": 0.0234,
+      "def_epa": 0.0235,
       "net_epa": -0.0117,
       "plays": 714,
       "raw_off_epa": 0.005,
@@ -53,7 +53,7 @@
     },
     "chi": {
       "name": "CHI",
-      "off_epa": 0.0399,
+      "off_epa": 0.04,
       "def_epa": -0.0178,
       "net_epa": 0.0577,
       "plays": 812,
@@ -80,12 +80,12 @@
     },
     "dal": {
       "name": "DAL",
-      "off_epa": 0.1032,
-      "def_epa": 0.1007,
-      "net_epa": 0.0025,
-      "plays": 793,
-      "raw_off_epa": 0.1307,
-      "raw_def_epa": 0.1124
+      "off_epa": 0.0915,
+      "def_epa": 0.1056,
+      "net_epa": -0.0141,
+      "plays": 849,
+      "raw_off_epa": 0.1116,
+      "raw_def_epa": 0.1189
     },
     "den": {
       "name": "DEN",
@@ -170,7 +170,7 @@
     },
     "lv": {
       "name": "LV",
-      "off_epa": -0.0319,
+      "off_epa": -0.0318,
       "def_epa": 0.0676,
       "net_epa": -0.0995,
       "plays": 724,
@@ -251,12 +251,12 @@
     },
     "sea": {
       "name": "SEA",
-      "off_epa": -0.0013,
-      "def_epa": -0.0602,
-      "net_epa": 0.0589,
-      "plays": 672,
-      "raw_off_epa": -0.0183,
-      "raw_def_epa": -0.0736
+      "off_epa": 0.009,
+      "def_epa": -0.0652,
+      "net_epa": 0.0742,
+      "plays": 728,
+      "raw_off_epa": -0.0011,
+      "raw_def_epa": -0.0804
     },
     "sf": {
       "name": "SF",
@@ -279,7 +279,7 @@
     "ten": {
       "name": "TEN",
       "off_epa": -0.0394,
-      "def_epa": 0.0952,
+      "def_epa": 0.0953,
       "net_epa": -0.1346,
       "plays": 706,
       "raw_off_epa": -0.0307,
