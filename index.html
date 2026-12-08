@@ -4172,7 +4172,7 @@ function propsHubHTML(d){
   var tabs='<div class="sx-tabs ph-tabs">'+[["nba","NBA"],["nfl","NFL"]].map(function(t){return '<button class="'+(_phSport===t[0]?"on":"")+'" onclick="openPropsHub(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>';
   var ps=d.props||[];
   var board=ps.length?ps.map(function(x){var nm=String(x.stat||"").replace(/_/g," ");
-      return '<div class="ph-row"><div class="ph-main"><div class="ph-pl">'+esc2(x.player)+'</div><div class="ph-st">'+esc2(nm)+' \u00b7 line '+x.line+
+      return '<div class="ph-row"><div class="ph-main"><div class="ph-pl">'+esc2(x.player)+'</div><div class="ph-st">'+esc2(nm)+' \u00b7 line '+x.line+' \u00b7 '+esc2(x.game||'')+
         (x.moved?' <span class="'+(x.moved.toward?'pos':'neg')+'">(opened '+x.moved.from+')</span>':'')+'</div></div>'+
         '<div class="ph-num"><span>Proj</span><b>'+x.proj+'</b></div>'+
         '<div class="ph-num"><span>Pick</span><b class="ph-side">'+(x.side==="OVER"?"O":"U")+' '+x.line+'</b><em>'+fmtOdds(x.price)+'</em></div>'+

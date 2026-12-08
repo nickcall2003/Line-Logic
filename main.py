@@ -9479,11 +9479,23 @@ def props_board(sport: str = "nba", limit: int = 60):
         return c[1]
     now = dt.datetime.now()
     out = {"sport": sport, "props": []}
+    # only games that haven't started: today's (and tomorrow's) scheduled games on the board
+    ids, games = set(), {}
+    ct_today = (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()
+    for d_ in (ct_today, ct_today + dt.timedelta(days=1)):
+        try:
+            for g in _board_games(sport, d_) or []:
+                if str(g.get("status") or "").lower() in ("", "scheduled", "pre", "pregame"):
+                    ids.add(str(g.get("id")))
+                    games[str(g.get("id"))] = f"{(g.get('away') or {}).get('abbr') or (g.get('away') or {}).get('name', '')} @ " \
+                                              f"{(g.get('home') or {}).get('abbr') or (g.get('home') or {}).get('name', '')}"
+        except Exception as e:
+            print(f"[props-board] games {sport} {d_}: {e}")
     with SessionLocal() as db:
         rows = (db.query(PropResult).filter(PropResult.sport == sport, PropResult.actual.is_(None),
-                                            PropResult.settled_date >= now - dt.timedelta(hours=36),
-                                            PropResult.close_at >= now - dt.timedelta(minutes=50))
-                .all())
+                                            PropResult.game_ref.in_(list(ids)))
+                .all()) if ids else []
+        out["games"] = len(ids)
         for r in rows:
             ov = r.odds if r.lean == "OVER" else r.other_odds
             un = r.other_odds if r.lean == "OVER" else r.odds
@@ -9497,7 +9509,7 @@ def props_board(sport: str = "nba", limit: int = 60):
             if r.open_line is not None and float(r.open_line) != float(r.line):
                 up = float(r.line) > float(r.open_line)
                 mv = {"from": r.open_line, "toward": up == (side == "OVER")}
-            out["props"].append({"player": r.player, "stat": r.stat, "game": r.game_ref, "line": r.line,
+            out["props"].append({"player": r.player, "stat": r.stat, "game": games.get(str(r.game_ref), r.game_ref), "line": r.line,
                                  "proj": round(float(r.projection), 1), "side": side, "p": ev["p"],
                                  "edge_pp": ev["edge_pp"], "price": ov if side == "OVER" else un,
                                  "over": ov, "under": un, "moved": mv})
