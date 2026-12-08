@@ -5599,7 +5599,11 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
-  {v:"4.4", date:"2026-12-06", items:[
+  {v:"4.4", date:"2026-12-08", items:[
+    "Every posted play has a Scorecard: the model\u2019s probability, what the price implies, the edge in percentage points, the model\u2019s fair price, and how the model\u2019s reads of the same kind and size have actually done, with 95% ranges.",
+    "Track Record adds Edge reliability (stated edge vs what showed up in results) and Calibration (when the model says 60%, how often it wins, with a Brier score against the market on the same games), plus the exact grading rules.",
+    "The homepage leads with the posted-plays record and labels the model records for what they are, with sample sizes. Plays show how long before the game they posted, and never post once a game has started.",
+    "Spread stakes follow results: gap sizes that have covered under break-even over 100+ games post at half stake.",
     "Tennis switches to game spreads. On 4,000+ priced matches the market\u2019s match price picked winners better than our model, so tennis moneylines stay off. The model now takes that price as given and uses each player\u2019s serve and return numbers for the shape of the match: how many games get played and how wide the margin is.",
     "Built and tested on 20,000 ATP and WTA matches since 2021. The raw match simulation ran 1.5 to 4 games long on totals, so the site prices from what actually happened in matches at the same win probability, plus the measured surface effect and the part of the serve/return read that held up out of sample.",
     "Every tennis game spread and total the books post is now priced, locked when it first appears, and graded from the set scores (Track Record, Tennis games). Posted tennis spreads go out at half stake until those lines prove they beat the closing line."
