@@ -4422,10 +4422,21 @@ def _attach_posted_spreads(sport, games):
         refs = [str(g.get("id")) for g in games if g.get("ats_pick")]
         if not refs:
             return
+        from models import PostedPlay
         with SessionLocal() as db:
-            plays = {p.ref: p for p in db.query(ATSPlay).filter(
-                ATSPlay.sport == sport, ATSPlay.ref.in_(refs),
-                ATSPlay.logged_at >= _ats.OFFICIAL_CUTOVER).all()}
+            # The board's "Posted play" is the SAME play as Today's Plays and the
+            # official record (posted_plays): same side, same number. The older
+            # ATS log (ats_plays) is an internal opener-vs-model study and no
+            # longer shows on the board as a posted play.
+            plays = {}
+            for pp in db.query(PostedPlay).filter(PostedPlay.sport == sport, PostedPlay.ref.in_(refs),
+                                                  PostedPlay.kind == "spread").all():
+                if pp.line is None or pp.side not in ("home", "away"):
+                    continue
+                plays[pp.ref] = type("P", (), {
+                    "side": pp.side, "open_spread": (pp.line if pp.side == "home" else -pp.line),
+                    "cover_prob": float(pp.prob or 0), "edge_pct": float(pp.edge_pct or 0),
+                    "logged_at": pp.posted_at, "price": pp.price, "stake_u": pp.stake_u})()
             margins = {str(r): m for r, m in db.query(ATSResult.ref, ATSResult.actual_margin).filter(
                 ATSResult.sport == sport, ATSResult.ref.in_(list(plays))).all()} if plays else {}
         for g in games:
@@ -4445,6 +4456,7 @@ def _attach_posted_spreads(sport, games):
                 "side": p.side, "team": team.get("name"), "abbr": team.get("abbr"),
                 "line": round(line, 1), "line_str": _fmt_spread(line),
                 "cover_prob": round(p.cover_prob, 3), "edge_pct": round(p.edge_pct, 1),
+                "price": p.price, "stake_u": p.stake_u,
                 "posted_at": p.logged_at.isoformat() + "Z", "result": res}
     except Exception as e:
         print(f"[ats] posted attach {sport} failed: {e}")
@@ -4699,6 +4711,26 @@ def _buy_to_txt(kind, line, price):
     return ""
 
 
+def _play_pregame_ok(p, now_utc, day=None):
+    """False when the play's listed start time (event_time, 'h:mm AM/PM CT' on
+    the play's day) has already passed. A second guard behind the status check,
+    for feeds that are slow to flip a game to live."""
+    try:
+        et = str(p.get("event_time") or "").strip()
+        m = re.match(r"^(\d{1,2}):(\d{2})\s*([AP]M)\s*CT$", et, re.I)
+        if not m:
+            return True
+        hh, mm = int(m.group(1)) % 12 + (12 if m.group(3).upper() == "PM" else 0), int(m.group(2))
+        ct_now = now_utc - dt.timedelta(hours=6)
+        d = day or ct_now.date()
+        start = dt.datetime.combine(d, dt.time(hh, mm))
+        if hh < 5 and d == ct_now.date() and ct_now.hour >= 12:
+            start += dt.timedelta(days=1)          # a 12:30 AM CT tip belongs to the night after
+        return ct_now < start - dt.timedelta(minutes=2)
+    except Exception:
+        return True
+
+
 def _post_plays(target, plays):
     """Lock each value play into posted_plays the first time it qualifies."""
     if not plays:
@@ -4713,6 +4745,13 @@ def _post_plays(target, plays):
             for p in plays:
                 kind = p.get("kind") if p.get("kind") in ("spread", "draw") else "moneyline"
                 ref = str(p.get("id"))
+                # Never post once the game has started: the odds feed shows LIVE
+                # lines after kickoff, and a play locked at a live number is not
+                # a pregame play (Dec 6: four NFL spreads went out mid-game).
+                if str(p.get("status") or "").lower() not in ("", "scheduled", "pre", "pregame", "upcoming", "ns"):
+                    continue
+                if not _play_pregame_ok(p, now, target if isinstance(target, dt.date) else None):
+                    continue
                 if db.query(PostedPlay.id).filter_by(sport=p["sport"], ref=ref, kind=kind).first():
                     continue
                 price = p.get("market_odds")
@@ -5725,6 +5764,7 @@ def _gather_plays_uncached(target: dt.date):
                     "tournament": g.get("venue", ""),
                     "pick": f"{pick} to win", "prob": round(prob, 3),
                     "confidence": g["confidence"], "event_time": g.get("event_time"),
+                    "status": g.get("status"),
                     "ctx": {"exp_runs_fav": fav.get("exp_runs") if isinstance(fav, dict) else None,
                             "fav_starter": (fav.get("starter") or {}).get("name"),
                             "fav_era": (fav.get("starter") or {}).get("era"),
@@ -5756,6 +5796,7 @@ def _gather_plays_uncached(target: dt.date):
                     "tournament": g.get("venue", ""),
                     "pick": f"{pick} to win", "prob": round(prob, 3),
                     "confidence": g["confidence"], "event_time": g.get("event_time"),
+                    "status": g.get("status"),
                     "ctx": {"fav_record": fav.get("record"), "dog_record": dog.get("record"),
                             "exp_margin": g.get("exp_margin"), "fav_name": fav.get("name"),
                             "dog_name": dog.get("name"), "factors": g.get("factors"),
@@ -5793,6 +5834,7 @@ def _gather_plays_uncached(target: dt.date):
                 "tournament": g.get("league_label", ""),
                 "pick": pick, "prob": round(prob, 3),
                 "confidence": conf, "event_time": g.get("event_time"),
+                "status": g.get("status"),
                 "ctx": {"pick_side": side, "opponent": opp,
                         "prob_home": g["prob_home"], "prob_draw": g.get("prob_draw"),
                         "prob_away": g["prob_away"],
