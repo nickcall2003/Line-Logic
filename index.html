@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=68">
+<link rel="stylesheet" href="/app.css?v=69">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -551,6 +551,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-view="plays">&#127919; Today&rsquo;s Plays</div>
           <div class="menu-item" data-view="free">&#11088; Free Picks</div>
           <div class="menu-item" data-view="best">&#128081; Best Bets</div>
+          <div class="menu-item" data-view="props">&#128202; Player Props</div>
           <div class="menu-item" data-view="parlays">&#127915; Parlays <span class="lab-tag">Lab</span></div>
           <div class="menu-item" data-view="bets">&#127903;&#65039; Bet Tracker</div>
           <div class="menu-sec menu-gear open" id="sports-toggle" onclick="var s=document.getElementById('sports-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#127942; Sports</div>
@@ -1360,6 +1361,7 @@ function selectMenu(el){
   else if(el.dataset.view==="statsheets"){openStatSheets();}
   else if(el.dataset.view==="moves"){openMoves();}
   else if(el.dataset.view==="results"){openResults();}
+  else if(el.dataset.view==="props"){openPropsHub();}
   else if(el.dataset.view==="ladder"){openLadder();}
   else if(el.dataset.view==="stocks"){if(typeof openStocks==="function")openStocks();}
   else if(el.dataset.view==="calibration"){openCalibration();}
@@ -4148,6 +4150,44 @@ var STAT_SPORTS=[
   {key:"ncaab",emoji:"🏀",label:"College Basketball",sheet:"Team Ratings",sub:"Opponent-adjusted power ratings (SRS) & SOS",active:true},
   {key:"ncaaf",emoji:"🏈",label:"College Football",sheet:"Team Ratings",sub:"Opponent-adjusted power ratings (SRS) & SOS",active:true}
 ];
+var _phSport="nba",_phData={};
+function openPropsHub(sp){if(sp)_phSport=sp;view="propshub";if(detailId)closeDetail();
+  document.getElementById("home").classList.remove("show");
+  document.getElementById("main").style.display="";toTop();
+  document.getElementById("detail").style.display="none";
+  document.getElementById("sport-tag").textContent="Player Props";
+  document.querySelectorAll(".menu-item").forEach(it=>it.classList.toggle("active",it.dataset.view==="props"));
+  var _ab=document.getElementById("acc-badge");if(_ab)_ab.style.display="none";var _tb=document.getElementById("today-badge");if(_tb)_tb.style.display="none";
+  document.getElementById("side").style.display="none";
+  document.querySelector(".shell").style.gridTemplateColumns="1fr";
+  document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
+  document.getElementById("datebar")&&(document.getElementById("datebar").innerHTML="");
+  var list=document.getElementById("list");
+  if(_phData[_phSport]){list.innerHTML=propsHubHTML(_phData[_phSport]);return;}
+  list.innerHTML='<div class="empty">Loading today\u2019s props\u2026</div>';
+  getJSON("/api/props/board?sport="+_phSport).then(function(d){_phData[_phSport]=d||{};if(view==="propshub")list.innerHTML=propsHubHTML(_phData[_phSport]);})
+    .catch(function(){list.innerHTML='<div class="empty">Couldn\u2019t load props right now.</div>';});}
+function propsHubHTML(d){
+  var sg=function(x){return (x>=0?'+':'')+x;},pct=function(x){return x==null?'\u2014':x+'%';};
+  var tabs='<div class="sx-tabs ph-tabs">'+[["nba","NBA"],["nfl","NFL"]].map(function(t){return '<button class="'+(_phSport===t[0]?"on":"")+'" onclick="openPropsHub(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>';
+  var ps=d.props||[];
+  var board=ps.length?ps.map(function(x){var nm=String(x.stat||"").replace(/_/g," ");
+      return '<div class="ph-row"><div class="ph-main"><div class="ph-pl">'+esc2(x.player)+'</div><div class="ph-st">'+esc2(nm)+' \u00b7 line '+x.line+
+        (x.moved?' <span class="'+(x.moved.toward?'pos':'neg')+'">(opened '+x.moved.from+')</span>':'')+'</div></div>'+
+        '<div class="ph-num"><span>Proj</span><b>'+x.proj+'</b></div>'+
+        '<div class="ph-num"><span>Pick</span><b class="ph-side">'+(x.side==="OVER"?"O":"U")+' '+x.line+'</b><em>'+fmtOdds(x.price)+'</em></div>'+
+        '<div class="ph-num"><span>Model</span><b>'+Math.round(x.p*100)+'%</b><em class="'+(x.edge_pp>=0?'pos':'neg')+'">'+sg(x.edge_pp)+' pts</em></div></div>';}).join(""):
+    '<div class="cl-note">No priced '+_phSport.toUpperCase()+' props up yet today. Lines usually post in the morning; they show here as they come in.</div>';
+  var rec=d.record||{},bys=rec.by_stat||{};
+  var recRows=Object.keys(bys).map(function(k){return bys[k];}).filter(function(b){return b.n>=10;}).sort(function(a,b){return b.n-a.n;});
+  var cs={};((d.clv&&d.clv.by_stat)||[]).forEach(function(r){cs[String(r.stat).toLowerCase()]=r;});
+  var recHTML='<div class="cl-wrap"><div class="cl-h">How the projections have done</div>'+
+    '<div class="cl-lead">Last 60 days, every graded '+_phSport.toUpperCase()+' prop: '+(rec.graded?(rec.wins+'\u2013'+rec.losses+' ('+pct(rec.hit_pct)+') on '+rec.graded.toLocaleString()+' props, average miss '+rec.avg_abs_error):'none graded yet')+'.</div>'+
+    (recRows.length?'<div class="sx-row ph-rec sx-head"><span>Prop</span><span>Graded</span><span>Hit</span><span>Line moved our way</span></div>'+
+      recRows.map(function(b){var c=cs[String(b.label).toLowerCase()];return '<div class="sx-row ph-rec"><span>'+esc2(b.label)+'</span><span>'+b.n.toLocaleString()+'</span><span class="'+(b.hit_pct>=52.4?'pos':'neg')+'">'+pct(b.hit_pct)+'</span><span>'+(c&&c.moved?pct(c.beat_pct)+'<em>'+c.moved+'</em>':'\u2014')+'</span></div>';}).join(""):'')+
+    '<div class="sx-note">'+esc2(d.note||'')+' Hit rate needs 52.4% to profit at \u2212110. Closing-line tracking for props started Dec 6, 2026.</div></div>';
+  return '<div class="ph-wrap"><div class="cl-h">Player Props</div><div class="cl-lead">Today\u2019s priced props, ranked by the model\u2019s edge: its projection, the side it prefers, the price and its probability.</div>'+
+    tabs+'<div class="ph-list">'+board+'</div></div>'+recHTML;}
 function openStatSheets(){view="statsheets";statSport=null;if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
   document.getElementById("main").style.display="";toTop();
@@ -6430,6 +6470,7 @@ function renderHome(){
     '<div id="home-sportgrid" class="sport-grid" style="display:none;margin-top:12px">'+tileHTML+'</div>'+
     '<div id="ladder-card"></div>'+
     '<div class="htile-grid" style="margin-top:12px">'+
+      '<div class="htile props" onclick="openPropsHub()"><span class="htile-ic">'+llIcon('chart')+'</span><span class="htile-t">Player Props</span><span class="htile-s">Projection vs line, NBA &amp; NFL</span></div>'+
       '<div class="htile how" onclick="openHelp()"><span class="htile-ic">'+llIcon('help')+'</span><span class="htile-t">How to Use</span><span class="htile-s">A quick 2-min tour</span></div>'+
       '<div class="htile wt" onclick="openWinTotals()"><span class="htile-ic">'+llIcon('trophy')+'</span><span class="htile-t">Win Totals</span><span class="htile-s">Projected season wins by team</span></div>'+
     '</div>'+

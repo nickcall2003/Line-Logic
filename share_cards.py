@@ -881,6 +881,61 @@ def render_recap_card(d: dict) -> bytes:
     return _finish(img)
 
 
+def render_day_card(d: dict) -> bytes:
+    """Yesterday's posted plays, win or lose. d: date_label ('MON, DEC 7'),
+    wins, losses, pushes, units, beat_close, clv_n, record_since, record,
+    record_units, plays[{sport, pick, price, result, units}]."""
+    img, draw = _canvas()
+    pad = 60 * SS
+    ry = _header(img, draw)
+    _text(draw, (pad, ry + 30 * SS), "POSTED PLAYS", _font("cond", 64 * SS), TEXT)
+    _text(draw, (pad, ry + 110 * SS), str(d.get("date_label") or "").upper(), _font("bold", 30 * SS), GOLD)
+    wins, losses, pushes = int(d.get("wins") or 0), int(d.get("losses") or 0), int(d.get("pushes") or 0)
+    units = float(d.get("units") or 0.0)
+    rec_y = ry + 170 * SS
+    _panel(draw, (pad, rec_y, W * SS - pad, rec_y + 200 * SS), radius=28 * SS,
+           fill=PANEL, outline=(70, 60, 38), width=2 * SS)
+    rec = "%d-%d%s" % (wins, losses, ("-%d" % pushes) if pushes else "")
+    rf = _fit(draw, rec, "cond", 120 * SS, (W * SS) / 2 - pad, min_size=64)
+    _text(draw, (pad + 40 * SS, rec_y + 30 * SS), rec, rf, TEXT)
+    ut = "%+.2fu" % units
+    uf = _fit(draw, ut, "cond", 100 * SS, (W * SS) / 2 - pad, min_size=56)
+    tw, _ = _tw(draw, ut, uf)
+    _text(draw, (W * SS - pad - 40 * SS - tw, rec_y + 40 * SS), ut, uf, WIN if units >= 0 else LOSS)
+    sub = []
+    if d.get("clv_n"):
+        sub.append("Beat the close on %d of %d" % (int(d.get("beat_close") or 0), int(d["clv_n"])))
+    if d.get("record"):
+        sub.append("Since %s: %s, %+.2fu" % (d.get("record_since") or "", d["record"], float(d.get("record_units") or 0)))
+    _center(draw, (W * SS) / 2, rec_y + 150 * SS, "  ·  ".join(sub), _font("bold", 26 * SS), GOLD_HI)
+    y = rec_y + 236 * SS
+    rowh = 62 * SS
+    plays = d.get("plays") or []
+    maxrows = max(0, int(((H - 150) * SS - y) / rowh))
+    for x in plays[:maxrows]:
+        res = x.get("result")
+        col = WIN if res == "win" else (LOSS if res == "loss" else MUTED)
+        mark = "W" if res == "win" else ("L" if res == "loss" else "P")
+        draw.line((pad, y + rowh - 10 * SS, W * SS - pad, y + rowh - 10 * SS), fill=LINE, width=1 * SS)
+        _panel(draw, (pad, y + 2 * SS, pad + 40 * SS, y + 42 * SS), radius=8 * SS, fill=col)
+        _center(draw, pad + 20 * SS, y + 6 * SS, mark, _font("bold", 26 * SS), (12, 12, 14))
+        pr = x.get("price")
+        txt = "%s  %s%s" % (str(x.get("sport", "")).upper(), x.get("pick", ""),
+                            ("  " + ("+%d" % pr if pr > 0 else "%d" % pr)) if isinstance(pr, (int, float)) else "")
+        u_ = x.get("units")
+        ut = ("%+.2fu" % u_) if isinstance(u_, (int, float)) else ""
+        uf2 = _font("mono", 28 * SS)
+        tw2, _ = _tw(draw, ut, uf2)
+        tf = _fit(draw, txt, "bold", 28 * SS, W * SS - 2 * pad - 70 * SS - tw2 - 20 * SS, min_size=18)
+        _text(draw, (pad + 58 * SS, y + 6 * SS), txt, tf, TEXT)
+        _text(draw, (W * SS - pad - tw2, y + 8 * SS), ut, uf2, col)
+        y += rowh
+    if len(plays) > maxrows:
+        _text(draw, (pad, y), "+ %d more on thelinelogic.com" % (len(plays) - maxrows), _font("bold", 26 * SS), MUTED)
+    _footer(draw, note="Every posted play, graded at its posted price · losses included")
+    return _finish(img)
+
+
 if __name__ == "__main__":
     # local smoke test
     pb = render_pick_card({

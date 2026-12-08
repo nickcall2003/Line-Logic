@@ -7048,6 +7048,50 @@ def _discord_post(text):
     return r.status_code < 300
 
 
+def _discord_post_image(text, png, name="linelogic-results.png"):
+    """Webhook post with an attached image. Falls back to text only."""
+    hook = os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    if not hook or os.environ.get("PLAY_ALERTS", "1") != "1":
+        return False
+    import httpx
+    try:
+        r = httpx.post(hook, data={"payload_json": json.dumps({"content": text[:1990]})},
+                       files={"files[0]": (name, png, "image/png")}, timeout=20.0)
+        if r.status_code < 300:
+            return True
+    except Exception as e:
+        print(f"[discord] image post failed: {e}")
+    return _discord_post(text)
+
+
+def _day_card_png(rc, cv):
+    import share_cards
+    d = dt.date.fromisoformat(rc["date"])
+    return share_cards.render_day_card({
+        "date_label": d.strftime("%a, %b %-d"), "wins": rc["w"], "losses": rc["l"], "pushes": rc.get("pushes") or 0,
+        "units": rc["units"], "beat_close": rc.get("beat_close"), "clv_n": rc.get("clv_n"),
+        "record": cv.get("record"), "record_units": cv.get("units"),
+        "record_since": dt.date.fromisoformat(cv["start"]).strftime("%b %-d") if cv.get("start") else "",
+        "plays": [{"sport": x["sport"], "pick": x["pick"], "price": x["price"], "result": x["result"],
+                   "units": x["units"]} for x in rc.get("plays") or []]})
+
+
+@app.get("/api/card/day")
+def card_day():
+    """Yesterday's posted plays as a results graphic (PNG), win or lose."""
+    try:
+        import json as _j
+        rc = _j.loads(plays_recap().body)
+        if not rc.get("graded"):
+            return JSONResponse({"error": "nothing graded yesterday"}, status_code=404)
+        png = _day_card_png(rc, _plays_curve_build(100.0))
+    except Exception as e:
+        return JSONResponse({"error": str(e)[:200]}, status_code=500)
+    return Response(content=png, media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=600",
+                             "Content-Disposition": 'inline; filename="linelogic-results.png"'})
+
+
 def _morning_tasks():
     """Once a day after 9 AM Central: post yesterday's receipts to Discord with
     the ledger's head hash, and record that hash as the day's anchor."""
@@ -7088,6 +7132,13 @@ def _morning_tasks():
                                  f"{'+' if cu >= 0 else ''}{cu}u (${cv['bankroll_start']:.0f} → ${cv['bankroll_now']:.2f}).")
                 lines.append(f"🔒 Record sealed (seal `{h['hash'][:10]}`): every play posted so far is locked and "
                              f"can't be edited or removed. https://www.thelinelogic.com/#verify")
+                try:
+                    png = _day_card_png(rc, cv)
+                except Exception as e:
+                    print(f"[morning] results card failed: {e}")
+                    png = None
+                if png:
+                    return _discord_post_image("\n".join(lines), png)
                 return _discord_post("\n".join(lines))
             ledger.anchor_today(db, post, day)
         if marker:
@@ -9407,6 +9458,68 @@ def props_export(days: int = 60, sport: str = ""):
                 for r in q.all()]
     return {"n": len(rows), "cols": ["sport", "date", "ref", "player", "stat", "line", "projection",
                                      "lean", "actual", "odds", "other_odds"], "rows": rows}
+
+
+_PROP_BOARD: dict = {}
+
+
+@app.get("/api/props/board")
+def props_board(sport: str = "nba", limit: int = 60):
+    """The Player Props hub: today's priced props for one sport that haven't
+    tipped yet (rows stop refreshing at tip), the model's projection vs the
+    line, its probability on the better side, the price, the edge in points
+    and how the line has moved since it first showed; plus the projection
+    model's graded record by stat and its closing-line test. 5-minute cache."""
+    import prop_tracking as PT
+    import prop_value as PV
+    from models import PropResult
+    k = (sport, limit)
+    c = _PROP_BOARD.get(k)
+    if c and time.time() - c[0] < 300:
+        return c[1]
+    now = dt.datetime.now()
+    out = {"sport": sport, "props": []}
+    with SessionLocal() as db:
+        rows = (db.query(PropResult).filter(PropResult.sport == sport, PropResult.actual.is_(None),
+                                            PropResult.settled_date >= now - dt.timedelta(hours=36),
+                                            PropResult.close_at >= now - dt.timedelta(minutes=50))
+                .all())
+        for r in rows:
+            ov = r.odds if r.lean == "OVER" else r.other_odds
+            un = r.other_odds if r.lean == "OVER" else r.odds
+            if ov is None or un is None or r.line is None or r.projection is None:
+                continue
+            ev = PV.evaluate(r.projection, r.line, r.stat, ov, un)
+            if not ev:
+                continue
+            side = ev["side"]
+            mv = None
+            if r.open_line is not None and float(r.open_line) != float(r.line):
+                up = float(r.line) > float(r.open_line)
+                mv = {"from": r.open_line, "toward": up == (side == "OVER")}
+            out["props"].append({"player": r.player, "stat": r.stat, "game": r.game_ref, "line": r.line,
+                                 "proj": round(float(r.projection), 1), "side": side, "p": ev["p"],
+                                 "edge_pp": ev["edge_pp"], "price": ov if side == "OVER" else un,
+                                 "over": ov, "under": un, "moved": mv})
+        out["props"].sort(key=lambda x: -(x["edge_pp"] or -99))
+        out["props"] = out["props"][:max(1, min(int(limit), 200))]
+        try:
+            out["record"] = PT.prop_record(db, sport, 60)
+        except Exception:
+            out["record"] = None
+        try:
+            out["clv"] = PT.clv(db, 60, sport)
+        except Exception:
+            out["clv"] = None
+        try:
+            out["value"] = PT.value_test(db, 60, sport)
+        except Exception:
+            out["value"] = None
+    out["note"] = ("Model-quality tracking: props are not posted plays and never count toward the betting record. "
+                   "Edge = the model's probability on the better side minus the price's implied probability "
+                   "(percentage points).")
+    _PROP_BOARD[k] = (time.time(), out)
+    return out
 
 
 @app.get("/api/props/recent")
