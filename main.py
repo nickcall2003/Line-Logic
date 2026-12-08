@@ -7354,8 +7354,12 @@ def free_picks(date: str | None = None):
         # Free Picks are the day's four biggest POSTED plays, shown exactly as
         # posted (number, price, edge, stake) so they match Today's Plays.
         ranked = [p for p in _merge_posted(plays, target, pending_only=True) if p.get("posted_at")]
-        if not ranked:      # nothing posted yet: current value plays, same rules
+        preview = False
+        if not ranked:      # nothing posted yet: show the current value plays as a
+            # PREVIEW and don't lock them (locking unposted numbers made Free Picks
+            # show e.g. Fairfield +23 while the posted play was +24)
             ranked = [p for p in plays if _is_value_play(p) and p.get("kind") != "draw"]
+            preview = True
         ranked.sort(key=lambda p: -float(p.get("edge_pct") or 0))
         strong = ranked[:4]
         import narrate
@@ -7368,6 +7372,10 @@ def free_picks(date: str | None = None):
             p.pop("score_key", None)
             p.pop("ctx", None)
             out.append(p)
+        if preview:
+            for p in out:
+                p["preview"] = True
+            return {"date": target.isoformat(), "picks": out, "locked": False, "preview": True}
         if out:                                   # lock the set for the day (once)
             try:
                 with SessionLocal() as db:
@@ -7380,8 +7388,25 @@ def free_picks(date: str | None = None):
             _log_shown_picks("free", target, out)
         locked = out
 
-    # each load: settle any finished locked games + refresh win/loss badges
+    # each load: show every pick exactly as it was POSTED (number, price, stake)
+    # and grade posted ones the way the official record does, at the posted number
+    locked = _merge_posted(locked, target)
+    posted_rows = {}
+    try:
+        from models import PostedPlay
+        with SessionLocal() as db:
+            for r in db.query(PostedPlay).filter(PostedPlay.play_date == d0).all():
+                posted_rows[(r.sport, str(r.ref), r.kind)] = _posted_result(db, r)
+    except Exception as e:
+        print(f"[free] posted results failed: {e}")
     for p in locked:
+        kind = "spread" if p.get("kind") == "spread" else "moneyline"
+        key = (p.get("sport"), str(p.get("id")), kind)
+        if key in posted_rows:
+            p["result"] = posted_rows[key]
+            p["official"] = True
+            continue
+        p["official"] = False
         _settle_locked_pick(p, target)
         if p.get("kind") == "spread":
             p["result"] = _ats_result_status(p["sport"], str(p["id"]))
@@ -9559,7 +9584,8 @@ def props_board(sport: str = "nba", limit: int = 60):
             out["props"].append({"player": r.player, "stat": r.stat, "game": games.get(str(r.game_ref), r.game_ref), "line": r.line,
                                  "proj": round(float(r.projection), 1), "side": side, "p": ev["p"],
                                  "edge_pp": ev["edge_pp"], "price": ov if side == "OVER" else un,
-                                 "over": ov, "under": un, "moved": mv})
+                                 "over": ov, "under": un, "moved": mv,
+                                 "updated": (r.close_at.isoformat() + "Z") if r.close_at else None})
         out["props"].sort(key=lambda x: -(x["edge_pp"] or -99))
         out["props"] = out["props"][:max(1, min(int(limit), 200))]
         try:

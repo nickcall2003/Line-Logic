@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=69">
+<link rel="stylesheet" href="/app.css?v=70">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -866,7 +866,13 @@ async function loadTournaments(){
     it.onclick=()=>{tFilter=t.key;render();};el.appendChild(it);});
 }
 let _accData=null,_clvData=null,_wagData=null,_toursData=null,_atsData=null,_ats30Data=null;
-async function loadAccuracy(){try{_accData=await getJSON("/api/accuracy?days=30");}catch(e){}try{_clvData=await getJSON("/api/clv?days=30");}catch(e){}try{_wagData=await getJSON("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25");}catch(e){}try{_toursData=await getJSON("/api/tennis/tours");}catch(e){}try{_atsData=await getJSON("/api/ats/official");}catch(e){}try{_ats30Data=await getJSON("/api/ats/official?days=30");}catch(e){}renderAccuracy();if(view==="home")keepScroll(renderHome);}
+async function loadAccuracy(){
+  // six independent requests, fetched together (they used to run one after another)
+  var g=function(u){return getJSON(u).catch(function(){return null;});};
+  var r=await Promise.all([g("/api/accuracy?days=30"),g("/api/clv?days=30"),g("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25"),
+    g("/api/tennis/tours"),g("/api/ats/official"),g("/api/ats/official?days=30")]);
+  _accData=r[0]||_accData;_clvData=r[1]||_clvData;_wagData=r[2]||_wagData;_toursData=r[3]||_toursData;_atsData=r[4]||_atsData;_ats30Data=r[5]||_ats30Data;
+  renderAccuracy();if(view==="home")keepScroll(renderHome);}
 function _recCell(w,l){w=w||0;l=l||0;var cls=(w>l?"pos":(l>w?"neg":""));return '<span class="sb-v '+cls+'">'+w+"–"+l+'</span>';}
 function _uCell(u){if(u==null)return '<span class="sb-dash">—</span>';var cls=(u>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(u>=0?"+":"")+u+'u</span>';}
 function _rCell(r){if(r==null)return '<span class="sb-dash">—</span>';var cls=(r>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(r>=0?"+":"")+r+'%</span>';}
@@ -1274,6 +1280,7 @@ async function loadOfficials(sport,gameId,baseTotal){
   host.innerHTML='<div class="stat-sec" style="margin-top:16px">'+(isMLB?"\u26BE Umpires":"\u{1F3C1} Officials")+(hp?' &middot; HP: '+hp:"")+'</div>'+
     '<div class="off-chips">'+chips+'</div>'+tend+
     '<div class="off-note">'+(isMLB&&d.hp_tendency?"Umpire run/strikeout tendency is computed from the season\u2019s completed games. A modest, capped nudge \u2014 shown for context.":"Assignment only \u2014 shown for context. No public feed has official tendency data, so this isn\u2019t factored into the model.")+'</div>';}
+function skeletonHTML(n){var c='<div class="skel-card"><div class="skel l1"></div><div class="skel l2"></div><div class="skel l3"></div></div>';var h='';for(var i=0;i<(n||3);i++)h+=c;return '<div class="skel-wrap" aria-busy="true" aria-label="Loading">'+h+'</div>';}
 function sportLoader(sp,msg){
   const icons={tennis:"\u{1F3BE}",mlb:"\u26BE",ncaabb:"\u26BE",cbase:"\u26BE",nba:"\u{1F3C0}",ncaab:"\u{1F3C0}",wncaab:"\u{1F3C0}",nfl:"\u{1F3C8}",ncaaf:"\u{1F3C8}",nhl:"\u{1F3D2}",soccer:"\u26BD",golf:"\u26F3",ufc:"\u{1F94A}"};
   // "all" (e.g. the track record, which spans every sport): a rolling parade of
@@ -1286,7 +1293,7 @@ function sportLoader(sp,msg){
   const ic=icons[sp]||"\u{1F3BE}";
   return '<div class="sload"><div class="sload-track"><span class="sload-ball s-'+(sp||"tennis")+'">'+ic+'</span></div><div class="sload-msg">'+(msg||"Loading")+'</div></div>';}
 async function reload(){if(detailId)return;if(view==="plays"){renderPlays(true);return;}if(view==="free"||view==="best"||view==="parlays"||view==="news"||view==="home"||view==="help"||view==="record"||view==="atslog"||view==="statsheets"||view==="moves"||view==="bets"||view==="auth"||view==="calibration"||view==="transparency"||view==="simulator"||view==="value"||view==="ladder")return;const tok=++loadToken;const mySport=sport;
-  renderDatebar();document.getElementById("list").innerHTML=sportLoader(mySport,'Loading &middot; first load after idle can take ~30s');
+  renderDatebar();document.getElementById("list").innerHTML=skeletonHTML(4);
   if(mySport==="soccer"){await loadSoccer();if(tok!==loadToken||sport!=="soccer"||view!=="sport")return;renderSoccer();}
   else if(mySport==="ufc"){await loadUFC();if(tok!==loadToken||sport!=="ufc"||view!=="sport")return;renderUFC();}
   else if(mySport==="golf"){await loadGolf();if(tok!==loadToken||sport!=="golf"||view!=="sport")return;renderGolf();}
@@ -3676,6 +3683,8 @@ function gradeRulesHTML(){
     '<li><b>Graded at the posted price and stake.</b> A 1u play at \u2212110 wins 0.91u or loses 1u. Stakes are set by the model (usually 1u, up to 2u; half stake when reads like it have lost to the close).</li>'+
     '<li><b>Units and ROI.</b> Units = total profit in units. ROI = units won \u00f7 units risked. Pushes and voids return the stake and count as neither.</li>'+
     '<li><b>Closing line.</b> \u201cBeat the close\u201d = the play\u2019s number was better than the last line before the game.</li>'+
+    '<li><b>Realized edge vs ROI.</b> Realized edge = how much more often reads won than their prices implied, in percentage points. ROI = profit per unit risked. They can disagree: a group of long-shot reads can win slightly less often than priced yet still profit when a few big-price winners land, which is why the 8+ point group shows positive ROI with a realized edge near zero.</li>'+
+    '<li><b>Edge groups and posting.</b> The edge-reliability tables cover every model read, not just posted plays, using the model\u2019s raw probability. Posted plays use a calibrated probability and their own stake rules: a sport and edge size that has lost to the market posts at half stake, with the reason on the card.</li>'+
     '<li><b>Posted plays vs model records.</b> The posted-plays record is the betting record. The model records (every game vs the opening line, every +EV read) measure the model, not bets anyone was told to make.</li>'+
     '</ul></div>';}
 function fillClv(id){getJSON("/api/clv/board").then(function(d){window._clvData=d;var el=document.getElementById(id);if(el)el.innerHTML=clvHTML(d);}).catch(function(){});}
@@ -4167,12 +4176,13 @@ function openPropsHub(sp){if(sp)_phSport=sp;view="propshub";if(detailId)closeDet
   list.innerHTML='<div class="empty">Loading today\u2019s props\u2026</div>';
   getJSON("/api/props/board?sport="+_phSport).then(function(d){_phData[_phSport]=d||{};if(view==="propshub")list.innerHTML=propsHubHTML(_phData[_phSport]);})
     .catch(function(){list.innerHTML='<div class="empty">Couldn\u2019t load props right now.</div>';});}
+function _agoTxt(iso){try{var m=Math.round((Date.now()-new Date(iso).getTime())/60000);if(m<1)return "just now";if(m<60)return m+"m ago";var h=Math.floor(m/60);return h<24?h+"h ago":Math.floor(h/24)+"d ago";}catch(e){return "";}}
 function propsHubHTML(d){
   var sg=function(x){return (x>=0?'+':'')+x;},pct=function(x){return x==null?'\u2014':x+'%';};
   var tabs='<div class="sx-tabs ph-tabs">'+[["nba","NBA"],["nfl","NFL"]].map(function(t){return '<button class="'+(_phSport===t[0]?"on":"")+'" onclick="openPropsHub(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>';
   var ps=d.props||[];
   var board=ps.length?ps.map(function(x){var nm=String(x.stat||"").replace(/_/g," ");
-      return '<div class="ph-row"><div class="ph-main"><div class="ph-pl">'+esc2(x.player)+'</div><div class="ph-st">'+esc2(nm)+' \u00b7 line '+x.line+' \u00b7 '+esc2(x.game||'')+
+      return '<div class="ph-row"><div class="ph-main"><div class="ph-pl">'+esc2(x.player)+'</div><div class="ph-st">'+esc2(nm)+' \u00b7 line '+x.line+' \u00b7 '+esc2(x.game||'')+(x.updated?' \u00b7 <span class="ph-up">updated '+_agoTxt(x.updated)+'</span>':'')+
         (x.moved?' <span class="'+(x.moved.toward?'pos':'neg')+'">(opened '+x.moved.from+')</span>':'')+'</div></div>'+
         '<div class="ph-num"><span>Proj</span><b>'+x.proj+'</b></div>'+
         '<div class="ph-num"><span>Pick</span><b class="ph-side">'+(x.side==="OVER"?"O":"U")+' '+x.line+'</b><em>'+fmtOdds(x.price)+'</em></div>'+
@@ -4186,7 +4196,7 @@ function propsHubHTML(d){
     (recRows.length?'<div class="sx-row ph-rec sx-head"><span>Prop</span><span>Graded</span><span>Hit</span><span>Line moved our way</span></div>'+
       recRows.map(function(b){var c=cs[String(b.label).toLowerCase()];return '<div class="sx-row ph-rec"><span>'+esc2(b.label)+'</span><span>'+b.n.toLocaleString()+'</span><span class="'+(b.hit_pct>=52.4?'pos':'neg')+'">'+pct(b.hit_pct)+'</span><span>'+(c&&c.moved?pct(c.beat_pct)+'<em>'+c.moved+'</em>':'\u2014')+'</span></div>';}).join(""):'')+
     '<div class="sx-note">'+esc2(d.note||'')+' Hit rate needs 52.4% to profit at \u2212110. Closing-line tracking for props started Dec 6, 2026.</div></div>';
-  return '<div class="ph-wrap"><div class="cl-h">Player Props</div><div class="cl-lead">Today\u2019s priced props, ranked by the model\u2019s edge: its projection, the side it prefers, the price and its probability.</div>'+
+  return '<div class="ph-wrap"><div class="cl-h">Player Props</div><div class="cl-lead">Today\u2019s priced props, ranked by the model\u2019s edge: its projection, the side it prefers, the price and its probability. Lines and prices are the consensus of major US sportsbooks (via SportsGameOdds); the model\u2019s projection is recalculated each refresh, and \u201copened\u201d shows where a line started when it has moved.</div>'+
     tabs+'<div class="ph-list">'+board+'</div></div>'+recHTML;}
 function openStatSheets(){view="statsheets";statSport=null;if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
@@ -4346,7 +4356,7 @@ function openRecord(){view="record";if(detailId)closeDetail();
   renderRecord();}
 async function renderRecord(){
   const list=document.getElementById("list");
-  list.innerHTML=sportLoader("all","Crunching your numbers");
+  list.innerHTML=skeletonHTML(4);
   let wag={by_sport:{},overall:{}},acc={by_sport:{},overall:{}};
   try{wag=await getJSON("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25");}catch(e){}
   try{acc=await getJSON("/api/accuracy?days=30");}catch(e){}
@@ -5360,7 +5370,7 @@ function openParlays(){view="parlays";if(detailId)closeDetail();
 function fmtAm(o){return o==null?"\u2014":(o>0?"+"+o:""+o);}
 async function renderParlays(){
   const list=document.getElementById("list");
-  list.innerHTML='<div class="empty">Building parlays&hellip; <span style="opacity:.6">(first load after idle can take ~30s)</span></div>';
+  list.innerHTML=skeletonHTML(3);
   let d,rec;
   try{d=await getJSON("/api/parlays?date="+ymd(selected));}catch(e){d={parlays:[]};}
   try{rec=await getJSON("/api/parlays/record?days=30");}catch(e){rec=null;}
@@ -5473,10 +5483,10 @@ function _plCard(p,bank){
       (p.close?(p.closed
         ?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':'')
         :' \u00b7 now '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2197 moving our way</span>':p.beat_close===false?' <span class="pl-clv no">\u2198 moving against</span>':'')):'')+'</div>'+
+    '<button class="pl-sc-btn" onclick="toggleScore(this)" data-sp="'+_attr(p.sport)+'" data-kind="'+_attr(p.kind)+'" data-prob="'+(p.prob||'')+'" data-price="'+(p.price||'')+'" data-edge="'+(p.edge_pct!=null?p.edge_pct:'')+'" data-line="'+(p.line!=null?p.line:'')+'" data-ml="'+(p.model_line!=null?p.model_line:'')+'">'+llIcon("chart","pl-sc-ic")+'Scorecard<span>why this play, and how reads like it have done</span></button><div class="pl-sc" hidden></div>'+
     ((!res&&trackable(p.sport)&&(p.side==="home"||p.side==="away"||p.kind==="draw")&&(p.kind!=="spread"||p.line!=null))?(function(){var k=p.sport+"|"+p.ref+"|"+p.kind,mk=p.kind==="spread"?"spread":"moneyline",sd=p.kind==="draw"?"draw":p.side;
       var mine=_trkMine[p.sport+"|"+p.ref+"|"+mk+"|"+sd];
       return '<div class="pl-tail-row"><button class="pl-tail'+(mine?' mine':'')+'" onclick="tailPlay(\''+_attr(k)+'\')">'+(mine?'\u2713 In your tracker':'+ Tail this play')+'</button><span>tracks it for you and grades it automatically</span></div>';})():'')+
-    '<button class="pl-sc-btn" onclick="toggleScore(this)" data-sp="'+_attr(p.sport)+'" data-kind="'+_attr(p.kind)+'" data-prob="'+(p.prob||'')+'" data-price="'+(p.price||'')+'" data-edge="'+(p.edge_pct!=null?p.edge_pct:'')+'" data-line="'+(p.line!=null?p.line:'')+'" data-ml="'+(p.model_line!=null?p.model_line:'')+'">'+llIcon("chart","pl-sc-ic")+'Scorecard</button><div class="pl-sc" hidden></div>'+
   '</div>';}
 function _amToProb(o){o=+o;return o>0?100/(o+100):(-o)/(-o+100);}
 function _probToAm(p){if(!(p>0&&p<1))return null;return p>=0.5?Math.round(-100*p/(1-p)):Math.round(100*(1-p)/p);}
@@ -5808,7 +5818,7 @@ async function renderWinTotals(){
   if(d&&d.building&&(!d.teams||!d.teams.length)){
     // First build runs server-side (30-100 team schedules). Show progress and
     // poll until it's ready instead of a misleading "no season" message.
-    body.innerHTML=sportLoader(reqSport,"Building "+reqSport.toUpperCase()+" projections \u2014 first load can take a minute");
+    body.innerHTML=skeletonHTML(3);
     setTimeout(function(){if(view==="wintotals"&&reqSport===_wtSport)keepScroll(renderWinTotals);},5000);
     return;
   }
@@ -6813,7 +6823,7 @@ async function renderHotRecord(host){
     '<div class="hp-cta">Every result, day by day \u2192</div>'+
     '</div>';}
 async function renderPicks(){
-  const list=document.getElementById("list");list.innerHTML='<div class="empty">Loading picks&hellip; <span style="opacity:.6">(first load after idle can take ~30s)</span></div>';
+  const list=document.getElementById("list");list.innerHTML=skeletonHTML(4);
   let rec=null;try{rec=await getJSON("/api/picks/record?view="+(view==="free"?"free":"best")+"&date="+ymd(selected));}catch(e){}
   const recBanner=recordBannerHTML(rec);
   const head30=monthBadgeHTML(rec);
@@ -6821,6 +6831,7 @@ async function renderPicks(){
     let d;try{d=await getJSON("/api/picks/free?date="+ymd(selected));}catch(e){d={picks:[]};}
     if(view!=="free")return;
     let html='<div class="picks-head">\u2b50 Free Picks'+head30+'</div><div class="picks-sub">The day\u2019s four best VALUE plays \u2014 the biggest edges at a real sportsbook price (between \u2212250 and +250), not just the likeliest winners. Spreads for football &amp; hoops, moneylines elsewhere. Results shown as games finish.</div>'+recBanner;
+    if(d.preview&&d.picks&&d.picks.length)html+='<div class="fp-preview">'+llIcon("clock","fp-ic")+'<span><b>Preview.</b> Today\u2019s plays haven\u2019t posted yet, so these are the model\u2019s current best value reads at today\u2019s numbers. Once plays post, Free Picks shows them exactly as posted on Today\u2019s Plays: same number, price and stake.</span></div>';
     if(!d.picks||!d.picks.length)html+='<div class="empty">No games to grade today \u2014 check back when more games are posted.</div>';
     else html+=d.picks.map(p=>pickCardHTML(p,true)).join("");
     html+=discordCtaHTML();
@@ -7526,6 +7537,18 @@ setInterval(()=>{
   if(anyLive)silentReload();   // was reload(): the loader flash collapsed the page and threw you to the top
 },30000);
 setInterval(loadAccuracy,300000);
+// In-app view beacons: the site is one page, so the pageview beacon only ever
+// saw "/". Each view the visitor opens (Today's Plays, Track Record, Player
+// Props, a sport board...) is counted as /v/<view>, and Discord clicks as
+// /e/discord, so the funnel (visit -> plays/record -> Discord) is measurable
+// on /stats. Same privacy rules: our path only, no cookies, no IDs.
+function _llHit(path){try{if(navigator.webdriver)return;var b=JSON.stringify({p:path,r:""});
+  if(navigator.sendBeacon)navigator.sendBeacon('/api/hit',new Blob([b],{type:'text/plain'}));else fetch('/api/hit',{method:'POST',body:b,keepalive:true});}catch(e){}}
+(function(){var last="";setInterval(function(){try{var v=(typeof view!=="undefined"?view:"")+(view==="sport"&&typeof sport!=="undefined"?"/"+sport:"");
+  if(document.getElementById("home")&&document.getElementById("home").classList.contains("show"))v="home";
+  if(detailId)v="game/"+((typeof sport!=="undefined")?sport:"");
+  if(v&&v!==last){last=v;_llHit("/v/"+v);}}catch(e){}},1500);
+  document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href*="discord.gg"],a[href*="discord.com/invite"]');if(a)_llHit("/e/discord");},true);})();
 /* ===== Slate search/filter — self-contained; filters the visible slate by player/team name ===== */
 (function(){
   var q="";
@@ -7795,7 +7818,7 @@ setInterval(loadAccuracy,300000);
 
 
 </script>
-<script src="/ll-enhance.js?v=36"></script>
+<script src="/ll-enhance.js?v=37"></script>
 <script src="/ll-stocks.js?v=1"></script>
 
 <script id="tdeep-js">

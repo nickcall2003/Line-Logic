@@ -330,6 +330,8 @@
   function build(){
     if(built||!document.body)return;built=true;
     var fab=document.createElement("button");
+    (function(){var tm=null;window.addEventListener("scroll",function(){var f=document.getElementById("ll-chat-fab");if(!f||f.classList.contains("open"))return;
+      f.classList.add("ll-scrolling");clearTimeout(tm);tm=setTimeout(function(){f.classList.remove("ll-scrolling");},900);},{passive:true});})();
     fab.id="ll-chat-fab";fab.type="button";fab.setAttribute("aria-label","Ask the assistant");fab.innerHTML="\uD83D\uDCAC";
     var pop=document.createElement("div");pop.id="ll-chat-pop";pop.className="ch-pop";pop.style.display="none";
     pop.innerHTML='<div class="ch-pop-head"><span>\uD83C\uDFAF Assistant</span>'+
