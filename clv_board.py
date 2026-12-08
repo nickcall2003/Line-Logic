@@ -383,3 +383,75 @@ def caution(db_factory, sport, market, edge, gap_pts=None):
         if held:
             return why
     return None
+
+
+# ---------- edge reliability ----------
+# Does a stated edge show up in results? For every graded moneyline read with a
+# model probability and the price it was read at: group by the edge the model
+# claimed (probability points over the price's implied probability) and compare
+# with what happened (win rate minus that implied probability), with a 95%
+# interval and the share of the stated edge that was realised. Spreads: the
+# model's gap to the opening line against the cover rate at -110.
+REL_ML_BANDS = ((0, 2, "0-2"), (2, 4, "2-4"), (4, 6, "4-6"), (6, 8, "6-8"), (8, 100, "8+"))
+REL_SP_BANDS = ((0, 1, "0-1"), (1, 2, "1-2"), (2, 4, "2-4"), (4, 7, "4-7"), (7, 99, "7+"))
+_REL = {"t": 0.0, "data": None}
+
+
+def reliability(db_factory):
+    import math
+    if _REL["data"] is not None and time.time() - _REL["t"] < TTL:
+        return _REL["data"]
+    from models import ATSResult, PickResult
+    out = {"moneyline": {}, "spread": {}}
+    with db_factory() as db:
+        for r in db.query(PickResult).filter(PickResult.prob.isnot(None), PickResult.taken_odds.isnot(None)).all():
+            imp = _imp(r.taken_odds)
+            if imp is None or r.actual in (None, "", "push", "void", "canceled"):
+                continue
+            edge = 100.0 * (float(r.prob) - imp)
+            if edge < 0:
+                continue
+            lab = next(l for lo, hi, l in REL_ML_BANDS if lo <= edge < hi) if edge < 100 else "8+"
+            dec = (1 + r.taken_odds / 100) if r.taken_odds > 0 else (1 + 100 / abs(r.taken_odds))
+            for key in ("all", r.sport):
+                b = out["moneyline"].setdefault(key, {}).setdefault(lab, [0, 0, 0.0, 0.0, 0.0])
+                b[0] += 1
+                b[1] += bool(r.correct)
+                b[2] += edge
+                b[3] += imp
+                b[4] += (dec - 1) if r.correct else -1.0
+        for r in db.query(ATSResult).all():
+            if r.result == "push" or r.model_margin is None or r.open_spread is None:
+                continue
+            gap = abs(float(r.model_margin) + float(r.open_spread))
+            lab = next((l for lo, hi, l in REL_SP_BANDS if lo <= gap < hi), "7+")
+            for key in ("all", r.sport):
+                b = out["spread"].setdefault(key, {}).setdefault(lab, [0, 0])
+                b[0] += 1
+                b[1] += bool(r.covered)
+
+    def fin_ml(b):
+        n, w, se, si, u = b
+        p, imp, st = w / n, si / n, se / n
+        half = 196 * math.sqrt(max(p * (1 - p), 1e-9) / n)
+        real = 100 * p - 100 * imp
+        return {"n": n, "stated": round(st, 2), "win_pct": round(100 * p, 1), "implied_pct": round(100 * imp, 1),
+                "realised": round(real, 2), "lo": round(real - half, 2), "hi": round(real + half, 2),
+                "ratio": round(real / st, 2) if st > 0.25 else None, "roi_pct": round(100 * u / n, 1)}
+
+    def fin_sp(b):
+        n, w = b
+        p = w / n
+        half = 196 * math.sqrt(max(p * (1 - p), 1e-9) / n)
+        return {"n": n, "cover_pct": round(100 * p, 1), "lo": round(100 * p - half, 1), "hi": round(100 * p + half, 1),
+                "roi_pct": round(100 * (w * (100 / 110) - (n - w)) / n, 1)}
+    res = {"moneyline": {k: {lab: fin_ml(v[lab]) for _, _, lab in REL_ML_BANDS if lab in v and v[lab][0] >= 10}
+                         for k, v in out["moneyline"].items()},
+           "spread": {k: {lab: fin_sp(v[lab]) for _, _, lab in REL_SP_BANDS if lab in v and v[lab][0] >= 10}
+                      for k, v in out["spread"].items()},
+           "how": ("Moneyline: every graded read with a model probability and the price it was read at. Stated edge = "
+                   "model probability minus the price's implied probability (percentage points); realised edge = win rate "
+                   "minus that implied probability, with a 95% interval. Spread: the model's gap to the opening line "
+                   "against how often it covered (52.4% breaks even at -110).")}
+    _REL.update(t=time.time(), data=res)
+    return res

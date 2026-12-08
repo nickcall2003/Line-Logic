@@ -1497,6 +1497,16 @@ except Exception as _trk_err:
     print(f"[startup] tracker router not loaded: {_trk_err}")
 
 
+@app.get("/api/edge/reliability")
+def edge_reliability_api():
+    """Stated edge vs realised edge, by edge size and sport (clv_board.reliability)."""
+    import clv_board
+    try:
+        return clv_board.reliability(SessionLocal)
+    except Exception as e:
+        return JSONResponse({"error": str(e)[:200]}, status_code=500)
+
+
 @app.get("/api/clv/board")
 def clv_board_api(days: int = 0):
     """Every model lean against the closing line, by sport, market and edge size
