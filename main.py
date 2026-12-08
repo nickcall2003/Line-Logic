@@ -4633,7 +4633,23 @@ def _play_caution(p):
         sp = p.get("sport")
         if p.get("kind") == "spread":
             gap = (p.get("ats") or {}).get("edge_pts")
-            return clv_board.caution(SessionLocal, sp, "spread", gap, gap_pts=gap)
+            why = clv_board.caution(SessionLocal, sp, "spread", gap, gap_pts=gap)
+            if why or gap is None:
+                return why
+            # Stakes follow results: if spread reads this far off the line have
+            # covered under break-even (52.4% at -110) over 100+ games, half stake.
+            rel = clv_board.reliability(SessionLocal).get("spread", {})
+            g = abs(float(gap))
+            lab = next((l for lo, hi, l in clv_board.REL_SP_BANDS if lo <= g < hi), "7+")
+            for key in (sp, "all"):
+                b = (rel.get(key) or {}).get(lab)
+                if b and b["n"] >= 100:
+                    if b["cover_pct"] < 52.4:
+                        nm = "" if key == "all" else f"{str(sp).upper()} "
+                        return (f"{nm}spread reads {lab} points off the line have covered {b['cover_pct']}% "
+                                f"({b['n']} games), under the 52.4% it takes to profit at -110")
+                    break
+            return None
         if p.get("kind") == "draw":
             return None
         return clv_board.caution(SessionLocal, sp, "moneyline", p.get("edge_pct"))

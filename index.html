@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=67">
+<link rel="stylesheet" href="/app.css?v=68">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -3621,7 +3621,7 @@ function _postedRecHTML(d){
            :'First plays grading today';
   return '<div class="chart-card pr-card"><div class="chart-h">Posted plays <span>since '+esc2(r.since||"")+' \u00b7 locked before the game, graded at the posted price</span></div>'+
     '<div class="pr-line">'+body+(r.beat_close_pct!=null?' \u00b7 beat the close <b>'+r.beat_close_pct+'%</b> ('+r.clv_n+')':'')+'</div>'+
-    '<div id="rec-curve"></div><div id="rec-split"></div><div id="rec-clv"></div><div id="rec-rel"></div>'+
+    '<div id="rec-curve"></div><div id="rec-split"></div><div id="rec-clv"></div><div id="rec-rel"></div>'+gradeRulesHTML()+
     '<a class="hh-atsbtn" onclick="openPlays()">See today\u2019s plays \u203a</a>'+
     '<a class="hh-atsbtn" onclick="openVerify()" style="margin-top:8px">Every play is locked once it posts \u203a</a></div>'+
     (setTimeout(function(){fillCurve("rec-curve",100,false,0);fillSplits("rec-split");fillClv("rec-clv");fillRel("rec-rel");},30),'');}
@@ -3635,7 +3635,8 @@ function relHTML(d){if(!d||d.error)return "";
   var src=d[_relMk]||{},sps=Object.keys(src).filter(function(k){return Object.keys(src[k]).length;});
   if(sps.indexOf(_relSp)<0)_relSp="all";
   var rows=src[_relSp]||{},sg=function(x){return (x>=0?"+":"")+x;};
-  var tabs='<div class="sx-tabs">'+[["moneyline","Moneylines"],["spread","Spreads"]].map(function(t){return '<button class="'+(_relMk===t[0]?"on":"")+'" onclick="setRel(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>'+
+  if(_relMk==="calibration")return calHTML(d);
+  var tabs='<div class="sx-tabs">'+[["moneyline","Moneylines"],["spread","Spreads"],["calibration","Calibration"]].map(function(t){return '<button class="'+(_relMk===t[0]?"on":"")+'" onclick="setRel(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>'+
     '<div class="sx-tabs rel-sp">'+sps.sort(function(a,b){return a==="all"?-1:b==="all"?1:0;}).map(function(k){return '<button class="'+(_relSp===k?"on":"")+'" onclick="setRel(null,\''+k+'\')">'+esc2(lab(k))+'</button>';}).join("")+'</div>';
   var body;
   if(_relMk==="moneyline"){
@@ -3652,6 +3653,29 @@ function relHTML(d){if(!d||d.error)return "";
     '<div class="cl-lead">Does a bigger stated edge actually win more? Every graded read, grouped by the edge the model claimed, against what happened. <b>Kept</b> is the share of the stated edge that showed up in results.</div>'+
     tabs+(body||'<div class="cl-note">Not enough graded reads yet.</div>')+
     '<div class="sx-note">'+esc2(d.how||"")+' These are all of the model\u2019s reads, not just posted plays; the posted-plays record is above.</div></div>';}
+function calHTML(d){
+  var lab=function(k){return k==="all"?"All sports":((typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||String(k).toUpperCase());};
+  var cal=d.calibration||{},sps=Object.keys(cal);if(sps.indexOf(_relSp)<0)_relSp="all";
+  var tabs='<div class="sx-tabs">'+[["moneyline","Moneylines"],["spread","Spreads"],["calibration","Calibration"]].map(function(t){return '<button class="'+(_relMk===t[0]?"on":"")+'" onclick="setRel(\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>'+
+    '<div class="sx-tabs rel-sp">'+sps.sort(function(a,b){return a==="all"?-1:b==="all"?1:0;}).map(function(k){return '<button class="'+(_relSp===k?"on":"")+'" onclick="setRel(null,\''+k+'\')">'+esc2(lab(k))+'</button>';}).join("")+'</div>';
+  var c=cal[_relSp];
+  var body=!c?'<div class="cl-note">Not enough graded picks yet.</div>':
+    '<div class="cal-sum"><span>Brier <b>'+c.brier+'</b> on '+c.n.toLocaleString()+' picks</span>'+(c.brier_market_priced!=null?'<span>Same '+c.priced_n.toLocaleString()+' priced games: model <b>'+c.brier_model_priced+'</b> \u00b7 market <b>'+c.brier_market_priced+'</b> '+(c.brier_model_priced<c.brier_market_priced?'<i class="pos">model sharper</i>':'<i class="neg">market sharper</i>')+'</span>':'')+'</div>'+
+    '<div class="sx-row rel-row sx-head"><span>Model said</span><span>Picks</span><span>Actually won</span><span>95% range</span><span></span></div>'+
+    c.rows.map(function(r){var ok=r.lo<=r.predicted&&r.predicted<=r.hi;return '<div class="sx-row rel-row"><span>'+r.bucket+'<em>avg '+r.predicted+'%</em></span><span>'+r.n.toLocaleString()+'</span>'+
+      '<span class="'+(ok?"pos":"neg")+'">'+r.actual+'%</span><span>'+r.lo+'\u2013'+r.hi+'%</span><span>'+(ok?'\u2713':(r.actual<r.predicted?'over-confident':'under-confident'))+'</span></div>';}).join("");
+  return '<div class="cl-wrap"><div class="cl-h">Edge reliability</div>'+
+    '<div class="cl-lead">Are the model\u2019s probabilities honest? When it says 60%, does it win about 60%?</div>'+tabs+body+
+    '<div class="sx-note">'+esc2(d.calibration_how||"")+'</div></div>';}
+function gradeRulesHTML(){
+  return '<div class="cl-wrap gr-wrap"><div class="cl-h">How we grade</div><ul class="gr-list">'+
+    '<li><b>Every posted play counts.</b> Nothing is removed. Plays lock when posted and can\u2019t be edited; the ledger is sealed daily (Locked Record).</li>'+
+    '<li><b>Posted before the game.</b> Each play shows how long before start it went out. No play posts once a game has started.</li>'+
+    '<li><b>Graded at the posted price and stake.</b> A 1u play at \u2212110 wins 0.91u or loses 1u. Stakes are set by the model (usually 1u, up to 2u; half stake when reads like it have lost to the close).</li>'+
+    '<li><b>Units and ROI.</b> Units = total profit in units. ROI = units won \u00f7 units risked. Pushes and voids return the stake and count as neither.</li>'+
+    '<li><b>Closing line.</b> \u201cBeat the close\u201d = the play\u2019s number was better than the last line before the game.</li>'+
+    '<li><b>Posted plays vs model records.</b> The posted-plays record is the betting record. The model records (every game vs the opening line, every +EV read) measure the model, not bets anyone was told to make.</li>'+
+    '</ul></div>';}
 function fillClv(id){getJSON("/api/clv/board").then(function(d){window._clvData=d;var el=document.getElementById(id);if(el)el.innerHTML=clvHTML(d);}).catch(function(){});}
 function setClvMk(m){_clvMk=m;var el=document.getElementById("rec-clv");if(el&&window._clvData)el.innerHTML=clvHTML(window._clvData);
   if(m==="tennis"&&!window._tenClv)getJSON("/api/tennis/lines?days=365").then(function(p){window._tenClv=p||{};var e2=document.getElementById("rec-clv");if(e2&&window._clvData)e2.innerHTML=clvHTML(window._clvData);}).catch(function(){window._tenClv={};});
@@ -5412,7 +5436,37 @@ function _plCard(p,bank){
     ((!res&&trackable(p.sport)&&(p.side==="home"||p.side==="away"||p.kind==="draw")&&(p.kind!=="spread"||p.line!=null))?(function(){var k=p.sport+"|"+p.ref+"|"+p.kind,mk=p.kind==="spread"?"spread":"moneyline",sd=p.kind==="draw"?"draw":p.side;
       var mine=_trkMine[p.sport+"|"+p.ref+"|"+mk+"|"+sd];
       return '<div class="pl-tail-row"><button class="pl-tail'+(mine?' mine':'')+'" onclick="tailPlay(\''+_attr(k)+'\')">'+(mine?'\u2713 In your tracker':'+ Tail this play')+'</button><span>tracks it for you and grades it automatically</span></div>';})():'')+
+    '<button class="pl-sc-btn" onclick="toggleScore(this)" data-sp="'+_attr(p.sport)+'" data-kind="'+_attr(p.kind)+'" data-prob="'+(p.prob||'')+'" data-price="'+(p.price||'')+'" data-edge="'+(p.edge_pct!=null?p.edge_pct:'')+'" data-line="'+(p.line!=null?p.line:'')+'" data-ml="'+(p.model_line!=null?p.model_line:'')+'">'+llIcon("chart","pl-sc-ic")+'Scorecard</button><div class="pl-sc" hidden></div>'+
   '</div>';}
+function _amToProb(o){o=+o;return o>0?100/(o+100):(-o)/(-o+100);}
+function _probToAm(p){if(!(p>0&&p<1))return null;return p>=0.5?Math.round(-100*p/(1-p)):Math.round(100*(1-p)/p);}
+function toggleScore(btn){var box=btn.nextElementSibling;if(!box)return;
+  if(!box.hidden){box.hidden=true;btn.classList.remove("on");return;}
+  btn.classList.add("on");box.hidden=false;box.innerHTML='<div class="cl-note">Loading\u2026</div>';
+  var go=function(){box.innerHTML=scoreHTML(btn.dataset,window._relData||{});};
+  if(window._relData)go();else getJSON("/api/edge/reliability").then(function(d){window._relData=d||{};go();}).catch(function(){window._relData={};go();});}
+function scoreHTML(d,rel){
+  var sp=d.sp,kind=d.kind,prob=parseFloat(d.prob),price=parseFloat(d.price),edge=parseFloat(d.edge);
+  var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[sp])||String(sp).toUpperCase();
+  var imp=isNaN(price)?null:_amToProb(price),fair=isNaN(prob)?null:_probToAm(prob);
+  var row=function(k,v,sub){return '<div class="sc-row"><span>'+k+'</span><b>'+v+'</b>'+(sub?'<em>'+sub+'</em>':'')+'</div>';};
+  var h='<div class="sc-sec">The numbers</div>'+
+    row('Model probability',isNaN(prob)?'\u2014':(prob*100).toFixed(1)+'%',kind==="spread"?'to cover at this line':'to win')+
+    row('Price',isNaN(price)?'\u2014':fmtOdds(price),imp!=null?'implies '+(imp*100).toFixed(1)+'% (vig included)':'')+
+    row('Edge',isNaN(edge)?'\u2014':'+'+edge+' pts','model probability minus the price\u2019s')+
+    row('Model fair price',fair==null?'\u2014':fmtOdds(fair),'what the model would make this side');
+  if(kind==="spread"&&d.ml!==""&&d.line!==""){var gap=Math.abs(parseFloat(d.line)-parseFloat(d.ml));h+=row('Gap to the line',gap.toFixed(1)+' pts','model line '+_lineTxt(parseFloat(d.ml))+' vs '+_lineTxt(parseFloat(d.line)));}
+  h+='<div class="sc-sec">How reads like this have done</div>';
+  var hist='';
+  if(kind==="spread"&&d.ml!==""&&d.line!==""){var g=Math.abs(parseFloat(d.line)-parseFloat(d.ml));
+    var lb=g<1?"0-1":g<2?"1-2":g<4?"2-4":g<7?"4-7":"7+";
+    [[sp,lab],["all","All sports"]].forEach(function(x){var r=((rel.spread||{})[x[0]]||{})[lb];if(r&&!hist)hist=row(x[1]+', '+lb+' pts off the line',r.cover_pct+'% covered',r.n.toLocaleString()+' games \u00b7 95% range '+r.lo+'\u2013'+r.hi+'% \u00b7 52.4% breaks even');});}
+  else if(!isNaN(edge)){var lb2=edge<2?"0-2":edge<4?"2-4":edge<6?"4-6":edge<8?"6-8":"8+";
+    [[sp,lab],["all","All sports"]].forEach(function(x){var r=((rel.moneyline||{})[x[0]]||{})[lb2];if(r&&!hist)hist=row(x[1]+', '+lb2+' pt edges',(r.realised>=0?'+':'')+r.realised+' pts realised',r.n.toLocaleString()+' reads \u00b7 95% range '+r.lo+' to '+r.hi+' \u00b7 ROI '+(r.roi_pct>=0?'+':'')+r.roi_pct+'%');});}
+  h+=hist||'<div class="cl-note">Not enough graded reads at this size yet.</div>';
+  var c=(rel.calibration||{})[sp];
+  if(c&&c.brier_market_priced!=null)h+=row(lab+' calibration','Brier '+c.brier_model_priced,'market '+c.brier_market_priced+' on the same '+c.priced_n.toLocaleString()+' games (lower is better)');
+  return h+'<div class="sc-foot">History is every graded model read of this kind, not just posted plays. Full tables on Track Record.</div>';}
 function _plPaint(d){
   var list=document.getElementById("list"),bank=_plBank();
   var rec=d.record||{},day=d.day||{};
@@ -6343,7 +6397,7 @@ function renderHome(){
     })
     .map(function(s){return [s.key,s.emoji,s.label,s.blurb];});
   const acc=_accData&&_accData.by_sport||{};
-  const tileHTML=tiles.map(t=>{const a=acc[t[0]];const am=(a&&a.accuracy!=null)?'<div class="acc-mini">'+a.accuracy+'%<span>30d</span></div>':"";
+  const tileHTML=tiles.map(t=>{const a=acc[t[0]];const am=(a&&a.accuracy!=null)?'<div class="acc-mini" title="Straight-up model picks, last 30 days">'+a.accuracy+'%<span>30d'+(a.picks?' \u00b7 '+(a.correct||0)+'\u2013'+(a.picks-(a.correct||0)):'')+'</span></div>':"";
     return '<div class="sport-tile" onclick="setSport(\''+t[0]+'\')">'+am+'<span class="emoji">'+t[1]+'</span><div class="nm">'+t[2]+'</div><div class="sub">'+t[3]+'</div></div>';}).join("");
   const ov=_accData&&_accData.overall;
   document.getElementById("home").innerHTML=

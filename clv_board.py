@@ -420,6 +420,31 @@ def reliability(db_factory):
                 b[2] += edge
                 b[3] += imp
                 b[4] += (dec - 1) if r.correct else -1.0
+        # calibration: every graded straight-up pick with a model probability
+        cal = {}
+        for r in db.query(PickResult).filter(PickResult.prob.isnot(None)).all():
+            if r.actual in (None, "", "push", "void", "canceled"):
+                continue
+            pr = float(r.prob)
+            if not (0.5 <= pr <= 1.0):
+                continue
+            y = 1.0 if r.correct else 0.0
+            imp = _imp(r.taken_odds) if r.taken_odds is not None else None
+            mk = (imp / 1.045) if imp is not None else None      # vig removed at a standard 4.5% margin
+            bk = min(int((pr - 0.5) / 0.05), 7)
+            for key in ("all", r.sport):
+                c = cal.setdefault(key, {"n": 0, "bm": 0.0, "nm": 0, "bk": 0.0, "bb": 0.0, "b": {}})
+                c["n"] += 1
+                c["bm"] += (pr - y) ** 2
+                if mk is not None:
+                    c["nm"] += 1
+                    c["bk"] += (mk - y) ** 2
+                    c["bb"] += (pr - y) ** 2
+                bb = c["b"].setdefault(bk, [0, 0.0, 0])
+                bb[0] += 1
+                bb[1] += pr
+                bb[2] += y
+        out["calibration"] = cal
         for r in db.query(ATSResult).all():
             if r.result == "push" or r.model_margin is None or r.open_spread is None:
                 continue
@@ -453,5 +478,29 @@ def reliability(db_factory):
                    "model probability minus the price's implied probability (percentage points); realised edge = win rate "
                    "minus that implied probability, with a 95% interval. Spread: the model's gap to the opening line "
                    "against how often it covered (52.4% breaks even at -110).")}
+    calib = {}
+    for k, c in out.get("calibration", {}).items():
+        if c["n"] < 50:
+            continue
+        rows = []
+        for bk in sorted(c["b"]):
+            n, sp, sy = c["b"][bk]
+            if n < 10:
+                continue
+            p = sy / n
+            half = 196 * math.sqrt(max(p * (1 - p), 1e-9) / n)
+            lo_b = 50 + 5 * bk
+            rows.append({"bucket": f"{lo_b}-{lo_b + 5}%" if bk < 7 else "85%+", "n": n,
+                         "predicted": round(100 * sp / n, 1), "actual": round(100 * p, 1),
+                         "lo": round(100 * p - half, 1), "hi": round(100 * p + half, 1)})
+        calib[k] = {"n": c["n"], "brier": round(c["bm"] / c["n"], 4), "rows": rows,
+                    "priced_n": c["nm"],
+                    "brier_model_priced": round(c["bb"] / c["nm"], 4) if c["nm"] else None,
+                    "brier_market_priced": round(c["bk"] / c["nm"], 4) if c["nm"] else None}
+    res["calibration"] = calib
+    res["calibration_how"] = ("Every graded straight-up pick with a model win probability, grouped by that probability. "
+                              "A well-calibrated model's 60% picks win about 60% of the time. Brier score = average "
+                              "squared miss (lower is better; always saying 50% scores 0.25). Market = the price's "
+                              "implied probability with the vig removed at a standard 4.5% margin, on the same games.")
     _REL.update(t=time.time(), data=res)
     return res
