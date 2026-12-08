@@ -4182,7 +4182,7 @@ function propsHubHTML(d){
   var recRows=Object.keys(bys).map(function(k){return bys[k];}).filter(function(b){return b.n>=10;}).sort(function(a,b){return b.n-a.n;});
   var cs={};((d.clv&&d.clv.by_stat)||[]).forEach(function(r){cs[String(r.stat).toLowerCase()]=r;});
   var recHTML='<div class="cl-wrap"><div class="cl-h">How the projections have done</div>'+
-    '<div class="cl-lead">Last 60 days, every graded '+_phSport.toUpperCase()+' prop: '+(rec.graded?(rec.wins+'\u2013'+rec.losses+' ('+pct(rec.hit_pct)+') on '+rec.graded.toLocaleString()+' props, average miss '+rec.avg_abs_error):'none graded yet')+'.</div>'+
+    '<div class="cl-lead">Last 60 days, every graded '+_phSport.toUpperCase()+' prop that had a book price: '+(rec.graded?(rec.wins+'\u2013'+rec.losses+' ('+pct(rec.hit_pct)+') on '+rec.graded.toLocaleString()+' props, average miss '+rec.avg_abs_error):'none graded yet')+'.</div>'+
     (recRows.length?'<div class="sx-row ph-rec sx-head"><span>Prop</span><span>Graded</span><span>Hit</span><span>Line moved our way</span></div>'+
       recRows.map(function(b){var c=cs[String(b.label).toLowerCase()];return '<div class="sx-row ph-rec"><span>'+esc2(b.label)+'</span><span>'+b.n.toLocaleString()+'</span><span class="'+(b.hit_pct>=52.4?'pos':'neg')+'">'+pct(b.hit_pct)+'</span><span>'+(c&&c.moved?pct(c.beat_pct)+'<em>'+c.moved+'</em>':'\u2014')+'</span></div>';}).join(""):'')+
     '<div class="sx-note">'+esc2(d.note||'')+' Hit rate needs 52.4% to profit at \u2212110. Closing-line tracking for props started Dec 6, 2026.</div></div>';

@@ -9516,7 +9516,7 @@ def props_board(sport: str = "nba", limit: int = 60):
         out["props"].sort(key=lambda x: -(x["edge_pp"] or -99))
         out["props"] = out["props"][:max(1, min(int(limit), 200))]
         try:
-            out["record"] = PT.prop_record(db, sport, 60)
+            out["record"] = PT.prop_record(db, sport, 60, priced=True)
         except Exception:
             out["record"] = None
         try:

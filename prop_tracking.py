@@ -257,11 +257,15 @@ def grade_props(db, sport, game_ref, actuals, when=None):
 
 
 # ---------- read (the scoreboard) ----------
-def prop_record(db, sport=None, days=30):
-    """How the projection model is doing: hit rate by stat, and overall."""
+def prop_record(db, sport=None, days=30, priced=False):
+    """How the projection model is doing: hit rate by stat, and overall.
+    priced=True keeps only props that had a book price (a real market line),
+    not model-only placeholder lines."""
     since = dt.datetime.now() - dt.timedelta(days=days)
     q = select(PropResult).where(PropResult.settled_date >= since,
                                  PropResult.actual.isnot(None))
+    if priced:
+        q = q.where(PropResult.odds.isnot(None))
     if sport:
         q = q.where(PropResult.sport == sport)
     rows = db.execute(q).scalars().all()
