@@ -4731,6 +4731,20 @@ def _play_pregame_ok(p, now_utc, day=None):
         return True
 
 
+def _play_lead_min(pp):
+    """Minutes between posting and the listed start (CT), or None. Shown on every
+    play so anyone can see it went out before the game, not during it."""
+    try:
+        m = re.match(r"^(\d{1,2}):(\d{2})\s*([AP]M)\s*CT$", str(pp.event_time or "").strip(), re.I)
+        if not m or pp.play_date is None or pp.posted_at is None:
+            return None
+        hh = int(m.group(1)) % 12 + (12 if m.group(3).upper() == "PM" else 0)
+        start_ct = dt.datetime.combine(pp.play_date.date(), dt.time(hh, int(m.group(2))))
+        return int(round((start_ct - (pp.posted_at - dt.timedelta(hours=6))).total_seconds() / 60))
+    except Exception:
+        return None
+
+
 def _post_plays(target, plays):
     """Lock each value play into posted_plays the first time it qualifies."""
     if not plays:
@@ -5778,7 +5792,7 @@ def _gather_plays_uncached(target: dt.date):
     for _key in sports.GENERIC_TEAM_KEYS:
         _sp = sports.get(_key)
         try:
-            _gl = _sp.games(target)
+            _gl = _board_games(_key, target)
             _lock_pregame(_key, _gl)
             _atsmap = _ats_for_unpriced(_key, [x for x in _gl if x.get("status") != "finished"])
             _log_ats_plays(_key, _gl, picks=_atsmap)
@@ -5878,6 +5892,25 @@ def _gather_plays_uncached(target: dt.date):
         print(f"[picks] ufc gather failed: {e}")
     plays.sort(key=lambda p: -p["score_key"])
     return plays
+
+
+def _board_games(key, target):
+    """The exact games the board shows for this sport and day: same injury,
+    rest, neutral-site and market adjustments and the same spread pick. Plays
+    are built from these so a posted side and probability always match the
+    board (Dec 2026: NHL plays came from the raw model while the board showed
+    the adjusted one, so the two could pick opposite teams)."""
+    try:
+        r = team_games(key, target.isoformat())
+        if hasattr(r, "body"):
+            r = json.loads(r.body)
+        if isinstance(r, dict):
+            r = r.get("games") or []
+        if isinstance(r, list) and r:
+            return r
+    except Exception as e:
+        print(f"[picks] {key} board games failed, using raw provider: {e}")
+    return sports.get(key).games(target) or []
 
 
 def _ct_date_of(iso):
@@ -7104,6 +7137,7 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
                         "buy_price": (pp.buy_price if pp.buy_price is not None else
                                       (_ml_buy_to(pp.sport, pp.kind, pp.prob, pp.price) if pp.kind != "spread" else None)),
                         "model_line": pp.model_line, "caution": pp.caution,
+                        "lead_min": _play_lead_min(pp),
                         "result": res, "units": _play_units(pp, res) if res else None})
         allr = db.query(PostedPlay).all()
         w = l = pu = 0

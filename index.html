@@ -5380,7 +5380,7 @@ function _plCard(p,bank){
     ((!res&&(p.buy_line!=null||p.buy_price!=null))?'<div class="pl-buy" title="The worst number this play still clears its minimum edge at. Past it, the edge is gone: pass.">'+llIcon("target","pl-buy-ic")+
       'Playable to <b>'+(p.kind==="spread"&&p.buy_line!=null?_lineTxt(p.buy_line)+' (\u2212110)':(Math.abs(p.buy_price)===100?'EVEN':fmtOdds(p.buy_price)))+'</b><span>past this number, pass</span></div>':'')+
     (p.caution?'<div class="pl-caution">'+llIcon("alert","pl-caution-ic")+'<span><b>Half stake.</b> '+esc2(p.caution)+'. The edge is still there, so it posts, sized down.</span></div>':'')+
-    '<div class="pl-posted">Posted '+posted+' \u00b7 locked, graded at this price'+
+    '<div class="pl-posted">Posted '+posted+(p.lead_min!=null&&p.lead_min>0?' \u00b7 '+(p.lead_min>=60?Math.floor(p.lead_min/60)+'h '+(p.lead_min%60)+'m':p.lead_min+'m')+' before start':'')+' \u00b7 locked, graded at this price'+
       (p.close?(p.closed
         ?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':'')
         :' \u00b7 now '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2197 moving our way</span>':p.beat_close===false?' <span class="pl-clv no">\u2198 moving against</span>':'')):'')+'</div>'+
