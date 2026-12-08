@@ -6566,9 +6566,13 @@ function homeHeroHTML(ov){
     '<a class="hh-playsbtn" onclick="openPlays()">See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;</a>'+
     '<a class="hh-atsbtn" onclick="openATSLog()">Every graded pick &rsaquo;</a>';
   function cell(v,k,cls,key){return '<div class="hh-stat'+(key?' key':'')+'"><div class="hh-v'+(cls?' '+cls:'')+'">'+v+'</div><div class="hh-k">'+k+'</div></div>';}
-  var cells=cell(oU!=null?((oU>=0?'+':'')+oU+'u'):'—','Net units','gold')+
+  // The three headline cells describe the POSTED record when there is one (the
+  // betting record); the model records stay labeled in the rows above.
+  var _pr=window._plRecord&&(window._plRecord.w+window._plRecord.l)>0?window._plRecord:null;
+  if(_pr){oU=_pr.units;roi=_pr.roi_pct;}
+  var cells=cell(oU!=null?((oU>=0?'+':'')+oU+'u'):'—',_pr?'Posted units':'Model units','gold')+
     (clv!=null?cell(clv+'%','Beat the close'+(window._plRecord&&window._plRecord.clv_n?' ('+window._plRecord.clv_n+')':''),'',true):cell(String(SPORTS_META.filter(function(s){return s.active!==false;}).length),'Sports',''))+
-    (roi!=null?cell((roi>=0?'+':'')+roi+'%','ROI',roi>=0?'':'neg'):cell(aw+'–'+al,'All-time',''));
+    (roi!=null?cell((roi>=0?'+':'')+roi+'%',_pr?'Posted ROI':'Model ROI',roi>=0?'':'neg'):cell(aw+'–'+al,'All-time',''));
   return '<div class="hh-hero"><div class="hh-left">'+head+
     '<div class="hh-mini"><span class="hh-m">'+llIcon('eye')+'Every loss shown</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">'+llIcon('trend')+'Beats the closing line</span>':'<span class="hh-m">'+llIcon('clock')+'Posted before tip-off</span>')+'<a class="hh-m hh-ml" onclick="openVerify()">'+llIcon('lock')+'Locked once posted</a></div>'+
     '</div><div class="hh-right">'+

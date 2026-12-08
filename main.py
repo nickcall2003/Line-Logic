@@ -4639,6 +4639,13 @@ def _play_caution(p):
             # Stakes follow results: if spread reads this far off the line have
             # covered under break-even (52.4% at -110) over 100+ games, half stake.
             rel = clv_board.reliability(SessionLocal).get("spread", {})
+            sb = rel.get(sp) or {}
+            n_all = sum(b["n"] for b in sb.values())
+            if n_all >= 200:
+                cov = sum(b["n"] * b["cover_pct"] for b in sb.values()) / n_all
+                if cov < 52.4:
+                    return (f"{str(sp).upper()} spread reads have covered {cov:.1f}% over {n_all} games, under the "
+                            f"52.4% it takes to profit at -110")
             g = abs(float(gap))
             lab = next((l for lo, hi, l in clv_board.REL_SP_BANDS if lo <= g < hi), "7+")
             for key in (sp, "all"):
