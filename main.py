@@ -7421,8 +7421,12 @@ def _writeup_result(sport, ref):
     except Exception:
         fin = "Final."
     u = _play_units(pp, res)
+    if pp.kind == "spread":
+        verb = {"win": "covered", "loss": "didn't cover", "push": "pushed"}[res]
+    else:
+        verb = {"win": "won", "loss": "lost", "push": "was a push"}[res]
     return {"result": res, "label": {"win": "WIN", "loss": "LOSS", "push": "PUSH"}[res],
-            "text": f"{fin} {play['pick']} ({'+' if u >= 0 else ''}{u:.2f}u)."}
+            "text": f"{fin} {play['pick']} {verb} ({'+' if u >= 0 else ''}{u:.2f}u)."}
 
 
 def writeup_payload(sport, ref, refresh=False):

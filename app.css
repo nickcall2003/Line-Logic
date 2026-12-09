@@ -2876,3 +2876,4 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .wu-item-m{font-size:12px;color:var(--muted);margin-top:3px}
 .wu-item-t{font-size:13.5px;color:var(--silver);line-height:1.5;margin-top:7px}
 .pl-wu-btn{border-color:rgba(232,200,122,.75)}
+.wu-n{display:block}

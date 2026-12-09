@@ -66,11 +66,16 @@ def _get(url, params=None, ttl=1800):
     return d
 
 
+_WARN: list = []
+
+
 def _safe(fn, *a, **k):
     try:
         return fn(*a, **k)
     except Exception as e:
-        print(f"[writeup] {getattr(fn, '__name__', fn)} failed: {str(e)[:160]}")
+        msg = f"{getattr(fn, '__name__', fn)}: {str(e)[:160]}"
+        print(f"[writeup] {msg}")
+        _WARN.append(msg)
         return None
 
 
@@ -173,7 +178,16 @@ def parse_summary(s):
 
 
 def schedule(sport, team_id, exclude_ref):
-    d = _get(f"https://site.api.espn.com/apis/site/v2/sports/{LEAGUE[sport]}/teams/{team_id}/schedule", ttl=1800)
+    d = None
+    for host in ("site.web.api.espn.com", "site.api.espn.com"):
+        try:
+            d = _get(f"https://{host}/apis/site/v2/sports/{LEAGUE[sport]}/teams/{team_id}/schedule", ttl=1800)
+            if d and d.get("events"):
+                break
+        except Exception as e:
+            _WARN.append(f"schedule {host}: {str(e)[:120]}")
+    if not d:
+        raise ValueError("no schedule")
     done, nxt = [], []
     for e in d.get("events") or []:
         if str(e.get("id")) == str(exclude_ref):
@@ -223,8 +237,13 @@ def core_stats(sport, team_id, season):
         for x in cat.get("stats") or []:
             nm = x.get("name")
             if nm and nm not in out:
+                rk = x.get("rank")
+                # ESPN ranks some stats over every NCAA team it lists (rank 400+);
+                # a "405th nationally" reads wrong next to 365 D1 teams, so those go unranked
+                if sport in COLLEGE and isinstance(rk, int) and rk > 365:
+                    rk = None
                 out[nm] = {"v": x.get("displayValue"), "num": _num(x.get("value")),
-                           "rank": x.get("rank"), "rd": x.get("rankDisplayValue")}
+                           "rank": rk, "rd": x.get("rankDisplayValue")}
     return out
 
 
@@ -597,6 +616,7 @@ def build(sport, ref, play, g, snap, rel, db_factory):
     """Assemble the writeup payload. `play` is the posted play (dict) or None,
     `g` the model's game read, `snap` the odds snapshot (dict) or None, `rel`
     clv_board.reliability() output."""
+    del _WARN[:]
     S = parse_summary(summary(sport, ref))
     season = S.get("season")
     tv = torvik() if sport == "ncaab" else None
@@ -921,6 +941,7 @@ def build(sport, ref, play, g, snap, rel, db_factory):
     return {"sport": sport, "ref": str(ref), "head": head, "pick": _pick_box(play) if play else None,
             "sections": sections, "teaser": teaser[:320],
             "generated_at": dt.datetime.utcnow().isoformat() + "Z", "pregame": S["state"] == "pre",
+            "warnings": list(_WARN),
             "sources": ["ESPN (schedule, team and player stats, odds, BPI)"] +
                        (["Bart Torvik (adjusted efficiency)"] if tv else []) +
                        ["Line Logic model, line history and graded results"]}
@@ -981,10 +1002,10 @@ def get(sport, ref, ctx, refresh=False, max_age=1200):
             return st
     play, g, snap, rel, dbf = ctx(sport, ref)
     d = build(sport, ref, play, g, snap, rel, dbf)
-    if d.get("pregame") or not st:
-        save(d)
-    elif st:
-        st["frozen"] = True
+    if d.get("pregame") or not st or not st.get("pregame"):
+        save(d)                      # pregame builds, and post-game rebuilds of post-game builds
+    else:
+        st["frozen"] = True          # a pregame version exists: it stays the record
         return st
     d["frozen"] = False
     return d
@@ -995,7 +1016,7 @@ def render(d, result=None):
     """HTML fragment for the site and the public page (classes wu-*)."""
     hd = d["head"]
     A, H = hd["away"], hd["home"]
-    nm = lambda t: (f"<span class='wu-rk'>{t['rank']}</span> " if t.get("rank") else "") + _e(t["name"])
+    nm = lambda t: "<span class='wu-n'>" + (f"<span class='wu-rk'>No. {t['rank']}</span> " if t.get("rank") else "") + _e(t["name"]) + "</span>"
     out = ["<article class='wu'>"]
     out.append("<header class='wu-hd'>"
                f"<div class='wu-teams'><div class='wu-t'>{nm(A)}<em>{_e(A.get('record') or '')}</em></div>"
@@ -1057,7 +1078,8 @@ CSS = """
 .wu-t{font-family:"Archivo",sans-serif;font-weight:800;font-size:18px;color:var(--ink);line-height:1.2;display:flex;flex-direction:column;gap:2px}
 .wu-t:last-child{text-align:right;align-items:flex-end}
 .wu-t em{font-style:normal;font-family:"Space Mono",monospace;font-size:12px;color:var(--muted);font-weight:400}
-.wu-rk{font-family:"Space Mono",monospace;font-size:11px;color:var(--muted);vertical-align:middle}
+.wu-rk{font-family:"Space Mono",monospace;font-size:11px;color:var(--clay-bright);vertical-align:middle;margin-right:2px}
+.wu-n{display:block}
 .wu-at{font-family:"Space Mono",monospace;color:var(--muted-2);font-size:12px}
 .wu-meta{margin-top:10px;font-size:12.5px;color:var(--muted);line-height:1.45}
 .wu-result{border-radius:12px;padding:11px 14px;background:var(--panel);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
