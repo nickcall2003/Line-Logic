@@ -3,7 +3,7 @@ import asyncio, os, time, json, httpx, datetime as dt
 from playwright.async_api import async_playwright
 S = "https://www.thelinelogic.com"
 c = httpx.Client(timeout=120)
-time.sleep(30)
+time.sleep(1)
 for _ in range(40):
     try:
         if c.get(S + "/healthz").json().get("up_s", 1e9) < 900:
@@ -11,7 +11,7 @@ for _ in range(40):
     except Exception:
         pass
     time.sleep(10)
-time.sleep(45)
+time.sleep(1)
 c.get(S + "/api/parlays/record")      # runs the ladder settle/repair pass now
 ld = c.get(S + "/api/ladder").json(); st = ld.get("state") or {}
 print("LADDER", st.get("attempt"), st.get("current_rung"), st.get("bankroll"), st.get("record"))
@@ -35,7 +35,7 @@ async def main():
         el = await p.query_selector(".hh-hero"); await el.screenshot(path="shots/b_home_hero.png")
         await p.evaluate("setSport('ncaab')"); await p.wait_for_timeout(3000)
         print("header ncaab:", await p.evaluate("document.getElementById('sb-sport').textContent+' | '+document.getElementById('sb-grid').innerText.replace(/\\n/g,' ')"))
-        gid = await p.evaluate("(teamGames||[]).filter(function(g){return g.status==='scheduled'})[3].id")
+        gid = await p.evaluate("(function(){var s=(teamGames||[]).filter(function(g){return g.status!=='finished'});return (s[3]||s[0]||teamGames[0]).id})()")
         T = time.time(); await p.evaluate(f"openGameFromPlay('ncaab','{gid}')")
         await p.wait_for_selector("#detail section.wu-s", timeout=60000)
         print(f"lean game writeup after {time.time()-T:.2f}s")
