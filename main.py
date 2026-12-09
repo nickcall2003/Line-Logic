@@ -7665,8 +7665,15 @@ def _writeups_today_rows(day=None):
 @app.get("/api/writeups/today")
 def writeups_today(date: str | None = None):
     day = dt.date.fromisoformat(date) if date else None
+    others = []
+    if day is None:
+        try:
+            import seo_pages as _seo
+            others = [r for r in _seo._previews() if r["kind"] != "play"]
+        except Exception as e:
+            print(f"[writeups] previews: {e}")
     return JSONResponse({"date": (day or (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()).isoformat(),
-                         "writeups": _writeups_today_rows(day)}, headers={"Cache-Control": "no-store"})
+                         "writeups": _writeups_today_rows(day), "others": others}, headers={"Cache-Control": "no-store"})
 
 
 _WU_LAST = {"t": 0.0}
@@ -7755,6 +7762,52 @@ def _gamepage_warm_once(max_builds=14):
     return built
 
 
+_OG_DIR = "/data/og" if os.path.isdir("/data") else os.path.join(os.path.dirname(os.path.abspath(__file__)), ".og")
+
+
+@app.get("/og/{sport}/{ref}.png", include_in_schema=False)
+def og_preview(sport: str, ref: str):
+    """The link-preview image for a game's preview page: both teams in their
+    colors, the headline, and the play, lean or pass. Cached per writeup build."""
+    import writeups as W
+    import share_cards
+    from fastapi.responses import FileResponse, RedirectResponse
+    if sport not in W.LEAGUE or not re.match(r"^[0-9A-Za-z_-]{1,40}$", ref or ""):
+        return RedirectResponse("/og-image.png")
+    st = W.load(sport, ref)
+    if st is None:
+        try:
+            st = writeup_payload(sport, ref)
+        except Exception:
+            st = None
+    if not st or not st.get("head"):
+        return RedirectResponse("/og-image.png")
+    key = re.sub(r"\W", "", str(st.get("generated_at") or ""))[:14]
+    os.makedirs(_OG_DIR, exist_ok=True)
+    path = os.path.join(_OG_DIR, f"{sport}_{ref}_{key}.png")
+    hdrs = {"Cache-Control": "public, max-age=3600"}
+    if os.path.exists(path):
+        return FileResponse(path, media_type="image/png", headers=hdrs)
+    hd, pk = st["head"], st.get("pick") or {}
+    kind = "pass" if pk.get("pass") else "lean" if pk.get("lean") else ("play" if pk.get("pick") else None)
+    try:
+        png = share_cards.render_preview_og({
+            "sport_label": str(W.SPORT_NAME.get(sport, sport)).upper() if sport not in ("nba", "nfl", "nhl", "wnba") else sport.upper(),
+            "away": hd.get("away"), "home": hd.get("home"), "neutral": hd.get("neutral"),
+            "when": hd.get("start_ct"), "headline": hd.get("headline"), "kind": kind,
+            "pick": pk.get("pick"), "price": pk.get("price"), "prob": pk.get("prob"),
+            "model_line": pk.get("model_line"), "stake": pk.get("stake"), "spread": pk.get("kind") == "spread"})
+    except Exception as e:
+        print(f"[og] {sport}/{ref}: {e}")
+        return RedirectResponse("/og-image.png")
+    try:
+        with open(path, "wb") as f:
+            f.write(png)
+    except Exception:
+        pass
+    return Response(content=png, media_type="image/png", headers=hdrs)
+
+
 def _gamepage_warmer():
     time.sleep(240)
     while True:
@@ -7762,6 +7815,13 @@ def _gamepage_warmer():
             _gamepage_warm_once()
         except Exception as e:
             print(f"[gamepage] warm failed: {e}")
+        try:
+            import seo_pages as _seo
+            n = _seo.indexnow_ping(_seo.preview_urls())
+            if n:
+                print(f"[indexnow] submitted {n} new urls")
+        except Exception as e:
+            print(f"[indexnow] {e}")
         try:
             _settle_ladder()
         except Exception as e:

@@ -956,3 +956,135 @@ if __name__ == "__main__":
     })
     open("/tmp/recap_card.png", "wb").write(rb)
     print("wrote /tmp/pick_card.png and /tmp/recap_card.png")
+
+
+# ── GAME PREVIEW (link preview, 1200x630) ────────────────────────────────────
+def _hex(c, default=(90, 80, 60)):
+    try:
+        c = str(c or "").lstrip("#")
+        return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) if len(c) == 6 else default
+    except Exception:
+        return default
+
+
+def _wrap(draw, text, font, max_w, max_lines=2):
+    words, lines, cur = str(text or "").split(), [], ""
+    for w_ in words:
+        t = (cur + " " + w_).strip()
+        if _tw(draw, t, font)[0] <= max_w:
+            cur = t
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w_
+            if len(lines) == max_lines:
+                break
+    if cur and len(lines) < max_lines:
+        lines.append(cur)
+    if len(lines) == max_lines and " ".join(lines) != " ".join(words):
+        while lines[-1] and _tw(draw, lines[-1] + "…", font)[0] > max_w:
+            lines[-1] = lines[-1][:-1]
+        lines[-1] = lines[-1].rstrip() + "…"
+    return lines
+
+
+def render_preview_og(d: dict) -> bytes:
+    """Link-preview image for a game writeup (what shows when the page is shared
+    to iMessage, Discord, X or Facebook): both teams in their colors with their
+    logos, the writeup's headline, and the play, lean or pass with its numbers.
+    d: sport_label, away{name,short,logo,ui,record}, home{...}, neutral, when,
+       headline, kind ('play'|'lean'|'pass'|None), pick, price, prob, model_line,
+       stake."""
+    OW, OH, S2 = 1200, 630, 2
+    img = Image.new("RGB", (OW * S2, OH * S2), BG)
+    ca, ch = _hex((d.get("away") or {}).get("ui")), _hex((d.get("home") or {}).get("ui"))
+    # two-color wash: away from the left, home from the right, charcoal in the middle
+    wash = Image.new("RGB", (OW * S2, 1), BG)
+    for x in range(OW * S2):
+        f = x / (OW * S2)
+        if f < 0.5:
+            a = max(0.0, 0.62 - f * 1.3)
+            c = ca
+        else:
+            a = max(0.0, (f - 0.5) * 1.3 - 0.03)
+            c = ch
+        wash.putpixel((x, 0), tuple(int(BG[i] * (1 - a) + c[i] * a * 0.75) for i in range(3)))
+    img.paste(wash.resize((OW * S2, OH * S2)), (0, 0))
+    draw = ImageDraw.Draw(img)
+    pad = 54 * S2
+    # brand row
+    _text(draw, (pad, 40 * S2), "LINE LOGIC", _font("cond", 34 * S2), TEXT)
+    lab = (d.get("sport_label") or "").upper()
+    if lab:
+        pf = _font("bold", 22 * S2)
+        tw_, _ = _tw(draw, lab, pf)
+        x0 = pad + _tw(draw, "LINE LOGIC", _font("cond", 34 * S2))[0] + 22 * S2
+        _panel(draw, (x0, 42 * S2, x0 + tw_ + 30 * S2, 80 * S2), radius=19 * S2, fill=PANEL_HI, outline=GOLD, width=2 * S2)
+        _text(draw, (x0 + 15 * S2, 49 * S2), lab, pf, GOLD_HI)
+    when = d.get("when") or ""
+    if when:
+        wf = _font("reg", 24 * S2)
+        _text(draw, (OW * S2 - pad - _tw(draw, when, wf)[0], 48 * S2), when, wf, (220, 220, 224))
+    # teams
+    ty, lsz = 112 * S2, 150 * S2
+
+    def team(t, cx, right=False):
+        t = t or {}
+        lg = _fetch_photo(t.get("logo")) if t.get("logo") else None
+        if lg is not None:
+            lg.thumbnail((lsz, lsz), Image.LANCZOS)
+            img.paste(lg, (int(cx - lg.width / 2), int(ty + (lsz - lg.height) / 2)), lg)
+        else:
+            r = lsz // 2
+            draw.ellipse((cx - r, ty, cx + r, ty + 2 * r), fill=_hex(t.get("ui")), outline=TEXT, width=3 * S2)
+            ab = (t.get("abbr") or t.get("short") or "?")[:4]
+            _center(draw, cx, ty + r - 30 * S2, ab, _font("cond", 52 * S2), TEXT)
+        nm = t.get("short") or t.get("name") or ""
+        nf = _fit(draw, nm, "cond", 40 * S2, 360 * S2, min_size=24)
+        _center(draw, cx, ty + lsz + 12 * S2, nm, nf, TEXT)
+        if t.get("record"):
+            _center(draw, cx, ty + lsz + 62 * S2, str(t["record"]), _font("mono", 24 * S2), (200, 200, 206))
+    team(d.get("away"), int(OW * S2 * 0.22))
+    team(d.get("home"), int(OW * S2 * 0.78))
+    _center(draw, OW * S2 // 2, ty + lsz // 2 - 30 * S2, "vs" if d.get("neutral") else "@", _font("cond", 56 * S2), GOLD_HI)
+    # headline
+    hl = d.get("headline") or ""
+    hy = 372 * S2
+    if hl:
+        hf = _font("cond", 44 * S2)
+        for i, ln in enumerate(_wrap(draw, hl, hf, OW * S2 - 2 * pad, 2)):
+            _center(draw, OW * S2 // 2, hy + i * 52 * S2, ln, hf, TEXT)
+    # the play band
+    by = 498 * S2
+    kind = d.get("kind")
+    tag = {"play": "OUR PLAY", "lean": "MODEL LEAN · NOT A POSTED PLAY", "pass": "THE MODEL PASSES"}.get(kind)
+    _panel(draw, (pad, by, OW * S2 - pad, by + 96 * S2), radius=22 * S2, fill=(16, 15, 11),
+           outline=GOLD if kind == "play" else LINE, width=2 * S2)
+    if tag and d.get("pick"):
+        _text(draw, (pad + 26 * S2, by + 14 * S2), tag, _font("bold", 20 * S2), GOLD if kind == "play" else MUTED)
+        pk = str(d["pick"]) + (f"  {d['price']}" if d.get("price") and kind != "pass" else "")
+        _text(draw, (pad + 26 * S2, by + 42 * S2), pk, _fit(draw, pk, "cond", 40 * S2, OW * S2 - 2 * pad - 52 * S2, min_size=24), TEXT)
+        bits = []
+        if d.get("prob") is not None:
+            try:
+                bits.append(f"{round(float(d['prob']) * 100)}% to {'cover' if d.get('spread') else 'win'}")
+            except Exception:
+                pass
+        if d.get("model_line") is not None:
+            try:
+                ml = float(d["model_line"])
+                bits.append("model line " + ("PK" if abs(ml) < 0.05 else f"{ml:+g}"))
+            except Exception:
+                pass
+        if d.get("stake") and kind == "play":
+            bits.append(f"{float(d['stake']):g}u")
+        if bits:
+            bf = _font("bold", 20 * S2)
+            t_ = "  ·  ".join(bits)
+            _text(draw, (OW * S2 - pad - 26 * S2 - _tw(draw, t_, bf)[0], by + 14 * S2), t_, bf, GOLD_HI)
+    else:
+        _center(draw, OW * S2 // 2, by + 30 * S2, "Full model breakdown · thelinelogic.com", _font("bold", 30 * S2), GOLD_HI)
+    img = img.resize((OW, OH), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()

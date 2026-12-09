@@ -3003,3 +3003,7 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .rs-filters .pcc-pills:last-child{flex-wrap:wrap;overflow:visible}
 .lp-diag{font-size:12px;line-height:1.55;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:9px 12px;margin:10px 0}
 .lp-diag b{color:var(--silver)}
+.wu-sp{margin:14px 0 6px;font-family:"Space Mono",monospace;font-size:10.5px;letter-spacing:.08em;color:var(--muted)}
+.wu-other .wu-item-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 9px}
+.pv-tag{font:700 10px/1 "Space Mono",monospace;text-transform:uppercase;letter-spacing:.06em;padding:4px 7px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+.pv-tag.t-lean{color:var(--clay-bright);border-color:rgba(232,176,75,.45)}

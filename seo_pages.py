@@ -110,7 +110,7 @@ _SPORT_BLURB = {
 
 
 def _nav():
-    items = []
+    items = ['<a href="/picks">Game Previews</a>']
     for s in _SPORTS:
         items.append(f'<a href="/{_PRED_SLUG[s]}">{_NAV_LABEL[s]} Predictions</a>')
     for s in _PROP_SPORTS:
@@ -121,7 +121,7 @@ def _nav():
     return '<nav class="xnav">' + "".join(items) + "</nav>"
 
 
-def _shell(*, title, desc, canonical, h1, body_html, jsonld, data_sport="", data_scope=""):
+def _shell(*, title, desc, canonical, h1, body_html, jsonld, data_sport="", data_scope="", og_image=None):
     """Wrap page content in the full HTML document with SEO head + shared chrome."""
     return f"""<!doctype html><html lang="en"><head>
 <meta charset="utf-8">
@@ -135,12 +135,12 @@ def _shell(*, title, desc, canonical, h1, body_html, jsonld, data_sport="", data
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
 <meta property="og:url" content="{canonical}">
-<meta property="og:image" content="{OG_IMG}">
+<meta property="og:image" content="{og_image or OG_IMG}">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{title}">
 <meta name="twitter:description" content="{desc}">
-<meta name="twitter:image" content="{OG_IMG}">
+<meta name="twitter:image" content="{og_image or OG_IMG}">
 <link rel="icon" href="/favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -206,6 +206,8 @@ ul{{margin:0 0 16px;padding-left:20px;color:#D4D3CC}}li{{margin:6px 0}}
   <div class="links">
     {''.join(f'<a href="/{_PRED_SLUG[s]}">{l} predictions</a>' for s,l in _SPORTS.items())}
     {''.join(f'<a href="/{s}-player-props">{_SPORTS[s]} props</a>' for s in _PROP_SPORTS)}
+    <a href="/picks">Today's game previews</a>
+    {''.join(f'<a href="/picks/{s}">{_WU_LAB[s]} previews</a>' for s in _WU_LIST)}
     <a href="/weekly-recap">This week</a>
     <a href="/model-track-record">Track record</a>
     <a href="/how-it-works">How it works</a>
@@ -373,6 +375,7 @@ def _predictions_page(sport):
 <p>The numbers above come straight from the graded results. There's no cherry-picking: wins and losses both count. Posted plays are the betting record; the model record grades every game the model rated, so you can see how the model itself is doing. That's the whole point of Line Logic — receipts, not hype.</p>
 <h2>Today's {lab} picks</h2>
 <p>The full {lab} slate, with each game's model line, the market comparison and the suggested wager, lives on the board. <a href="/#{sport}">Open today's {lab} board →</a></p>
+{_sport_previews_block(sport, lab)}
 <h2>{lab} questions</h2>
 <div class="faq">
   {''.join(f'<div class="q">{q}</div><p>{a}</p>' for q,a in qas)}
@@ -380,6 +383,20 @@ def _predictions_page(sport):
 </section>"""
     return _shell(title=title, desc=desc, canonical=canon, h1=h1, body_html=body,
                   jsonld=jsonld, data_sport=sport, data_scope="sport")
+
+
+def _sport_previews_block(sport, lab):
+    if sport not in _WU_LIST:
+        return ""
+    try:
+        rows = _previews(sport)
+    except Exception:
+        rows = []
+    if not rows:
+        return ""
+    return (_PV_CSS + f"<h2>Today's {lab} game previews</h2><p>Every game on today's {lab} board, broken down by the model: "
+            "form, efficiency, the market and an honest verdict.</p>" + _preview_list_html(rows, limit=20)
+            + f'<p><a href="/picks/{sport}">Every {lab} preview today ›</a></p>')
 
 
 def _props_page(sport):
@@ -705,15 +722,99 @@ def _slug(x):
     return re.sub(r"[^a-z0-9]+", "-", str(x or "").lower()).strip("-")
 
 
+def _ct_date(iso):
+    try:
+        return _dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(
+            _dt.timezone(_dt.timedelta(hours=-6))).date()
+    except Exception:
+        return None
+
+
 def writeup_url(sport, ref, head=None):
     tail = ""
     if head:
         try:
-            day = str(head.get("start") or "")[:10]
+            d = _ct_date(head.get("start"))
+            day = d.isoformat() if d else str(head.get("start") or "")[:10]
             tail = "/" + _slug(f"{head['away']['short']} vs {head['home']['short']} prediction {day}")
         except Exception:
             tail = ""
     return f"/picks/{sport}/{ref}{tail}"
+
+
+# sports whose games all get a preview page (the boards the warmer keeps built)
+_WU_LIST = ("ncaab", "nba", "nfl", "ncaaf", "nhl")
+_WU_LAB = {"ncaab": "College Basketball", "nba": "NBA", "nfl": "NFL", "ncaaf": "College Football", "nhl": "NHL"}
+
+
+def _pick_kind(d, posted=None):
+    pk = (d or {}).get("pick") or {}
+    if pk.get("pass"):
+        return "pass"
+    if pk.get("lean"):
+        return "lean"
+    if pk.get("pick"):
+        return "play"
+    return "play" if posted else None
+
+
+def _previews(sport=None, day=None):
+    """Today's games that have (or will get) a preview page, posted plays first,
+    then by start time. Built from the boards the site already keeps warm."""
+    import main as _m
+    import writeups as W
+    day = day or _m._ct_today().isoformat()
+    try:
+        posted = {(r["sport"], str(r["ref"])) for r in _m._writeups_today_rows()}
+    except Exception:
+        posted = set()
+    out = []
+    for sp in ([sport] if sport else _WU_LIST):
+        try:
+            gs = _m.team_games(sp, day)
+        except Exception:
+            gs = []
+        for g in (gs if isinstance(gs, list) else []):
+            ref = str(g.get("id") or "")
+            if not ref:
+                continue
+            st = W.load(sp, ref)
+            hd = (st or {}).get("head") or {"away": {"short": (g.get("away") or {}).get("short") or (g.get("away") or {}).get("name")},
+                                            "home": {"short": (g.get("home") or {}).get("short") or (g.get("home") or {}).get("name")},
+                                            "start": g.get("start_ts")}
+            pk = (st or {}).get("pick") or {}
+            kind = "play" if (sp, ref) in posted else _pick_kind(st)
+            out.append({"sport": sp, "ref": ref, "url": writeup_url(sp, ref, hd),
+                        "away": hd["away"].get("short") or "", "home": hd["home"].get("short") or "",
+                        "neutral": bool(hd.get("neutral") or g.get("neutral")),
+                        "time": g.get("event_time") or "", "start": g.get("start_ts") or "", "status": g.get("status"),
+                        "headline": hd.get("headline"), "teaser": (st or {}).get("teaser"), "kind": kind,
+                        "pick": pk.get("pick"), "ready": bool(st)})
+    out.sort(key=lambda x: (0 if x["kind"] == "play" else 1, x["start"] or "", x["away"]))
+    return out
+
+
+def _preview_list_html(rows, limit=None, with_sport=False):
+    tag = {"play": ("Our play", "t-play"), "lean": ("Model lean", "t-lean"), "pass": ("Model passes", "t-pass")}
+    items = []
+    for r in rows[:limit] if limit else rows:
+        tg = tag.get(r["kind"], ("Preview", "t-prev"))
+        sub = " · ".join(x for x in [_WU_LAB.get(r["sport"]) if with_sport else "", r["time"],
+                                     {"live": "Live", "finished": "Final"}.get(r["status"] or "", "")] if x)
+        items.append(f'<li><a href="{r["url"]}"><span class="pv-tag {tg[1]}">{tg[0]}</span>'
+                     f'<b>{_e(r["away"])} {"vs" if r["neutral"] else "@"} {_e(r["home"])}</b>'
+                     f'<span class="pv-sub">{_e(sub)}</span>'
+                     + (f'<em>{_e(r["headline"])}</em>' if r.get("headline") else "") + "</a></li>")
+    return '<ul class="pv-list">' + "".join(items) + "</ul>" if items else ""
+
+
+_PV_CSS = ('<style>.pv-list{list-style:none;padding:0;margin:10px 0 18px;display:flex;flex-direction:column;gap:8px}'
+           '.pv-list a{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;background:var(--panel);border:1px solid var(--line);'
+           'border-radius:12px;padding:11px 13px;color:var(--ink);text-decoration:none}.pv-list a:hover{border-color:var(--gold)}'
+           '.pv-list b{font-size:15.5px}.pv-sub{font-size:12.5px;color:var(--muted)}.pv-list em{flex-basis:100%;font-style:normal;color:#C7C9C4;font-size:13.5px;line-height:1.45}'
+           '.pv-tag{font:700 10.5px/1 "Space Mono",monospace;text-transform:uppercase;letter-spacing:.06em;padding:4px 7px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}'
+           '.pv-tag.t-play{color:#16130b;background:var(--gold);border-color:var(--gold)}.pv-tag.t-lean{color:var(--clay-bright);border-color:rgba(232,176,75,.45)}'
+           '.crumbs{font-size:12.5px;color:var(--muted);margin:0 0 10px}.crumbs a{color:var(--muted)}</style>')
 
 
 def _writeup_page(sport, ref):
@@ -730,48 +831,112 @@ def _writeup_page(sport, ref):
             _dt.timezone(_dt.timedelta(hours=-6))).strftime("%b %-d, %Y")
     except Exception:
         pass
-    pk = (d.get("pick") or {}).get("pick")
-    title = f"{a['short']} vs {h['short']} Prediction & Pick — {day} | Line Logic"
-    desc = ((f"Our pick: {pk}. " if pk else "") + (d.get("teaser") or ""))[:300].replace('"', "'")
+    pkd = d.get("pick") or {}
+    pk = pkd.get("pick")
+    kind = _pick_kind(d)
+    vs = "vs" if hd.get("neutral") else "at"
+    if kind == "play":
+        title = f"{a['short']} vs {h['short']} Prediction & Pick — {day} | Line Logic"
+        lead_desc = f"Our pick: {pk} ({pkd.get('price')}). "
+        lede = ("An automated, data-driven breakdown of a play Line Logic posted before the game: what the model sees, "
+                "where it disagrees with the market, and the case for the other side. Graded at the posted number, win or lose.")
+    elif kind == "lean":
+        title = f"{a['short']} vs {h['short']} Prediction, Odds & Model Lean — {day} | Line Logic"
+        lead_desc = f"Model lean, not a posted play: {pk}. "
+        lede = ("Our model's full read on this game: form, efficiency, the market and where the model leans. "
+                "It isn't a posted play (those need a real edge at a real price before the game), so it carries no stake.")
+    else:
+        title = f"{a['short']} vs {h['short']} Prediction & Odds — {day} | Line Logic"
+        lead_desc = "The model passes at this number. " if kind == "pass" else ""
+        lede = ("Our model's full read on this game: form, efficiency and the market. "
+                + ("The raw projection leans one way, but the calibrated edge doesn't clear the bar at this price, so the model passes."
+                   if kind == "pass" else ""))
+    desc = (lead_desc + (d.get("teaser") or ""))[:300].replace('"', "'")
     canon = BASE + writeup_url(sport, ref, hd)
-    jsonld = json.dumps({"@context": "https://schema.org", "@type": "Article",
-                         "headline": f"{a['name']} vs {h['name']} prediction and pick, {day}",
-                         "datePublished": d.get("generated_at"), "dateModified": d.get("generated_at"),
-                         "author": {"@type": "Organization", "name": "Line Logic"},
-                         "publisher": {"@type": "Organization", "name": "Line Logic"},
-                         "mainEntityOfPage": canon})
-    body = ("<style>" + W.CSS + "</style>" +
-            '<p class="lede">An automated, data-driven breakdown of a play Line Logic posted before the game: '
-            'what the model sees, where it disagrees with the market, and the case for the other side.</p>' +
-            d["html"] +
+    ver = re.sub(r"\W", "", str(d.get("generated_at") or ""))[:14]
+    og = f"{BASE}/og/{sport}/{ref}.png?v={ver}"
+    lab = _WU_LAB.get(sport) or str(W.SPORT_NAME.get(sport, sport)).title()
+    graph = [
+        {"@type": "Article", "headline": f"{a['name']} vs {h['name']} prediction{' and pick' if kind == 'play' else ''}, {day}",
+         "description": desc, "image": og, "datePublished": d.get("generated_at"), "dateModified": d.get("generated_at"),
+         "author": {"@type": "Organization", "name": "Line Logic", "url": BASE},
+         "publisher": {"@type": "Organization", "name": "Line Logic", "url": BASE}, "mainEntityOfPage": canon},
+        {"@type": "SportsEvent", "name": f"{a['name']} {vs} {h['name']}", "startDate": hd.get("start"),
+         "sport": lab, "eventStatus": "https://schema.org/EventScheduled",
+         "awayTeam": {"@type": "SportsTeam", "name": a["name"]}, "homeTeam": {"@type": "SportsTeam", "name": h["name"]},
+         **({"location": {"@type": "Place", "name": hd["venue"], **({"address": hd["city"]} if hd.get("city") else {})}} if hd.get("venue") else {})},
+        {"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Line Logic", "item": BASE + "/"},
+            {"@type": "ListItem", "position": 2, "name": "Game previews", "item": BASE + "/picks"},
+            {"@type": "ListItem", "position": 3, "name": f"{lab} previews", "item": f"{BASE}/picks/{sport}"},
+            {"@type": "ListItem", "position": 4, "name": f"{a['short']} vs {h['short']}", "item": canon}]},
+    ]
+    jsonld = json.dumps({"@context": "https://schema.org", "@graph": graph})
+    more = ""
+    try:
+        others = [r for r in _previews(sport) if r["ref"] != str(ref)]
+        if others:
+            more = (f'<h2>More {_e(lab)} previews today</h2>' + _preview_list_html(others, limit=14)
+                    + f'<p><a href="/picks/{sport}">Every {_e(lab)} game today ›</a></p>')
+    except Exception as e:
+        print(f"[seo] more previews: {e}")
+    body = (_PV_CSS + "<style>" + W.CSS + "</style>" +
+            f'<nav class="crumbs"><a href="/picks">Game previews</a> › <a href="/picks/{sport}">{_e(lab)}</a></nav>'
+            f'<p class="lede">{_e(lede)}</p>' + d["html"] +
             '<div class="cta" style="margin-top:22px"><a class="btn p" href="/#plays">See today\u2019s plays \u2192</a>'
-            '<a class="btn s" href="/picks">More writeups</a>'
-            '<a class="btn s" href="' + DISCORD + '" rel="nofollow">Get plays in Discord</a></div>')
+            '<a class="btn s" href="/#record">The full track record</a>'
+            '<a class="btn s" href="' + DISCORD + '" rel="nofollow">Get plays in Discord</a></div>' + more)
     return _shell(title=title, desc=desc, canonical=canon,
                   h1=f"{a['short']} vs {h['short']} prediction, {day}", body_html=body, jsonld=jsonld,
-                  data_sport=sport, data_scope="writeup")
+                  data_sport=sport, data_scope="writeup", og_image=og)
 
 
-def _picks_index():
-    from main import _writeups_today_rows
-    rows = _writeups_today_rows()
-    items = "".join(
-        f'<li><a href="/picks/{r["sport"]}/{r["ref"]}"><b>{_e(r["match"] or r["pick"])}</b></a>'
-        f'<span> · {r["sport"].upper()} · {_e(r["pick"])}</span>'
-        + (f'<p>{_e(r["teaser"])}</p>' if r.get("teaser") else "") + "</li>"
-        for r in rows)
-    body = ('<p class="lede">Every play we post comes with a full, automated breakdown: team form, stats and '
-            'national ranks, where the model disagrees with the market, and the honest case for the other side.</p>'
-            + (f'<ul class="wu-index">{items}</ul>' if items else
-               '<p class="rempty">No plays posted yet today. They post through the morning, each with its writeup.</p>')
-            + '<style>.wu-index{list-style:none;padding:0;display:flex;flex-direction:column;gap:12px}'
-              '.wu-index li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}'
-              '.wu-index a{color:var(--ink);text-decoration:none}.wu-index span{color:var(--muted);font-size:13px}'
-              '.wu-index p{margin:6px 0 0;color:var(--muted);font-size:13.5px;line-height:1.5}</style>')
-    return _shell(title="Today's Picks & Game Writeups | Line Logic", desc="Automated, data-driven writeups for every play Line Logic posts today.",
-                  canonical=BASE + "/picks", h1="Today's picks, explained", body_html=body,
-                  jsonld=json.dumps({"@context": "https://schema.org", "@type": "CollectionPage", "name": "Today's picks"}),
-                  data_scope="writeups")
+def _picks_index(sport=None):
+    import main as _m
+    day = _m._ct_today()
+    rows = _previews(sport)
+    when = day.strftime("%A, %b %-d")
+    if sport:
+        lab = _WU_LAB.get(sport, sport.upper())
+        title = f"{lab} Predictions & Game Previews Today ({day.strftime('%b %-d')}) | Line Logic"
+        desc = f"Every {lab} game today, previewed by a transparent model: form, efficiency, the market line and the model's play, lean or pass."
+        h1 = f"{lab} game previews, {when}"
+        lede = (f"Every {lab} game on today's board gets a full, automated breakdown: both teams' form and efficiency, "
+                "where the model disagrees with the market, and an honest verdict. Posted plays are graded at their number in public.")
+        body = lede and f'<p class="lede">{_e(lede)}</p>'
+        body += _preview_list_html(rows) if rows else '<p class="rempty">No games on today\u2019s board yet.</p>'
+        crumbs = [{"@type": "ListItem", "position": 1, "name": "Line Logic", "item": BASE + "/"},
+                  {"@type": "ListItem", "position": 2, "name": "Game previews", "item": BASE + "/picks"},
+                  {"@type": "ListItem", "position": 3, "name": f"{lab} previews", "item": f"{BASE}/picks/{sport}"}]
+        canon = f"{BASE}/picks/{sport}"
+    else:
+        title = f"Today's Picks & Game Previews ({day.strftime('%b %-d')}) | Line Logic"
+        desc = "Every game on today's board previewed by a transparent model, starting with the plays Line Logic posted. Graded in public, win or lose."
+        h1 = f"Today's picks and game previews, {when}"
+        body = ('<p class="lede">Every play we post comes with a full, automated breakdown, and so does every other game on the board: '
+                'team form and national ranks, where the model disagrees with the market, and the honest case for the other side.</p>')
+        plays = [r for r in rows if r["kind"] == "play"]
+        if plays:
+            body += "<h2>Our plays today</h2>" + _preview_list_html(plays, with_sport=True)
+        for sp in _WU_LIST:
+            rs = [r for r in rows if r["sport"] == sp and r["kind"] != "play"]
+            if rs:
+                body += (f'<h2>{_e(_WU_LAB[sp])} previews</h2>' + _preview_list_html(rs, limit=12)
+                         + (f'<p><a href="/picks/{sp}">All {len(rs) + sum(1 for r in plays if r["sport"] == sp)} {_e(_WU_LAB[sp])} games ›</a></p>'))
+        if not rows:
+            body += '<p class="rempty">No games on today\u2019s boards yet. Previews post as lines open.</p>'
+        crumbs = [{"@type": "ListItem", "position": 1, "name": "Line Logic", "item": BASE + "/"},
+                  {"@type": "ListItem", "position": 2, "name": "Game previews", "item": BASE + "/picks"}]
+        canon = BASE + "/picks"
+    jsonld = json.dumps({"@context": "https://schema.org", "@graph": [
+        {"@type": "CollectionPage", "name": h1, "url": canon},
+        {"@type": "ItemList", "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": BASE + r["url"]}
+                                                  for i, r in enumerate(rows[:100])]},
+        {"@type": "BreadcrumbList", "itemListElement": crumbs}]})
+    body = _PV_CSS + body + ('<div class="cta" style="margin-top:18px"><a class="btn p" href="/#plays">Today\u2019s plays \u2192</a>'
+                             '<a class="btn s" href="/#record">Track record</a></div>')
+    return _shell(title=title, desc=desc, canonical=canon, h1=h1, body_html=body, jsonld=jsonld,
+                  data_sport=sport or "", data_scope="writeups")
 
 
 def _e(x):
@@ -782,6 +947,60 @@ def _e(x):
 @router.get("/picks", include_in_schema=False)
 def _picks():
     return HTMLResponse(content=_picks_index(), headers={"Cache-Control": "public, max-age=120"})
+
+
+@router.get("/picks/{sport}", include_in_schema=False)
+def _picks_sport(sport: str):
+    if sport not in _WU_LIST:
+        return HTMLResponse(content=_picks_index(), status_code=404)
+    return HTMLResponse(content=_picks_index(sport), headers={"Cache-Control": "public, max-age=120"})
+
+
+# ---- IndexNow: tell Bing (and the engines that share it) about new pages ------
+INDEXNOW_KEY = "8f3c1a6e2b9d4f70a5c7e1d3b6f9a248"
+_IN_SENT = ("/data/indexnow_sent.json" if __import__("os").path.isdir("/data")
+            else __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), ".indexnow_sent.json"))
+
+
+@router.get(f"/{INDEXNOW_KEY}.txt", include_in_schema=False)
+def _indexnow_key():
+    return Response(content=INDEXNOW_KEY, media_type="text/plain")
+
+
+def indexnow_ping(urls):
+    """Submit URLs we haven't sent before (IndexNow: Bing, Yandex, Seznam, Naver).
+    Best-effort; returns how many were sent."""
+    try:
+        sent = set(json.load(open(_IN_SENT)))
+    except Exception:
+        sent = set()
+    new = [u for u in dict.fromkeys(urls) if u and u not in sent][:500]
+    if not new:
+        return 0
+    try:
+        import httpx
+        r = httpx.post("https://api.indexnow.org/indexnow", timeout=15, json={
+            "host": "www.thelinelogic.com", "key": INDEXNOW_KEY,
+            "keyLocation": f"{BASE}/{INDEXNOW_KEY}.txt", "urlList": new})
+        if r.status_code in (200, 202):
+            sent.update(new)
+            keep = list(sent)[-5000:]
+            json.dump(keep, open(_IN_SENT, "w"))
+            return len(new)
+        print(f"[indexnow] {r.status_code} {r.text[:120]}")
+    except Exception as e:
+        print(f"[indexnow] {e}")
+    return 0
+
+
+def preview_urls():
+    """Absolute URLs of today's preview pages and hubs (for IndexNow)."""
+    out = [BASE + "/picks"] + [f"{BASE}/picks/{sp}" for sp in _WU_LIST]
+    try:
+        out += [BASE + r["url"] for r in _previews() if r["ready"]]
+    except Exception as e:
+        print(f"[seo] preview urls: {e}")
+    return out
 
 
 @router.get("/picks/{sport}/{ref}", include_in_schema=False)
@@ -807,20 +1026,36 @@ def _sitemap():
     urls += [BASE + "/weekly-recap", BASE + "/model-track-record",
              BASE + "/how-it-works", BASE + "/portal"]
     urls.append(BASE + "/picks")
+    urls += [f"{BASE}/picks/{sp}" for sp in _WU_LIST]
+    lastmod = {}
     try:
+        import os as _os
+        import time as _time
         import writeups as _W
-        from main import _writeups_today_rows
-        for r in _writeups_today_rows():
-            st = _W.load(r["sport"], r["ref"])
-            urls.append(BASE + writeup_url(r["sport"], r["ref"], (st or {}).get("head")))
+        cut = _time.time() - 5 * 86400
+        for fn in _os.listdir(_W._STORE):
+            fp = _os.path.join(_W._STORE, fn)
+            if not fn.endswith(".json") or _os.path.getmtime(fp) < cut:
+                continue
+            try:
+                st = json.load(open(fp))
+            except Exception:
+                continue
+            if not st.get("head") or not st.get("sport") or not st.get("ref"):
+                continue
+            u = BASE + writeup_url(st["sport"], st["ref"], st["head"])
+            urls.append(u)
+            lastmod[u] = str(st.get("generated_at") or "")[:10]
     except Exception as e:
         print(f"[seo] sitemap writeups: {e}")
+    urls = list(dict.fromkeys(urls))
     body = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
         + "".join(
-            f"<url><loc>{u}</loc><changefreq>daily</changefreq>"
-            f"<priority>{'1.0' if u.endswith('/') else '0.8'}</priority></url>"
+            f"<url><loc>{u}</loc>" + (f"<lastmod>{lastmod[u]}</lastmod>" if lastmod.get(u) else "")
+            + f"<changefreq>{'hourly' if '/picks' in u and u not in lastmod else 'daily'}</changefreq>"
+            f"<priority>{'1.0' if u.endswith('/') else '0.7' if u in lastmod else '0.8'}</priority></url>"
             for u in urls
         )
         + "</urlset>"

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=81">
+<link rel="stylesheet" href="/app.css?v=82">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -4554,12 +4554,21 @@ function openWriteups(){var list=_wuShell("Writeups");
   try{history.replaceState(null,"","#writeups");}catch(e){}
   list.innerHTML=skeletonHTML(3);
   getJSON("/api/writeups/today").then(function(d){if(view!=="writeup")return;var ws=(d&&d.writeups)||[];
-    var head='<div class="wu-intro"><h2>Today’s writeups</h2><p>Every team-sport play we post gets a full breakdown: both teams’ form, stats and national ranks, where the model disagrees with the market, and the honest case for the other side. Built automatically from the data, locked when the game starts.</p></div>';
-    if(!ws.length){list.innerHTML=head+'<div class="empty">No plays posted yet today. Writeups appear as plays post.</div>';return;}
-    list.innerHTML=head+ws.map(function(w){return '<a class="wu-item" onclick="openWriteup(\''+_attr(w.sport)+'\',\''+_attr(w.ref)+'\')">'+
+    var head='<div class="wu-intro"><h2>Today’s plays, written up</h2><p>Every team-sport play we post gets a full breakdown: both teams’ form, stats and national ranks, where the model disagrees with the market, and the honest case for the other side. Built automatically from the data, locked when the game starts.</p></div>';
+    var os_=(d&&d.others)||[];
+    var plays=ws.length?ws.map(function(w){return '<a class="wu-item" onclick="openWriteup(\''+_attr(w.sport)+'\',\''+_attr(w.ref)+'\')">'+
       '<div class="wu-item-h"><b>'+esc2(w.pick)+'</b> <span>'+esc2(fmtOdds(w.price))+' · '+esc2(String(w.sport).toUpperCase())+'</span></div>'+
       '<div class="wu-item-m">'+esc2(w.match||"")+(w.start_ct?' · '+esc2(w.start_ct):'')+'</div>'+
-      (w.teaser?'<div class="wu-item-t">'+esc2(w.teaser)+'</div>':'<div class="wu-item-t">Building the writeup… open it to build it now.</div>')+'</a>';}).join("");})
+      (w.teaser?'<div class="wu-item-t">'+esc2(w.teaser)+'</div>':'<div class="wu-item-t">Building the writeup… open it to build it now.</div>')+'</a>';}).join(""):
+      '<div class="empty">No plays posted yet today. Writeups appear as plays post.</div>';
+    var TG={lean:["Model lean","t-lean"],pass:["Model passes","t-pass"]};
+    var rest="";
+    if(os_.length){var bySp={};os_.forEach(function(r){(bySp[r.sport]=bySp[r.sport]||[]).push(r);});
+      rest='<div class="wu-intro" style="margin-top:18px"><h2>Every other game</h2><p>No posted play, but every game on the board still gets the model\u2019s full read: the lean, or why it passes.</p></div>'+
+        Object.keys(bySp).map(function(sp){return '<div class="wu-sp">'+esc2((SPORT_LABEL[sp]||sp).toUpperCase())+' · '+bySp[sp].length+'</div>'+bySp[sp].map(function(r){var t=TG[r.kind]||["Preview","t-prev"];
+          return '<a class="wu-item wu-other" onclick="openWriteup(\''+_attr(r.sport)+'\',\''+_attr(r.ref)+'\')"><div class="wu-item-h"><span class="pv-tag '+t[1]+'">'+t[0]+'</span><b>'+esc2(r.away)+(r.neutral?' vs ':' @ ')+esc2(r.home)+'</b> <span>'+esc2(r.time||"")+'</span></div>'+
+            (r.headline?'<div class="wu-item-t">'+esc2(r.headline)+'</div>':'')+'</a>';}).join("");}).join("");}
+    list.innerHTML=head+plays+rest;})
   .catch(function(){list.innerHTML='<div class="empty">Couldn’t load writeups right now.</div>';});}
 function openPropsHub(sp){if(sp)_phSport=sp;view="propshub";if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
