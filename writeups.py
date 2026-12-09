@@ -679,11 +679,13 @@ def analytics(T):
     fga, fgm, tpa, tpm = n("avgFieldGoalsAttempted"), n("avgFieldGoalsMade"), n("avgThreePointFieldGoalsAttempted"), n("avgThreePointFieldGoalsMade")
     fta, poss, to = n("avgFreeThrowsAttempted"), n("avgEstimatedPossessions"), n("avgTotalTurnovers") or n("avgTurnovers")
     out = {}
+    # ESPN's ranks for these two don't hold up (a 0.96 points-per-possession
+    # team ranked 3rd), so the values are shown without them
     if poss:
-        out["poss"] = (round(poss, 1), rk("avgEstimatedPossessions"))
+        out["poss"] = (round(poss, 1), None)
     ppp = n("pointsPerEstimatedPossessions")
     if ppp:
-        out["ppp"] = (round(ppp, 3), rk("pointsPerEstimatedPossessions"))
+        out["ppp"] = (round(ppp, 3), None)
     if fga and fgm is not None and tpm is not None:
         out["efg"] = round(100 * (fgm + 0.5 * tpm) / fga, 1)
     if fga and tpa:
@@ -743,11 +745,11 @@ def _recap_text(sport, T, R, ref):
     nm = T["short"]
     nk = f"The {T['nick']}" if T.get("nick") and T.get("nick") != nm else nm
     won = g["won"]
+    res = "win" if won else "loss"
     head = _v(ref, 11 + int(T["id"] or 0) % 5,
-              f"Last time out, {nm} {'beat' if won else 'lost to'} {g['opp_short']} {g['us']}-{g['them']}",
-              f"{nm} {'took care of' if won else 'fell to'} {g['opp_short']} {g['us']}-{g['them']} in {vb(T, 'its', 'their')} last game",
-              f"Most recently: {_an(str(g['us']))} {g['us']}-{g['them']} {'win over' if won else 'loss to'} {g['opp_short']}")
-    head += {"home": " at home", "away": " on the road", "neutral": " on a neutral floor"}.get(g["site"], "") + "."
+              f"Inside that {g['us']}-{g['them']} {res} to {g['opp_short']}:" if not won else f"Inside that {g['us']}-{g['them']} win over {g['opp_short']}:",
+              f"The box score from the {g['opp_short']} {res}:",
+              f"That {res} against {g['opp_short']}, by the numbers:")
     h1, oh1 = R["half"]
     if h1 is not None and oh1 is not None and sport in BASKETBALL:
         if h1 > oh1 and not won:
@@ -835,7 +837,12 @@ def _style_para(A, H, g, total_mkt):
         return ""
     ra, rh = a["poss"][1], h["poss"][1]
     tempo = ""
-    if ra and rh:
+    pa_, ph_ = a["poss"][0], h["poss"][0]
+    if abs(pa_ - ph_) >= 5:
+        fast, slow = (A, H) if pa_ > ph_ else (H, A)
+        tempo = (f" That's a {abs(pa_ - ph_):.0f}-possession gap in tempo: {fast['short']} {vb(fast, 'wants', 'want')} to run, "
+                 f"{slow['short']} {vb(slow, 'wants', 'want')} to grind, and whoever sets the pace has the edge.")
+    elif ra and rh:
         if ra <= 100 and rh <= 100:
             tempo = " Both like to run, so expect plenty of possessions."
         elif ra >= 265 and rh >= 265:
@@ -1411,7 +1418,7 @@ def _ruler_svg(r):
     W, X0, X1 = 640, 24, 616
     x = lambda v: X0 + (v - lo) / (hi - lo) * (X1 - X0)
     col = r.get("color") or "#c9a86a"
-    out = [f"<svg class='wu-ruler' viewBox='0 0 {W} 112' role='img' aria-label='Spread number line'>"]
+    out = [f"<svg class='wu-ruler' viewBox='0 0 {W} 136' role='img' aria-label='Spread number line'>"]
     if r.get("buy") is not None:
         out.append(f"<rect x='{x(r['buy']):.1f}' y='48' width='{X1 - x(r['buy']):.1f}' height='14' rx='3' class='wu-rz-ok'/>")
         out.append(f"<rect x='{X0}' y='48' width='{x(r['buy']) - X0:.1f}' height='14' rx='3' class='wu-rz-no'/>")
@@ -1425,10 +1432,9 @@ def _ruler_svg(r):
     if r.get("now") is not None and abs(r["now"] - r["posted"]) >= 0.25:
         marks.append(("Now", r["now"], "now"))
     marks.sort(key=lambda m: m[1])
-    for n, (lab, v, kind) in enumerate(marks):
+    rows = {26: [], 104: [], 128: []}          # label baselines: above the line, below, further below
+    for lab, v, kind in marks:
         xv = x(v)
-        up = n % 2 == 0
-        ty = 26 if up else 98
         if kind == "model":
             out.append(f"<path d='M{xv:.1f},43 l9,12 l-9,12 l-9,-12 z' fill='{col}' stroke='rgba(0,0,0,.4)'/>")
         elif kind == "posted":
@@ -1437,7 +1443,13 @@ def _ruler_svg(r):
             out.append(f"<line x1='{xv:.1f}' x2='{xv:.1f}' y1='40' y2='70' class='wu-rb'/>")
         else:
             out.append(f"<line x1='{xv:.1f}' x2='{xv:.1f}' y1='44' y2='66' class='wu-rn'/>")
-        anchor = "start" if xv < 130 else ("end" if xv > W - 130 else "middle")
+        txt = f"{lab} {_ln(v)}"
+        wdt = 11.5 * len(txt)
+        anchor = "start" if xv < wdt / 2 + 10 else ("end" if xv > W - wdt / 2 - 10 else "middle")
+        x0 = xv if anchor == "start" else (xv - wdt if anchor == "end" else xv - wdt / 2)
+        pref = (26, 104, 128) if kind in ("model", "posted") else (104, 26, 128)
+        ty = next((r_ for r_ in pref if all(x0 + wdt + 12 < a_ or x0 > b_ + 12 for a_, b_ in rows[r_])), 128)
+        rows[ty].append((x0, x0 + wdt))
         out.append(f"<text x='{xv:.1f}' y='{ty}' text-anchor='{anchor}' class='wu-rt'><tspan class='wu-rtk'>{_e(lab)}</tspan> {_e(_ln(v))}</text>")
     out.append("</svg>")
     return "".join(out)
@@ -1512,7 +1524,7 @@ def render(d, result=None):
                 out.append("<div class='wu-trow'>" + side(r.get("away"), r.get("away_rank"), cA, r.get("better") == "away")
                            + f"<div class='wu-tl'>{_e(r['label'])}</div>"
                            + side(r.get("home"), r.get("home_rank"), cH, r.get("better") == "home").replace("wu-tb'", "wu-tb r'") + "</div>")
-            out.append("</div><div class='wu-note'>Bars show national rank (longer is higher; for possessions, faster). "
+            out.append("</div><div class='wu-note'>Bars show national rank (longer is better). "
                        "Ranks from ESPN; efficiency from Torvik. Bold: the better number.</div>")
         if s.get("form"):
             out.append("<div class='wu-form'><span class='wu-form-k'>Last 5</span>" + "".join(
