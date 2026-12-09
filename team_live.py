@@ -146,8 +146,16 @@ def _heat(sport, snap, lead, props):
         return []
     per, clock = snap.get("period"), snap.get("clock")
     prog = _progress(sport, per, clock)
-    when = f"{clock} left in the {_period_name(sport, per)}" if (sport in SHAPE and clock and per and int(per) <= SHAPE[sport][0]) \
-        else (f"in {_period_name(sport, per)}" if per else "")
+    det = str(snap.get("detail") or "").lower()
+    if "half" in det and ("halftime" in det or det.startswith("half")):
+        when = "at halftime"
+    elif sport in SHAPE and per and int(per) <= SHAPE[sport][0] and _clock_secs(clock) <= 0:
+        when = f"after the {_period_name(sport, per)}" + (" quarter" if sport in ("nba", "wnba", "wncaab", "nfl", "ncaaf") else
+                                                         " period" if sport == "nhl" else "")
+    elif sport in SHAPE and clock and per and int(per) <= SHAPE[sport][0]:
+        when = f"{clock} left in the {_period_name(sport, per)}"
+    else:
+        when = f"in {_period_name(sport, per)}" if per else ""
     she = sport in WOMEN
     items = []
 
@@ -175,7 +183,7 @@ def _heat(sport, snap, lead, props):
                 if v >= big[0] or (pace and pace >= big[1] and v >= big[2]):
                     ms = _next_milestone(v, big[3])
                     last = _last(a["name"])
-                    txt = f"{a['short']} is on fire: {int(v)} points" + (f" with {when}" if when else "") + "."
+                    txt = f"{a['short']} is on fire: {int(v)} points" + ((f" with {when}" if "left" in when else f" {when}") if when else "") + "."
                     if pace and prog < 0.97 and pace > v:
                         txt += f" On pace for {pace}."
                     add(v / big[1] + 0.6, side, a, "points", v, txt, f"Can {last} get to {ms}?" if ms else None, "pts")
