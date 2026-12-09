@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=82">
+<link rel="stylesheet" href="/app.css?v=83">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -968,7 +968,7 @@ function renderAccuracy(){
       '<span class="sb-rowh">Record</span>'+_recCell(pb.aw,pb.al,pb.ap)+_recCell(pb.w30,pb.l30,pb.p30)+
       '<span class="sb-rowh">Units</span>'+_uCell(pb.au)+_uCell(pb.u30)+
       '<span class="sb-rowh">ROI</span>'+_rCell(pb.ar)+_rCell(pb.r30);
-    var bd0=document.getElementById("acc-badge");if(bd0){bd0.title=pb.lab+": every play posted before its game, graded at the posted price and stake. Tap for the full record.";bd0.onclick=function(){openPcc("P",view==="sport"&&pb.lab!=="Posted plays"?{sport:sport}:null);};bd0.style.cursor="pointer";}
+    var bd0=document.getElementById("acc-badge");if(bd0){bd0.title=pb.lab+": every play we posted, graded at the posted price and stake. Tap for the full record.";bd0.onclick=function(){openPcc("P",view==="sport"&&pb.lab!=="Posted plays"?{sport:sport}:null);};bd0.style.cursor="pointer";}
     return;}
   if(!_accData)return;
   var stat,sportLab;
@@ -3759,7 +3759,7 @@ function calHTML(d){
 function gradeRulesHTML(){
   return '<div class="cl-wrap gr-wrap"><div class="cl-h">How we grade</div><ul class="gr-list">'+
     '<li><b>Every posted play counts.</b> Nothing is removed. Plays lock when posted and can\u2019t be edited; the ledger is sealed daily (Locked Record).</li>'+
-    '<li><b>Posted before the game.</b> Each play shows how long before start it went out. No play posts once a game has started.</li>'+
+    '<li><b>Posted before the game.</b> Each play shows how long before start it went out, and a play can only lock while its game hasn\u2019t started. Before that guard existed, 9 plays from Dec 5\u20137 went out after their start; they stay in the record and their receipts are marked.</li>'+
     '<li><b>Graded at the posted price and stake.</b> A 1u play at \u2212110 wins 0.91u or loses 1u. Stakes are set by the model (usually 1u, up to 2u; half stake when reads like it have lost to the close).</li>'+
     '<li><b>Units and ROI.</b> Units = total profit in units. ROI = units won \u00f7 units risked. Pushes and voids return the stake and count as neither.</li>'+
     '<li><b>Closing line.</b> \u201cBeat the close\u201d = the play\u2019s number was better than the last line before the game.</li>'+
@@ -3778,7 +3778,7 @@ var PCC_KEYS=["pop","sport","mk","days","odds","ver","stake","clv","by"];
 try{var _pcs=JSON.parse(localStorage.getItem("ll_pcc")||"null");if(_pcs&&typeof _pcs==="object")PCC_KEYS.forEach(function(k){if(_pcs[k])_pcc[k]=String(_pcs[k]);});}catch(e){}
 var PCC_POPS=[["P","Posted plays"],["S","Model spreads"],["M","Model moneylines"],["X","Props (research)"]];
 var PCC_GROUP_URL={P:"posted",S:"spreads",M:"moneylines",X:"props"};
-var PCC_DESC={P:"The betting record: every play posted before its game since Dec 5, 2026, graded at the posted price and stake. This is the record a follower could have bet.",
+var PCC_DESC={P:"The betting record: every play posted since Dec 5, 2026, graded at the posted price and stake. Every play since Dec 8 locked before its game started; 9 from Dec 5\u20137 went out after the start and are marked in the receipts below.",
   S:"The model’s spread record: flat 1u at −110 against the opening line. Every game through Dec 4, then only plays posted before the game. It measures the model, not bets anyone was told to make.",
   M:"Every +EV moneyline read the model made in the sports graded on the moneyline, flat 1u at the price when the line first appeared. It measures the model, not bets anyone was told to make.",
   X:"Player-prop projections against priced sportsbook lines, flat 1u at the listed price. Research only: props are not part of any record yet."};
@@ -3921,7 +3921,8 @@ function _pccLedgerRows(){var L=_pcc.ledger;if(!L||!L.rows)return null;
 function _pccLoadLedger(){if(_pcc.ledger||_pcc.ledgerReq)return;_pcc.ledgerReq=true;
   getJSON("/api/perf/ledger").then(function(d){_pcc.ledger=d||{rows:[]};_pcc.ledgerReq=false;_pccRepaint();}).catch(function(){_pcc.ledgerReq=false;_pcc.ledger={rows:[],err:1};_pccRepaint();});}
 function _ctTime(iso){try{return new Date(iso).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"})+" CT";}catch(e){return "";}}
-function _leadTxt(m){if(m==null)return "";if(m<60)return m+"m before start";var h=Math.floor(m/60),mm=m%60;return h+"h"+(mm?" "+mm+"m":"")+" before start";}
+function _leadTxt(m){if(m==null)return "";var a=Math.abs(m),t=a<60?a+"m":Math.floor(a/60)+"h"+(a%60?" "+(a%60)+"m":"");
+  return m<0?'<b class="late">'+t+' after the listed start</b>':t+" before start";}
 function _pccLedgerHTML(){if(_pcc.pop!=="P")return '<div class="pcc-led-note">Pick-by-pick receipts are kept for posted plays (the betting record). '+(_pcc.pop==="S"?'Every model spread result is in the <a onclick="openATSLog()">spread log</a> and':'Every row is in')+' the CSV below.</div>';
   _pccLoadLedger();var rs=_pccLedgerRows();
   if(rs==null)return '<div class="pcc-led-h">Receipts</div>'+skeletonHTML(2);
@@ -6120,7 +6121,7 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.5", date:"2026-12-08", items:[
-    "Dec 9: game times were shown an hour late since Daylight Saving Time ended on Nov 1 (every feed converted to Central time with a summer offset). Fixed everywhere, including the time each posted play shows and how long before the start it went out. Posting itself was never affected: plays lock only while the game\u2019s feed still shows it as not started.",
+    "Dec 9: game times were shown an hour late since Daylight Saving Time ended on Nov 1 (every feed converted to Central time with a summer offset). Fixed everywhere, including each posted play\u2019s listed start and how long before it the play went out. With the corrected times, the receipts show that 9 plays from Dec 5\u20137 went out after their game had started; every play since then locked before its start. Those 9 stay in the record, graded like every other play, and their receipts say so.",
     "Dec 9: every game on the board gets a public preview page (thelinelogic.com/picks), with the model\u2019s play, lean or pass, and its own share image.",
     "Dec 9: the Command Center gets shareable filtered links, sport and date pills, stake and closing-line filters, a 95% range on ROI, a small-sample warning, units against what the closing prices said they were worth, a calibration chart, and a receipt for every posted play (when it was posted, posted vs fair price, the close, closing-line value, result).",
     "Dec 9: every record on the site reads wins\u2013losses\u2013pushes, every homepage record opens its own filtered view, and the header box shows the posted-plays record. Sport tiles say whether they show the spread record or straight-up picks.",
@@ -7048,7 +7049,7 @@ function fmtShortDate(iso){try{var d=new Date(String(iso).slice(0,10)+"T12:00:00
 function homeHeroHTML(ov){
   var head='<span class="hh-badge"><span class="hh-pulse"></span>Every pick graded · in public</span>'+
     '<h3 class="hh-h">Everyone sells winners.<br><span class="y">We show the receipts.</span></h3>'+
-    '<p class="hh-p">Projections for every game in every major league, and a public record of every play we post: locked before tip-off, graded at the price, losses included.</p>';
+    '<p class="hh-p">Projections for every game in every major league, and a public record of every play we post: locked when posted, graded at the price, losses included.</p>';
   var aw=(ov&&ov.alltime_wins)||0,al=(ov&&ov.alltime_losses)||0,n=aw+al;
   if(!n&&!window._plRecord&&!window._perfSum)return '<div class="hh-hero">'+head+'<div class="hh-loading">Loading the public record…</div></div>';
   var hb=headlineBook(),oU=hb.any?hb.units:null;
@@ -8025,6 +8026,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     getJSON("/api/sports").then(function(_sm){if(Array.isArray(_sm)&&_sm.length){SPORTS_META=_sm.map(function(s){return {key:s.key,emoji:s.emoji,label:s.label,blurb:(s.blurb||s.source||""),color:s.color,team:!!s.team,has_props:!!s.has_props,active:(s.active!==false)};});applySportsMeta();if(document.getElementById("home").classList.contains("show"))renderHome();}}).catch(function(){});
     const h=location.hash||"";
     if(h.indexOf("#m")===0){view="sport";sport="tennis";document.getElementById("home").classList.remove("show");document.getElementById("main").style.display="";toTop();await reload();openDetail(parseInt(h.slice(2)));}
+    else if(/^#game-[a-z]+-[0-9A-Za-z_]+(-[a-z]+)?$/.test(h)){var _gp=h.slice(6).split("-");window._wuWantTab=_gp[2]||null;setSport(_gp[0]);openGameFromPlay(_gp[0],_gp[1]);}
     else if(h.indexOf("#g")===0){setSport("mlb");openMLBDetail(h.slice(2));}
     else if(h==="#tracker"){openBets();}
     else if(h.indexOf("#t")===0){openHome();}
@@ -8033,7 +8035,6 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(h==="#record"){_pccFromUrl();openRecord(true);}
     else if(h==="#results"){openResults();}
     else if(h==="#writeups"){openWriteups();}
-    else if(/^#game-[a-z]+-[0-9A-Za-z_]+(-[a-z]+)?$/.test(h)){var _gp=h.slice(6).split("-");window._wuWantTab=_gp[2]||null;setSport(_gp[0]);openGameFromPlay(_gp[0],_gp[1]);}
     else if(/^#w-[a-z]+-[0-9A-Za-z_-]+$/.test(h)){var _wp=h.slice(3).split("-");openWriteup(_wp[0],_wp.slice(1).join("-"));}
     else if(h==="#props"&&typeof openPropsHub==="function"){openPropsHub();}
     else if(h==="#free"||h==="#best"){openPicks(h.slice(1));}
