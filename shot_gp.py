@@ -12,10 +12,10 @@ posted = {p["ref"] for p in plays}
 shu = next((p for p in plays if "Sacred" in p["pick"]), plays[0] if plays else None)
 gs = c.get(S + f"/api/ncaab/games?date={day}").json()
 games = gs if isinstance(gs, list) else gs.get("games", [])
-other = next((g for g in games if str(g.get("id")) not in posted and g.get("status") == "scheduled" and (g.get("odds") or {}).get("spread_home") is not None), None)
+other = next((g for g in games if "West Virginia" in str((g.get("away") or {}).get("name")) or "Pittsburgh" in str((g.get("home") or {}).get("name"))), None) or next((g for g in games if str(g.get("id")) not in posted and g.get("status") == "scheduled" and (g.get("odds") or {}).get("spread_home") is not None), None)
 if other:
     t0 = time.time()
-    d = c.get(S + f"/api/writeup/ncaab/{other['id']}").json()
+    d = c.get(S + f"/api/writeup/ncaab/{other['id']}?refresh=1").json()
     print("LEAN", other["away"]["name"], "@", other["home"]["name"], f"{time.time()-t0:.1f}s", "err", d.get("error"), "warn", d.get("warnings"))
     print("  headline:", (d.get("head") or {}).get("headline")); print("  pick:", d.get("pick"))
     print("  lead:", ((d.get("sections") or [{}])[0].get("paras") or [""])[0][-300:])
@@ -37,6 +37,9 @@ async def main():
         await p.screenshot(path="shots/gp_lines.png", full_page=True)
         await p.evaluate("setTeamTab('prediction')"); await p.wait_for_timeout(3000)
         await p.screenshot(path="shots/gp_model.png", full_page=True)
+        if other:
+            await p.evaluate(f"openGameFromPlay('ncaab','{other['id']}')"); await p.wait_for_timeout(9000)
+            await p.screenshot(path="shots/gp_wvu_full.png", full_page=True)
         await p.evaluate("openPlays()"); await p.wait_for_timeout(7000)
         print("game links on cards:", await p.evaluate("document.querySelectorAll('.pl-go').length"))
         print("errors", errs[:5])
