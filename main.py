@@ -7389,14 +7389,16 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
                     clv_n += 1
                     clv_b += 1 if beat else 0
             if res not in ("win", "loss"):
-                pu += 1 if res == "push" else 0
+                if res == "push":
+                    pu += 1
+                    by.setdefault(pp.sport, {"w": 0, "l": 0, "p": 0, "units": 0.0, "risked": 0.0})["p"] += 1
                 continue
             u = _play_units(pp, res)
             w += res == "win"
             l += res == "loss"
             units += u
             risked += pp.stake_u
-            b = by.setdefault(pp.sport, {"w": 0, "l": 0, "units": 0.0, "risked": 0.0})
+            b = by.setdefault(pp.sport, {"w": 0, "l": 0, "p": 0, "units": 0.0, "risked": 0.0})
             b["w"] += res == "win"; b["l"] += res == "loss"; b["units"] += u; b["risked"] += pp.stake_u
     for b in by.values():
         b["units"] = round(b["units"], 2)
@@ -7751,6 +7753,10 @@ def _gamepage_warmer():
             _gamepage_warm_once()
         except Exception as e:
             print(f"[gamepage] warm failed: {e}")
+        try:
+            _settle_ladder()
+        except Exception as e:
+            print(f"[ladder] settle failed: {e}")
         try:
             import promo_routes as _pr_mod
             c = _pr_mod._ladder_cache

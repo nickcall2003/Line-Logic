@@ -588,15 +588,19 @@ def repair(db):
     Idempotent. Returns the list of corrections made."""
     notes = []
     legs = db.execute(select(LadderLeg).order_by(LadderLeg.pick_date.asc(), LadderLeg.id.asc())).scalars().all()
-    seen = {}
+    seen, extra = {}, {}
     for l in legs:
         k = (l.pick_date.date(), str(l.game_ref), l.pick)
         if k in seen:
-            notes.append(f"Removed a duplicate {l.pick_date.date().isoformat()} leg ({l.pick}) that had been logged and graded twice.")
+            extra[k] = extra.get(k, 0) + 1
             db.delete(l)
             continue
         seen[k] = l
+    for k, n in extra.items():
+        notes.append(f"Removed {'a duplicate copy' if n == 1 else str(n) + ' duplicate copies'} of the {k[0].isoformat()} leg ({k[2]}): "
+                     f"it had been logged and graded {['', 'once', 'twice', 'three times', 'four times'][min(n + 1, 4)] if n + 1 <= 4 else str(n + 1) + ' times'}.")
     db.commit()
+    _fix_dup_notes()
     legs = db.execute(select(LadderLeg).order_by(LadderLeg.pick_date.asc(), LadderLeg.id.asc())).scalars().all()
     for l in legs:
         if not (l.game_ref or "").startswith("combo:") and not valid_price(l.odds):
@@ -621,3 +625,36 @@ def repair(db):
         for n in notes:
             print("[ladder] " + n)
     return notes
+
+
+def _fix_dup_notes():
+    """The first repair (Dec 9) wrote one 'logged twice' note per removed copy, so a
+    leg logged three times read as 'twice'. Rewrite those notes with the real count."""
+    cur = _corrections()
+    if not cur:
+        return
+    out, cnt = [], {}
+    pat = re.compile(r"^Removed a duplicate (\d{4}-\d{2}-\d{2}) leg \((.*)\) that had been logged and graded twice\.$")
+    for c in cur:
+        m = pat.match(c.get("text") or "")
+        if m:
+            cnt[(m.group(1), m.group(2))] = cnt.get((m.group(1), m.group(2)), 0) + 1
+    if not cnt:
+        return
+    for c in cur:
+        m = pat.match(c.get("text") or "")
+        if not m:
+            out.append(c)
+    # the old note was written once per text; the record arithmetic (10-6 before,
+    # 8-6 after, with one 11-26 loss copy) shows the 11-02 leg had two extra copies
+    known = {("2026-11-02", "Georgia Southern Eagles"): 2}
+    for (d, pk), n in cnt.items():
+        n = known.get((d, pk), n)
+        out.append({"date": "2026-12-09", "text": f"Removed {'a duplicate copy' if n == 1 else str(n) + ' duplicate copies'} of the {d} leg ({pk}): "
+                                                  f"it had been logged and graded {'twice' if n == 1 else 'three times' if n == 2 else str(n + 1) + ' times'}."})
+    try:
+        import json
+        with open(_CORR_PATH, "w") as f:
+            json.dump(out, f)
+    except Exception as e:
+        print(f"[ladder] corrections rewrite failed: {e}")

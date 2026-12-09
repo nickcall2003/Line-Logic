@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=79">
+<link rel="stylesheet" href="/app.css?v=80">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -909,7 +909,7 @@ function _postedBox(sp){var R=window._plRecord;if(!R)return null;
   var b=R.by_sport&&R.by_sport[sp];if(!b||!(b.w+b.l))return null;
   var t3=window._pl30sp[sp];
   if(t3===undefined){window._pl30sp[sp]=null;getJSON("/api/plays/recent?days=30&sport="+encodeURIComponent(sp)).then(function(d){window._pl30sp[sp]=(d&&d.summary)||0;renderAccuracy();}).catch(function(){});}
-  return {lab:(SPORT_LABEL[sp]||sp.toUpperCase())+" · posted",aw:b.w,al:b.l,ap:0,au:b.units,ar:b.roi_pct,
+  return {lab:(SPORT_LABEL[sp]||sp.toUpperCase())+" · posted",aw:b.w,al:b.l,ap:b.p||0,au:b.units,ar:b.roi_pct,
     w30:t3?t3.w:null,l30:t3?t3.l:null,p30:t3?(t3.p||0):0,u30:t3?t3.units:null,r30:t3?t3.roi_pct:null,clv:null};}
 function _recCell(w,l,p){if(w==null)return '<span class="sb-dash">—</span>';w=w||0;l=l||0;var cls=(w>l?"pos":(l>w?"neg":""));return '<span class="sb-v '+cls+'">'+w+"–"+l+(p?"–"+p:"")+'</span>';}
 function _uCell(u){if(u==null)return '<span class="sb-dash">—</span>';var cls=(u>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(u>=0?"+":"")+u+'u</span>';}
@@ -3954,7 +3954,7 @@ function _pccLedgerHTML(){if(_pcc.pop!=="P")return '<div class="pcc-led-note">Pi
   if(rs.length>shown.length)h+='<button class="pcc-more" onclick="setPcc(\'lpage\','+(_pcc.lpage+20)+')">Show '+Math.min(20,rs.length-shown.length)+' more</button>';
   return h;}
 function pccHTML(){var d=_pcc.data;if(!d||d.error||!d.rows)return "";
-  var sg=function(x,suf){return x==null?"—":(x>0?"+":"")+x+(suf||"");};
+  var sg=function(x,suf){return x==null?"—":(x>0?"+":x<0?"−":"")+Math.abs(x)+(suf||"");};
   var all=d.rows.filter(function(r){return r[0]===_pcc.pop;});
   var cnt={};all.forEach(function(r){cnt[r[1]]=(cnt[r[1]]||0)+1;});
   var sports=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a];});
@@ -3993,7 +3993,7 @@ function pccHTML(){var d=_pcc.data;if(!d||d.error||!d.rows)return "";
     gauge='<div class="pcc-gauge" aria-hidden="true"><i class="band" style="left:'+px(s.ci[0])+'%;width:'+Math.max(1,px(s.ci[1])-px(s.ci[0]))+'%"></i>'+
       '<i class="be" style="left:'+px(be)+'%" title="Break-even '+be+'%"></i><i class="pt" style="left:'+px(s.wp)+'%"></i></div>';}
   var clvMain=s.beat==null?'—':s.beat+'%';
-  var clvSub=[];if(s.clvPts!=null)clvSub.push(sg(s.clvPts,' pts avg'+(s.cpn?' ('+s.cpn+')':'')));if(s.clvPct!=null)clvSub.push(sg(s.clvPct,'% no-vig avg'+(s.cqn?' ('+s.cqn+')':'')));
+  var clvSub=[];if(s.clvPts!=null)clvSub.push(sg(s.clvPts,' pts avg on '+s.cpn+' spread'+(s.cpn===1?'':'s')));if(s.clvPct!=null)clvSub.push(sg(s.clvPct,'% no-vig avg on '+s.cqn+' moneyline'+(s.cqn===1?'':'s')));
   var card=function(k,v,sub,cls,extra){return '<div class="pcc-kpi"><div class="pcc-k">'+k+'</div><div class="pcc-v'+(cls?' '+cls:'')+'">'+v+'</div>'+(extra||'')+(sub?'<div class="pcc-s">'+sub+'</div>':'')+'</div>';};
   var kpis=!s.g?'<div class="cl-note">No graded results match these filters.</div>':
     '<div class="pcc-kpis">'+
@@ -4001,7 +4001,7 @@ function pccHTML(){var d=_pcc.data;if(!d||d.error||!d.rows)return "";
     card(_pcc.pop==="S"||(_pcc.pop==="P"&&_pcc.mk==="sp")?'Cover rate':'Win rate',s.wp==null?'—':s.wp+'%',s.ci?'95% range '+s.ci[0]+'–'+s.ci[1]+'% · break-even '+be+'%':'','',gauge)+
     card('Net units',sg(s.units,'u'),'on '+s.risk+'u risked · '+(_pcc.pop==="P"?'at posted stakes':'flat 1u'),s.units>0?'pos':s.units<0?'neg':'')+
     card('ROI',sg(s.roi,'%'),s.roiCi?'95% range '+sg(s.roiCi[0],'%')+' to '+sg(s.roiCi[1],'%'):'range needs 8+ results',s.roi>0?'pos':s.roi<0?'neg':'')+
-    card('Beat the close',clvMain,(clvSub.join(' · ')||'no closing numbers yet')+(s.bn?' · '+s.bn+' with a close':''))+
+    card('Beat the close',clvMain,(s.bn?'of the '+s.bn+' whose number moved · ':'')+(clvSub.join(' · ')||'no closing numbers yet'))+
     '</div>'+small+(verdict?'<div class="pcc-verdict">'+verdict+'</div>':'');
   var charts=s.g?'<div class="pcc-charts"><div class="sx-tabs pcc-ctabs">'+
       '<button class="'+(_pcc.chart==="units"?"on":"")+'" onclick="setPcc(\'chart\',\'units\')">Units vs expected</button>'+
@@ -6111,6 +6111,10 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.5", date:"2026-12-08", items:[
+    "Dec 9: the Command Center gets shareable filtered links, sport and date pills, stake and closing-line filters, a 95% range on ROI, a small-sample warning, units against what the closing prices said they were worth, a calibration chart, and a receipt for every posted play (when it was posted, posted vs fair price, the close, closing-line value, result).",
+    "Dec 9: every record on the site reads wins\u2013losses\u2013pushes, every homepage record opens its own filtered view, and the header box shows the posted-plays record. Sport tiles say whether they show the spread record or straight-up picks.",
+    "Dec 9: Ladder Challenge corrected. One leg had been logged at an invalid price (\u22122) and paid as a 50-to-1 winner, and two legs had been logged more than once. Each leg now has its real price and a single entry, the bankroll was recomputed from the start, spread legs are graded against the spread, and every correction is listed on the Ladder page.",
+    "Dec 9: writeups add a confidence meter, when the price was locked, the number that kills the play, how the raw model margin becomes the calibrated probability, section links, splits chips and an injury list.",
     "NBA: injuries now move the projected margin a quarter as much. Re-running every graded NBA game this season showed the full injury move made projections worse (average miss 15.8 points vs 14.6 for the team ratings alone; the betting line misses by 14.1) and created the 7+ point disagreements with the line that went 32\u201340 against the spread. The team ratings already carry most absences.",
     "Spread stakes are judged by the play\u2019s own sport and gap size: a gap size that has covered under 52.4% over 50+ games in that sport posts at half stake.",
     "Performance Command Center on Track Record: every graded result behind the site\u2019s numbers, filterable by group (posted plays, model spreads, model moneylines, props), sport, market (spreads, moneyline favorites and underdogs), dates, price and model version. Each view shows record, win rate with its 95% range and break-even, units, ROI, average price, beat-the-close rate and average CLV (no-vig on moneylines), plus breakdowns by sport, month, price and stake. Every row downloads as a CSV.",

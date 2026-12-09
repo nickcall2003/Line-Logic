@@ -2990,3 +2990,14 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .lp-rules ol,.lp-rules ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.5;color:var(--silver)}
 .lp-rules p{font-size:12px;color:var(--muted);margin:8px 0 0}
 .lp-corr{border-color:rgba(232,176,75,.35)}
+/* record rows: label + record on one line, the detail underneath (it was squeezed into a narrow column) */
+.hh-drow{grid-template-columns:auto 1fr;row-gap:4px}
+.hh-dv{text-align:right}
+.hh-ds{grid-column:1/-1;text-align:left;line-height:1.4}
+.pcc-row span{white-space:nowrap}
+.pcc-row span:first-child{white-space:normal}
+.pcc-range{flex-wrap:wrap;overflow:visible}
+@media(max-width:480px){.pcc-row{font-size:12px}.pcc-more-f{margin-left:0}}
+/* empty board chrome (date bar, tabs, bubbles) left a 50px gap above list pages */
+.datebar:empty,.tabs:empty,.bubbles:empty{display:none}
+.rs-filters .pcc-pills:last-child{flex-wrap:wrap;overflow:visible}
