@@ -7360,6 +7360,29 @@ def _health_alert():
         print(f"[health] alert failed: {e}")
 
 
+@app.get("/api/perf/summary")
+def perf_summary():
+    """Totals per group from the same rows as the Command Center, so the
+    homepage's record rows and the Command Center agree to the cent."""
+    import perf_center
+    d = perf_center.payload(SessionLocal, _posted_result, _posted_clv, _play_units, _is_push)
+    out = {}
+    for r in d.get("rows", []):
+        g = out.setdefault(r[0], {"w": 0, "l": 0, "p": 0, "units": 0.0, "risk": 0.0, "sports": set()})
+        g["w"] += r[6] == "W"; g["l"] += r[6] == "L"; g["p"] += r[6] == "P"
+        g["units"] += r[7]
+        if r[6] != "P":
+            g["risk"] += r[5]
+        g["sports"].add(r[1])
+    for g in out.values():
+        g["units"] = round(g["units"], 2)
+        g["risk"] = round(g["risk"], 2)
+        g["n"] = g["w"] + g["l"]
+        g["sports"] = sorted(g["sports"])
+    return JSONResponse({"generated": d.get("generated"), "groups": out},
+                        headers={"Cache-Control": "public, max-age=300"})
+
+
 @app.get("/api/perf/rows.csv")
 def perf_rows_csv():
     """The same rows as /api/perf/rows as a CSV download, so anyone can check

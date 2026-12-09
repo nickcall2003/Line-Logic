@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=72">
+<link rel="stylesheet" href="/app.css?v=73">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -581,7 +581,7 @@ font-family:var(--body);color:var(--fg)}
 
           <div class="menu-sec menu-gear open" onclick="var s=document.getElementById('performance-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#128202; Performance</div>
           <div id="performance-body">
-          <div class="menu-item" data-view="record">&#128202; Track Record &amp; Command Center</div>
+          <div class="menu-item" data-view="record">&#128202; Track Record</div>
           <div class="menu-item" data-view="atslog">&#127919; ATS Results</div>
           <div class="menu-item" data-view="results">&#128203; Recent Results</div>
           <div class="menu-item" data-view="verify">&#128274; Locked Record</div>
@@ -885,7 +885,8 @@ async function loadAccuracy(){
   // six independent requests, fetched together (they used to run one after another)
   var g=function(u){return getJSON(u).catch(function(){return null;});};
   var r=await Promise.all([g("/api/accuracy?days=30"),g("/api/clv?days=30"),g("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25"),
-    g("/api/tennis/tours"),g("/api/ats/official"),g("/api/ats/official?days=30")]);
+    g("/api/tennis/tours"),g("/api/ats/official"),g("/api/ats/official?days=30"),g("/api/perf/summary")]);
+  if(r[6]&&r[6].groups)window._perfSum=r[6].groups;
   _accData=r[0]||_accData;_clvData=r[1]||_clvData;_wagData=r[2]||_wagData;_toursData=r[3]||_toursData;_atsData=r[4]||_atsData;_ats30Data=r[5]||_ats30Data;
   renderAccuracy();if(view==="home")keepScroll(renderHome);}
 function _recCell(w,l){w=w||0;l=l||0;var cls=(w>l?"pos":(l>w?"neg":""));return '<span class="sb-v '+cls+'">'+w+"–"+l+'</span>';}
@@ -3790,7 +3791,7 @@ function pccHTML(){var d=_pcc.data;if(!d||d.error||!d.rows)return "";
   var rs=_pccRows(),s=_pccStats(rs);
   var tile=function(v,k,sub,cls){return '<div class="pcc-t"><div class="pcc-v'+(cls?' '+cls:'')+'">'+v+'</div><div class="pcc-k">'+k+'</div>'+(sub?'<div class="pcc-s">'+sub+'</div>':'')+'</div>';};
   var clvTxt=[];if(s.clvPts!=null)clvTxt.push(sg(s.clvPts," pts"));if(s.clvPct!=null)clvTxt.push(sg(s.clvPct,"%"));
-  var clvSub=[];if(s.cpn)clvSub.push(s.cpn+" spread/prop lines");if(s.cqn)clvSub.push(s.cqn+" no-vig moneylines");
+  var clvSub=[];if(s.cpn)clvSub.push(s.cpn+(_pcc.pop==="X"?" prop lines":" spreads"));if(s.cqn)clvSub.push(s.cqn+" no-vig moneyline"+(s.cqn===1?"":"s"));
   var size=s.n<50?'small sample: mostly noise':s.n<200?'sample still building':'graded results';
   var verdict="";
   if(s.n&&s.ci&&s.be!=null){
@@ -3806,7 +3807,7 @@ function pccHTML(){var d=_pcc.data;if(!d||d.error||!d.rows)return "";
     tile(s.n.toLocaleString(),'Sample',size)+
     tile(s.odds==null?'—':(s.odds>0?'+':'')+s.odds,'Average price','break-even '+(s.be==null?'—':s.be+'%'))+
     tile(s.beat==null?'—':s.beat+'%','Beat the close',s.bn?s.bn.toLocaleString()+' with a close':'no closing lines yet')+
-    tile(clvTxt.length?clvTxt.join(' · '):'—','Average CLV',clvSub.join(' · ')||'needs both sides’ closing prices')+
+    tile(clvTxt.length?clvTxt.join(clvTxt.length>1?'<br>':''):'—','Average CLV',clvSub.join(' · ')||'needs both sides’ closing prices',clvTxt.length>1?'two':'')+
     '</div>'+(verdict?'<div class="pcc-verdict">'+verdict+'</div>':'')+_pccSpark(rs);
   var bys=[["sport","By sport"],["month","By month"],["odds","By price"]];if(_pcc.pop==="P")bys.push(["stake","By stake"]);
   if(!bys.some(function(b){return b[0]===_pcc.by;}))_pcc.by="sport";
@@ -6707,6 +6708,12 @@ function headlineBook(atsD,wagD,toursD){
       out.ml.w+=(teRoll.priced_wins!=null?teRoll.priced_wins:teRoll.wins)||0;out.ml.l+=(teRoll.priced_losses!=null?teRoll.priced_losses:teRoll.losses)||0;
       out.ml.units+=teRoll.units;out.ml.n+=teRoll.priced||0;out.ml.sports.push(k);return;}
     if(wv&&wv.mature&&wv.units!=null){out.ml.w+=wv.wins||0;out.ml.l+=wv.losses||0;out.ml.units+=wv.units;out.ml.n+=wv.wagers||0;out.ml.sports.push(k);}});
+  // Totals come from the Command Center's own rows when they're loaded, so the
+  // homepage and the Command Center agree exactly (summing per-sport figures
+  // that were each rounded drifted by a cent).
+  var ps=window._perfSum;
+  if(ps&&ps.S&&out.ats.sports.length){out.ats.w=ps.S.w;out.ats.l=ps.S.l;out.ats.p=ps.S.p;out.ats.units=ps.S.units;out.ats.n=ps.S.n;}
+  if(ps&&ps.M&&out.ml.sports.length){out.ml.w=ps.M.w;out.ml.l=ps.M.l;out.ml.units=ps.M.units;out.ml.n=ps.M.n;}
   out.any=!!(out.ats.sports.length||out.ml.sports.length);
   out.ats.units=Math.round(out.ats.units*100)/100;out.ml.units=Math.round(out.ml.units*100)/100;
   out.units=Math.round((out.ats.units+out.ml.units)*100)/100;

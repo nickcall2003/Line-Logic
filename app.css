@@ -2822,3 +2822,5 @@ body.bs-lock{overflow:hidden}
 .ph-fm b{color:var(--ink);font-family:"Space Mono",monospace;font-weight:700}
 .ph-num em.ph-chk{color:var(--clay-bright)}
 @media(max-width:640px){.ph-fs{grid-template-columns:1fr 1fr}.ph-fs input{grid-column:1/-1}}
+.pcc-v.two{font-size:15px;line-height:1.25;white-space:normal}
+body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
