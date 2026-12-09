@@ -380,7 +380,8 @@ def _rk(c):
 def _ct(iso):
     try:
         t = dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
-        ct = t.astimezone(dt.timezone(dt.timedelta(hours=-6)))
+        from espn_provider import to_ct
+        ct = to_ct(t)
         return ct.strftime("%a, %b %-d · %-I:%M %p CT")
     except Exception:
         return ""
@@ -1620,7 +1621,7 @@ def render(d, result=None, embed=False):
         out.append("<nav class='wu-nav' aria-label='Sections'>" + "".join(navs) + "</nav>")
     sp_, rf_ = _e(d.get("sport") or ""), _e(d.get("ref") or "")
     if sp_ and rf_:
-        go = lambda tab, lab: (f"<a href='/#w-{sp_}-{rf_}' onclick=\"return window.wuGo?wuGo('{sp_}','{rf_}','{tab}'):true\">{lab} ›</a>")
+        go = lambda tab, lab: (f"<a href='/#game-{sp_}-{rf_}-{tab}' onclick=\"return window.wuGo?wuGo('{sp_}','{rf_}','{tab}'):true\">{lab} ›</a>")
         out.append("<div class='wu-go'>" + go("stats", "Full season stats") + go("trends", "ATS &amp; results") + go("lines", "Lines &amp; money") + "</div>")
     for s in d.get("sections") or []:
         style = f" style='--tc:{s['color']}'" if s.get("color") else ""

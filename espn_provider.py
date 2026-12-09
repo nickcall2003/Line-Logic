@@ -274,10 +274,32 @@ def _status(comp):
     return "scheduled"
 
 
+def ct_offset_hours(utc):
+    """Central time's UTC offset at a UTC moment: -5 (CDT) from the second Sunday
+    of March 2 AM to the first Sunday of November 2 AM, else -6 (CST). Every
+    provider used a flat -5, which showed every winter game an hour late."""
+    try:
+        u = utc.replace(tzinfo=None) if getattr(utc, "tzinfo", None) is None else utc.astimezone(dt.timezone.utc).replace(tzinfo=None)
+        y = u.year
+        mar1 = dt.date(y, 3, 1)
+        start = dt.datetime.combine(mar1 + dt.timedelta(days=(6 - mar1.weekday()) % 7 + 7), dt.time(8))   # 2 AM CST
+        nov1 = dt.date(y, 11, 1)
+        end = dt.datetime.combine(nov1 + dt.timedelta(days=(6 - nov1.weekday()) % 7), dt.time(7))          # 2 AM CDT
+        return -5 if start <= u < end else -6
+    except Exception:
+        return -6
+
+
+def to_ct(utc):
+    """UTC datetime -> naive Central-time datetime (DST-aware)."""
+    u = utc.astimezone(dt.timezone.utc).replace(tzinfo=None) if getattr(utc, "tzinfo", None) else utc
+    return u + dt.timedelta(hours=ct_offset_hours(u))
+
+
 def _ct_time(iso):
     try:
         utc = dt.datetime.fromisoformat(iso.replace("Z", "+00:00"))
-        ct = utc - dt.timedelta(hours=5)
+        ct = to_ct(utc)
         h = ct.hour % 12 or 12
         return f"{h}:{ct.minute:02d} {'AM' if ct.hour < 12 else 'PM'} CT"
     except Exception:

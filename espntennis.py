@@ -229,7 +229,8 @@ class ESPNTennisProvider(TennisProvider):
             if not when:
                 continue
             # The board shows Central time; bucket a match on its Central calendar day.
-            local = when - dt.timedelta(hours=5)
+            from espn_provider import to_ct
+            local = to_ct(when)
             if local.date() != d:
                 continue
             a, b = e.get("home"), e.get("away")
@@ -268,7 +269,8 @@ class ESPNTennisProvider(TennisProvider):
                 when = _parse_dt(comp.get("date") or comp.get("startDate")) or dt.datetime.combine(d, dt.time(12, 0))
                 # store Central wall-clock to match the board's naive-date filter
                 if getattr(when, "tzinfo", None):
-                    when_naive = (when - dt.timedelta(hours=5)).replace(tzinfo=None)
+                    from espn_provider import to_ct
+                    when_naive = to_ct(when).replace(tzinfo=None)
                 else:
                     when_naive = when
                 surface = _surface_of(ename, tier, when)

@@ -69,7 +69,8 @@ def _status(comp):
 def _ct_time(iso):
     try:
         utc = dt.datetime.fromisoformat(iso.replace("Z", "+00:00"))
-        ct = utc - dt.timedelta(hours=5)
+        from espn_provider import to_ct
+        ct = to_ct(utc)
         h = ct.hour % 12 or 12
         return f"{h}:{ct.minute:02d} {'AM' if ct.hour < 12 else 'PM'} CT"
     except Exception:

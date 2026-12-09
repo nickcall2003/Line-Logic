@@ -4795,7 +4795,8 @@ def _play_pregame_ok(p, now_utc, day=None):
         if not m:
             return True
         hh, mm = int(m.group(1)) % 12 + (12 if m.group(3).upper() == "PM" else 0), int(m.group(2))
-        ct_now = now_utc - dt.timedelta(hours=6)
+        from espn_provider import to_ct
+        ct_now = to_ct(now_utc)
         d = day or ct_now.date()
         start = dt.datetime.combine(d, dt.time(hh, mm))
         if hh < 5 and d == ct_now.date() and ct_now.hour >= 12:
@@ -4803,6 +4804,26 @@ def _play_pregame_ok(p, now_utc, day=None):
         return ct_now < start - dt.timedelta(minutes=2)
     except Exception:
         return True
+
+
+# Until Dec 9, 2026 every provider converted start times with a flat UTC-5, so in
+# standard time (Nov-Mar) each stored "H:MM PM CT" was an hour late.
+_TZ_FIX_AT = dt.datetime(2026, 12, 9, 18, 0)
+
+
+def _event_time_fixed(pp):
+    """A posted play's start time as it should read (pre-fix winter times corrected)."""
+    et = str(getattr(pp, "event_time", "") or "")
+    try:
+        m = re.match(r"^(\d{1,2}):(\d{2})\s*([AP]M)\s*CT$", et.strip(), re.I)
+        from espn_provider import ct_offset_hours
+        if m and pp.posted_at and pp.posted_at < _TZ_FIX_AT and ct_offset_hours(pp.posted_at) == -6:
+            hh = int(m.group(1)) % 12 + (12 if m.group(3).upper() == "PM" else 0)
+            t = (dt.datetime(2000, 1, 2, hh, int(m.group(2))) - dt.timedelta(hours=1))
+            return f"{t.hour % 12 or 12}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'} CT"
+    except Exception:
+        pass
+    return et
 
 
 def _play_lead_min(pp):
@@ -4814,7 +4835,10 @@ def _play_lead_min(pp):
             return None
         hh = int(m.group(1)) % 12 + (12 if m.group(3).upper() == "PM" else 0)
         start_ct = dt.datetime.combine(pp.play_date.date(), dt.time(hh, int(m.group(2))))
-        return int(round((start_ct - (pp.posted_at - dt.timedelta(hours=6))).total_seconds() / 60))
+        from espn_provider import to_ct, ct_offset_hours
+        if pp.posted_at < _TZ_FIX_AT and ct_offset_hours(pp.posted_at) == -6:
+            start_ct -= dt.timedelta(hours=1)      # stored before Dec 9: listed an hour late in winter
+        return int(round((start_ct - to_ct(pp.posted_at)).total_seconds() / 60))
     except Exception:
         return None
 
@@ -7022,7 +7046,7 @@ def _posted_ledger(max_age=90):
                 out.append({
                     "id": pp.id, "date": pp.play_date.date().isoformat(), "sport": pp.sport, "ref": str(pp.ref),
                     "kind": pp.kind, "side": pp.side, "pick": pp.pick, "match": pp.match, "league": pp.league,
-                    "event_time": pp.event_time, "posted_at": pp.posted_at.isoformat() + "Z",
+                    "event_time": _event_time_fixed(pp), "posted_at": pp.posted_at.isoformat() + "Z",
                     "lead_min": _play_lead_min(pp), "price": pp.price, "line": pp.line,
                     "prob": round(pp.prob, 3), "fair": _am_from_prob(pp.prob), "edge_pct": round(pp.edge_pct, 1),
                     "stake_u": pp.stake_u, "caution": pp.caution, "buy_line": pp.buy_line,
@@ -7375,7 +7399,7 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
             cl, beat = _posted_clv(db, pp)
             out.append({"close": cl, "close_num": _num_or_none(cl), "beat_close": beat, "closed": res is not None,
                         "sport": pp.sport, "ref": pp.ref, "kind": pp.kind, "side": pp.side,
-                        "pick": pp.pick, "match": pp.match, "event_time": pp.event_time,
+                        "pick": pp.pick, "match": pp.match, "event_time": _event_time_fixed(pp),
                         "league": pp.league, "price": pp.price, "line": pp.line,
                         "prob": round(pp.prob, 3), "edge_pct": round(pp.edge_pct, 1),
                         "stake_u": pp.stake_u, "posted_at": pp.posted_at.isoformat() + "Z",
@@ -7653,7 +7677,7 @@ def _writeups_today_rows(day=None):
         pps = (db.query(PostedPlay).filter(PostedPlay.play_date >= lo, PostedPlay.play_date < lo + dt.timedelta(days=1),
                                            PostedPlay.kind != "draw").order_by(PostedPlay.posted_at).all())
         rows = [{"sport": pp.sport, "ref": pp.ref, "pick": pp.pick, "match": pp.match, "price": pp.price,
-                 "stake": pp.stake_u, "event_time": pp.event_time} for pp in pps if pp.sport in W.LEAGUE]
+                 "stake": pp.stake_u, "event_time": _event_time_fixed(pp)} for pp in pps if pp.sport in W.LEAGUE]
     for r in rows:
         st = W.load(r["sport"], r["ref"])
         r["teaser"] = (st or {}).get("teaser")
@@ -7708,7 +7732,7 @@ def _writeups_prebuild():
         print(f"[writeup] prebuilt {done}")
 
 
-def _gamepage_warm_once(max_builds=14):
+def _gamepage_warm_once(max_builds=30):
     """Today's game pages, ready before anyone opens them: both teams' season
     stat sheets (Stats tab), their trends (Trends tab) and a writeup for every
     game that has none yet or an old one (posted plays have their own faster

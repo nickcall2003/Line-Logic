@@ -6120,6 +6120,8 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.5", date:"2026-12-08", items:[
+    "Dec 9: game times were shown an hour late since Daylight Saving Time ended on Nov 1 (every feed converted to Central time with a summer offset). Fixed everywhere, including the time each posted play shows and how long before the start it went out. Posting itself was never affected: plays lock only while the game\u2019s feed still shows it as not started.",
+    "Dec 9: every game on the board gets a public preview page (thelinelogic.com/picks), with the model\u2019s play, lean or pass, and its own share image.",
     "Dec 9: the Command Center gets shareable filtered links, sport and date pills, stake and closing-line filters, a 95% range on ROI, a small-sample warning, units against what the closing prices said they were worth, a calibration chart, and a receipt for every posted play (when it was posted, posted vs fair price, the close, closing-line value, result).",
     "Dec 9: every record on the site reads wins\u2013losses\u2013pushes, every homepage record opens its own filtered view, and the header box shows the posted-plays record. Sport tiles say whether they show the spread record or straight-up picks.",
     "Dec 9: Ladder Challenge corrected. One leg had been logged at an invalid price (\u22122) and paid as a 50-to-1 winner, and two legs had been logged more than once. Each leg now has its real price and a single entry, the bankroll was recomputed from the start, spread legs are graded against the spread, and every correction is listed on the Ladder page.",
@@ -8031,6 +8033,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(h==="#record"){_pccFromUrl();openRecord(true);}
     else if(h==="#results"){openResults();}
     else if(h==="#writeups"){openWriteups();}
+    else if(/^#game-[a-z]+-[0-9A-Za-z_]+(-[a-z]+)?$/.test(h)){var _gp=h.slice(6).split("-");window._wuWantTab=_gp[2]||null;setSport(_gp[0]);openGameFromPlay(_gp[0],_gp[1]);}
     else if(/^#w-[a-z]+-[0-9A-Za-z_-]+$/.test(h)){var _wp=h.slice(3).split("-");openWriteup(_wp[0],_wp.slice(1).join("-"));}
     else if(h==="#props"&&typeof openPropsHub==="function"){openPropsHub();}
     else if(h==="#free"||h==="#best"){openPicks(h.slice(1));}

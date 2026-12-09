@@ -162,7 +162,8 @@ def _status(comp):
 def _ct_time(iso):
     try:
         utc = dt.datetime.fromisoformat(iso.replace("Z", "+00:00"))
-        ct = utc - dt.timedelta(hours=5)
+        from espn_provider import to_ct
+        ct = to_ct(utc)
         h = ct.hour % 12 or 12
         return f"{h}:{ct.minute:02d} {'AM' if ct.hour < 12 else 'PM'} CT"
     except Exception:
@@ -230,7 +231,8 @@ def get_games(date: dt.date, force_live=False):
         if raw:
             try:
                 u = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
-                ct_date = (u - dt.timedelta(hours=5)).date().isoformat()
+                from espn_provider import to_ct
+                ct_date = to_ct(u).date().isoformat()
                 if ct_date != want:
                     continue
             except Exception:

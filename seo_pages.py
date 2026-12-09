@@ -724,8 +724,8 @@ def _slug(x):
 
 def _ct_date(iso):
     try:
-        return _dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(
-            _dt.timezone(_dt.timedelta(hours=-6))).date()
+        from espn_provider import to_ct
+        return to_ct(_dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00"))).date()
     except Exception:
         return None
 
