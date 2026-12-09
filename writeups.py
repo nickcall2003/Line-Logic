@@ -1354,7 +1354,7 @@ def build(sport, ref, play, g, snap, rel, db_factory):
                 now = float(snap["last_spread"]) if side == "home" else -float(snap["last_spread"])
             ruler = {"model": float(play["model_line"]), "posted": float(play["line"]),
                      "buy": float(play["buy_line"]) if play.get("buy_line") is not None else None, "now": now,
-                     "team": P["short"], "color": P["ui"]}
+                     "team": P["short"], "color": P["ui"], "lean": bool(play.get("lean"))}
         elif play.get("prob") and play.get("price"):
             keys.append({"k": "Win chance", "v": f"{round(100 * play['prob'])}%", "s": f"market implies {round(100 * _imp(play['price']), 1)}%"})
             keys.append({"k": "Fair price", "v": _odds(_fair(play["prob"])), "s": f"posted {_odds(play['price'])}"})
@@ -1466,7 +1466,7 @@ def _ruler_svg(r):
         marks.append(("Our line", r["model"], "model"))
     if r.get("buy") is not None and r.get("buy") != r.get("posted"):
         marks.append(("Playable to", r["buy"], "buy"))
-    marks.append(("Posted", r["posted"], "posted"))
+    marks.append(("Opened" if r.get("lean") else "Posted", r["posted"], "posted"))
     if r.get("now") is not None and abs(r["now"] - r["posted"]) >= 0.25:
         marks.append(("Now", r["now"], "now"))
     marks.sort(key=lambda m: m[1])
