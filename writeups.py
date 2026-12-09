@@ -878,6 +878,12 @@ def headline(ref, P, O, play, S, kind):
     note = (S.get("notes") or [None])[0]
     gap = (float(line) - float(ml)) if (kind == "spread" and line is not None and ml is not None) else None
     ven = S.get("venue") or ""
+    if play.get("pass") and line is not None:
+        h = _v(ref, 1, f"{O['short']} vs {P['short']}: why the model passes at {_ln(-float(line) if float(line) > 0 else float(line))}",
+               f"No edge in {P['short']} vs {O['short']} at this number", f"{P['short']} {_ln(line)}: close, but not a play")
+        dek = (f"The raw numbers lean {P['short']}, but the calibrated cover chance is {round(100 * play['prob'])}%, under break-even. "
+               "Here's the full picture on both teams.")
+        return h, dek
     nick = P.get("nick") or P["short"]
     on = O.get("nick") or O["short"]
     if kind != "spread":
@@ -979,7 +985,16 @@ def build(sport, ref, play, g, snap, rel, db_factory):
 
     # ---- lead: the bottom line
     lead = []
-    if play and P and kind == "spread" and play.get("line") is not None:
+    if play and P and play.get("pass") and kind == "spread" and play.get("line") is not None:
+        line, ml = float(play["line"]), float(play["model_line"])
+        fav = P if line < 0 else O
+        role = "favorites" if line < 0 else "underdogs"
+        lead.append(f"{fav['short']} {vb(fav, 'is', 'are')} {_an(f'{abs(line):g}')} {abs(line):g}-point favorite {where}.")
+        lead.append(f"On raw numbers the model has {P['short']} {'by ' + format(abs(ml), 'g') if ml < 0 else 'losing by only ' + format(abs(ml), 'g')}, "
+                    f"{line - ml:g} points better than the line. But after calibrating for how {role} in spots like this have actually covered, "
+                    f"it gives {P['short']} {_ln(line)} a {round(100 * play['prob'])}% chance to cover, short of the 52.4% break-even. "
+                    f"No edge at this number: the model passes.")
+    elif play and P and kind == "spread" and play.get("line") is not None:
         line = float(play["line"])
         ml = play.get("model_line")
         ml = float(ml) if ml is not None else None
@@ -1045,7 +1060,9 @@ def build(sport, ref, play, g, snap, rel, db_factory):
     elif ph is not None:
         fav = H if ph >= 0.5 else A
         lead.append(f"The model makes {fav['short']} {round(100 * max(ph, 1 - ph))}% to win {where}.")
-    if play and play.get("lean"):
+    if play and play.get("pass"):
+        pass
+    elif play and play.get("lean"):
         lead.append(f"The model's lean: {play.get('pick')}. It isn't a posted play, so it carries no stake and doesn't count "
                     "in the record" + ("; the gap is big enough that missing news is the likelier explanation, so treat it with caution"
                                         if play.get("suspect") else "") + ".")
@@ -1264,7 +1281,10 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         if case:
             paras.append(" ".join(case))
         if why:
-            paras.append((f"Why the model still leans {P['short']}: " if (play or {}).get("lean") else
+            if (play or {}).get("pass"):
+                why = []
+            if why:
+              paras.append((f"Why the model still leans {P['short']}: " if (play or {}).get("lean") else
                           _v(ref, 8, f"Why we're still on {P['short']}: ", "Our answer: ", f"Why {P['short']} anyway: ")) + " ".join(why))
         if paras:
             sections.append({"id": "other-side", "title": f"The case for {O['short']}" if (play or {}).get("lean") else _v(ref, 7, f"The case for {O['short']}, and why we're not on it",
@@ -1296,7 +1316,12 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         sections.append({"id": "angles", "title": "Betting angles", "bullets": angles})
     sections.append({"id": "risks", "title": "What could change this", "bullets": risks})
 
-    if play and play.get("lean"):
+    if play and play.get("pass"):
+        sections.append({"id": "verdict", "title": "The model passes",
+                         "paras": [f"No play on this game at {_ln(play.get('line'))}. The raw projection leans {P['short'] if P else 'one way'}, "
+                                   "but the calibrated cover chance doesn't clear the 52.4% break-even. If the line moves far enough, "
+                                   "that can change, and a posted play would show up on Today's Plays with its own number."]})
+    elif play and play.get("lean"):
         sections.append({"id": "verdict", "title": "The model's lean",
                          "paras": [f"{play.get('pick')}" + (f" ({_odds(play.get('price'))})" if play.get("kind") != "spread" else "") +
                                    ". A lean, not a posted play: plays are posted only when the edge clears the bar at a real price "
@@ -1319,7 +1344,8 @@ def build(sport, ref, play, g, snap, rel, db_factory):
     if play and P:
         if kind == "spread" and play.get("line") is not None and play.get("model_line") is not None:
             gp = float(play["line"]) - float(play["model_line"])
-            keys.append({"k": "Cushion", "v": f"{gp:+g} pts", "s": ("market line" if play.get("lean") else "posted line") + " vs our line"})
+            keys.append({"k": "Raw gap" if play.get("pass") else "Cushion", "v": f"{gp:+g} pts",
+                         "s": ("market line" if play.get("lean") else "posted line") + " vs our raw line"})
             if play.get("prob"):
                 keys.append({"k": "Cover chance", "v": f"{round(100 * play['prob'])}%", "s": "52.4% breaks even at \u2212110"})
             keys.append({"k": "Model line", "v": f"{_ln(play['model_line'])}", "s": P["short"]})
@@ -1355,7 +1381,7 @@ def _band_for(gap):
 
 
 def _pick_box(p):
-    return {"lean": bool(p.get("lean")), "pick": p.get("pick"), "price": _odds(p.get("price")), "stake": p.get("stake_u"),
+    return {"lean": bool(p.get("lean")), "pass": bool(p.get("pass")), "pick": p.get("pick"), "price": _odds(p.get("price")), "stake": p.get("stake_u"),
             "line": p.get("line"), "model_line": p.get("model_line"), "kind": p.get("kind"),
             "prob": p.get("prob"), "edge_pct": p.get("edge_pct"),
             "playable": (_ln(p["buy_line"]) + " (−110)") if p.get("buy_line") is not None and p.get("kind") == "spread"
@@ -1508,7 +1534,7 @@ def render(d, result=None, embed=False):
                    f"<b>{round(100 * prob)}%</b></div><div class='wu-cov-bar'><i style='width:{min(100, 100 * prob):.1f}%;background:{pc}'></i>"
                    f"<u style='left:52.4%' title='Break-even at −110'></u></div><div class='wu-cov-s'>Break-even at −110 is 52.4%</div></div>")
         out.append(f"<div class='wu-pick{' lean' if pk.get('lean') else ''}' style='--pc:{pc}'><div class='wu-pick-k'>"
-                   + ("The model's lean · not a posted play" if pk.get("lean") else "Line Logic's play") + "</div>"
+                   + ("The model passes at this number" if pk.get("pass") else "The model's lean · not a posted play" if pk.get("lean") else "Line Logic's play") + "</div>"
                    f"<div class='wu-pick-v'>{_e(pk['pick'])} <span>{_e(pk['price'])}</span></div>"
                    "<div class='wu-pick-row'>"
                    + (f"<span><b>{pk.get('stake') or 1:g}u</b> stake</span>" if not pk.get("lean") else "<span>no stake · not in the record</span>")

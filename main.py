@@ -7441,7 +7441,10 @@ def _writeup_lean(sport, g):
                 "line": float(ap["line"]), "price": -110, "prob": float(ap["cover_prob"]),
                 "edge_pct": ap.get("edge_pct"), "model_line": round(-float(em) if side == "home" else float(em), 1),
                 "stake_u": None, "buy_line": None, "buy_price": None, "lean": True,
-                "suspect": bool(ap.get("suspect"))}
+                "suspect": bool(ap.get("suspect")),
+                # calibrated cover chance under break-even: the raw margin leans one
+                # way but there's no edge at this price, so the writeup says pass
+                "pass": float(ap["cover_prob"]) <= ATS_BREAKEVEN}
     o = g.get("odds") or {}
     ph = g.get("prob_home")
     if ph is None or o.get("ml_home") is None or o.get("ml_away") is None:
