@@ -7417,11 +7417,44 @@ def _writeup_ctx(sport, ref):
             g = None
     except Exception as e:
         print(f"[writeup] model read {sport}/{ref}: {e}")
+    if play is None and g:
+        play = _writeup_lean(sport, g)
     try:
         rel = clv_board.reliability(SessionLocal)
     except Exception:
         rel = None
     return play, g, snap, rel, SessionLocal
+
+
+def _writeup_lean(sport, g):
+    """For a game with no posted play: the model's lean, shaped like a play so
+    the writeup can make its case, but flagged so it's never presented as one
+    (no stake, not posted, not in the record)."""
+    ap = g.get("ats_pick") if isinstance(g.get("ats_pick"), dict) else None
+    if ap and ap.get("side") in ("home", "away") and ap.get("line") is not None and ap.get("cover_prob") is not None:
+        em = ap.get("model_margin", g.get("exp_margin"))
+        if em is None:
+            return None
+        side = ap["side"]
+        team = (g.get(side) or {}).get("name") or ap.get("team") or ""
+        return {"kind": "spread", "side": side, "pick": f"{team} {ap.get('line_str') or ap['line']}",
+                "line": float(ap["line"]), "price": -110, "prob": float(ap["cover_prob"]),
+                "edge_pct": ap.get("edge_pct"), "model_line": round(-float(em) if side == "home" else float(em), 1),
+                "stake_u": None, "buy_line": None, "buy_price": None, "lean": True,
+                "suspect": bool(ap.get("suspect"))}
+    o = g.get("odds") or {}
+    ph = g.get("prob_home")
+    if ph is None or o.get("ml_home") is None or o.get("ml_away") is None:
+        return None
+    imp = lambda x: (-x) / ((-x) + 100.0) if x < 0 else 100.0 / (x + 100.0)
+    eh, ea = ph - imp(float(o["ml_home"])), (1 - ph) - imp(float(o["ml_away"]))
+    side = "home" if eh >= ea else "away"
+    e, pr, price = (eh, ph, o["ml_home"]) if side == "home" else (ea, 1 - ph, o["ml_away"])
+    if e <= 0:
+        return None
+    team = (g.get(side) or {}).get("name") or ""
+    return {"kind": "moneyline", "side": side, "pick": f"{team} to win", "price": int(price), "prob": round(pr, 3),
+            "edge_pct": round(100 * e, 1), "stake_u": None, "buy_line": None, "buy_price": None, "lean": True}
 
 
 def _writeup_result(sport, ref):
@@ -7450,22 +7483,28 @@ def _writeup_result(sport, ref):
             "text": f"{fin} {play['pick']} {verb} ({'+' if u >= 0 else ''}{u:.2f}u)."}
 
 
-def writeup_payload(sport, ref, refresh=False):
+def _writeup_is_posted(sport, ref):
+    with SessionLocal() as db:
+        pp, _ = _writeup_play(db, sport, ref)
+    return pp is not None
+
+
+def writeup_payload(sport, ref, refresh=False, embed=False):
     import writeups as W
-    d = W.get(sport, str(ref), _writeup_ctx, refresh=refresh)
+    d = W.get(sport, str(ref), _writeup_ctx, refresh=refresh, is_posted=_writeup_is_posted)
     if d is None:
         return None
     res = _writeup_result(sport, ref)
     d = dict(d, result=res)
-    d["html"] = W.render(d, res)
+    d["html"] = W.render(d, res, embed=embed)
     d["css"] = W.CSS          # one stylesheet for the site view and the public page
     return d
 
 
 @app.get("/api/writeup/{sport}/{ref}")
-def writeup_api(sport: str, ref: str, refresh: int = 0):
+def writeup_api(sport: str, ref: str, refresh: int = 0, embed: int = 0):
     try:
-        d = writeup_payload(sport, ref, refresh=bool(refresh))
+        d = writeup_payload(sport, ref, refresh=bool(refresh), embed=bool(embed))
     except Exception as e:
         print(f"[writeup] {sport}/{ref}: {e}")
         return JSONResponse({"error": "Couldn't build this writeup right now."}, status_code=200)

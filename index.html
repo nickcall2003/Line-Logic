@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=77">
+<link rel="stylesheet" href="/app.css?v=78">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -2159,7 +2159,7 @@ function renderMLBDetail(g){const fin=g.status==="finished",live=g.status==="liv
   if(mlbDetailTab==="prediction")setTimeout(function(){try{loadGameImpact(g.id,"mlb","");}catch(e){}},20);
   if(mlbDetailTab==="props")setTimeout(function(){try{loadPlayerEdge(g.id);}catch(e){}},20);}
 // ===== NBA / NFL DETAIL =====
-async function openTeamDetail(id){detailId=sport+id;teamDetailTab="prediction";teamProps=null;teamBox=null;teamPlays=null;showView(true);
+async function openTeamDetail(id){detailId=sport+id;var _cg=byId[sport+id];teamDetailTab=(WU_SPORTS[sport]&&!(_cg&&_cg.status==="live"))?"writeup":"prediction";teamProps=null;teamBox=null;teamPlays=null;showView(true);
   document.getElementById("detail").innerHTML='<div class="skel-wrap"><div class="skel-card" style="height:130px"></div><div class="skel-card"></div><div class="skel-card"></div></div>';await refreshTeamDetail(id,sport);
   if(detailTimer)clearInterval(detailTimer);const sp=sport;
   detailTimer=setInterval(()=>{
@@ -2584,26 +2584,35 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
   const playsTab=(PBP_SPORTS.indexOf(sp)>=0)?'<button class="d-tab '+(teamDetailTab==="plays"?"active":"")+'" onclick="setTeamTab(\'plays\')">Plays</button>':'';
   const statsTab=(STATS_SPORTS.indexOf(sp)>=0)?'<button class="d-tab '+(teamDetailTab==="stats"?"active":"")+'" onclick="setTeamTab(\'stats\')">Stats</button>':'';
   const trendsTab=(TRENDS_SPORTS.indexOf(sp)>=0)?'<button class="d-tab '+(teamDetailTab==="trends"?"active":"")+'" onclick="setTeamTab(\'trends\')">Trends</button>':'';
-  const tabs='<div class="d-tabs"><button class="d-tab '+(teamDetailTab==="prediction"?"active":"")+'" onclick="setTeamTab(\'prediction\')">Game Analysis</button>'+statsTab+trendsTab+propsTab+playsTab+
-    '<button class="d-tab '+(teamDetailTab==="box"?"active":"")+'" onclick="setTeamTab(\'box\')">Live Stats</button></div>';
+  // The game page, decompressed: each kind of thing under its own tab
+  // (Bet Center and the long model stack used to sit above everything).
+  const _tb=function(k,lab){return '<button class="d-tab '+(teamDetailTab===k?"active":"")+'" onclick="setTeamTab(\''+k+'\')">'+lab+'</button>';};
+  const wuTab=WU_SPORTS[sp]?_tb("writeup","Writeup"):'';
+  const tabs='<div class="d-tabs">'+wuTab+_tb("prediction",WU_SPORTS[sp]?"Model":"Game Analysis")+_tb("lines","Lines &amp; Money")+statsTab+trendsTab+_tb("injuries","Injuries")+propsTab+playsTab+
+    _tb("box","Live Stats")+'</div>';
+  if(teamDetailTab==="writeup"&&!WU_SPORTS[sp])teamDetailTab="prediction";
   let body;
   if(teamDetailTab==="trends"&&TRENDS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
   if(teamDetailTab==="stats"&&STATS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
-  if(teamDetailTab==="stats"){body=statsHTML(g,sp);}
+  if(teamDetailTab==="writeup"){var _gc=_gwCache[sp+":"+g.id];body='<div class="wu-embed" id="wu-mount">'+(_gc&&_gc.d&&_gc.d.html?_gwHTML(_gc.d):skeletonHTML(3))+'</div>';}
+  else if(teamDetailTab==="lines"){body='<div class="panel"><div id="bc-mount">'+betCenterHTML(g,sp)+'</div>'+modelMovementHTML(g,sp)+teamLinesHTML(g)+'</div>';}
+  else if(teamDetailTab==="injuries"){body='<div class="panel">'+(injuryPanelHTML(g)||'<div class="empty">No injuries listed at the last check.</div>')+officialsHostHTML(sp,g.id)+'</div>'+depthHTML(g);}
+  else if(teamDetailTab==="stats"){body=statsHTML(g,sp);}
   else if(teamDetailTab==="trends"){body=trendsHTML(g,sp);}
   else if(teamDetailTab==="plays"){body=playsHTML(teamPlays,g,sp);}
   else if(teamDetailTab==="box"){body=boxscoreHTML(teamBox);}
   else if(teamDetailTab==="props"){body=(sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div class="panel">'+gameScriptHTML(g)+'<div id="pe-mount" class="pew"><div class="pe-empty">Loading Player Edge&hellip;</div></div></div>':propsPanelHTML(teamProps);}
   else{const mp=writeupHTML(g.analysis);
-    body='<div class="panel">'+verdictBadgeHTML(g,sp)+threeIndicatorsHTML(g,sp)+modelVsMarketHTML(g,sp)+modelMovementHTML(g,sp)+predictionReportHTML(g,sp)+((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div id="ga-impact" class="ga-impact"></div>':"")+gameScriptHTML(g)+whyChipsHTML(g)+insideTheModelHTML(g,sp)+'<details class="itm"><summary><span class="itm-n">¶</span><span class="itm-t">Full write-up</span><span class="itm-tag">Prose</span></summary><div class="itm-body wu">'+mp+'</div></details>'+
+    body='<div class="panel">'+verdictBadgeHTML(g,sp)+threeIndicatorsHTML(g,sp)+modelVsMarketHTML(g,sp)+predictionReportHTML(g,sp)+((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div id="ga-impact" class="ga-impact"></div>':"")+gameScriptHTML(g)+whyChipsHTML(g)+insideTheModelHTML(g,sp)+
+    (WU_SPORTS[sp]?'<button class="pl-wu" onclick="setTeamTab(\'writeup\')"><span class="pl-wu-lg">'+llIcon("news")+'</span><span class="pl-wu-t"><em>The writeup</em><b>Form, stats and ranks, the market, and the case for each side</b></span><span class="pl-wu-go">&rsaquo;</span></button>'
+      :'<details class="itm"><summary><span class="itm-n">¶</span><span class="itm-t">Full write-up</span><span class="itm-tag">Prose</span></summary><div class="itm-body wu">'+mp+'</div></details>')+
     teamFactorsHTML(g,sp)+
-    injuryPanelHTML(g)+
-    teamLinesHTML(g)+
-    officialsHostHTML(sp,g.id)+
-    '<div class="note">'+teamModelNote(sp)+'</div></div>'+depthHTML(g);}
-  setDetailHTML('<button class="back" onclick="goBack()">\u2039 Back to games</button>'+head+'<div id="bc-mount">'+betCenterHTML(g,sp)+'</div>'+tabs+body);
-  setTimeout(function(){try{loadBetCenter(g,sp);}catch(e){}},40);
-  if(teamDetailTab!=="box"&&teamDetailTab!=="props")setTimeout(function(){loadOfficials(sp,g.id);},30);
+    '<div class="note">'+teamModelNote(sp)+'</div></div>';}
+  setDetailHTML('<button class="back" onclick="goBack()">\u2039 Back to games</button>'+head+tabs+body);
+  if(teamDetailTab==="lines")setTimeout(function(){try{loadBetCenter(g,sp);}catch(e){}},40);
+  if(teamDetailTab==="writeup")setTimeout(function(){loadGameWriteup(sp,g.id);},20);
+  setTimeout(function(){var t=document.querySelector("#detail .d-tabs"),a=t&&t.querySelector(".d-tab.active");if(t&&a)t.scrollLeft=Math.max(0,a.offsetLeft-t.clientWidth/2+a.clientWidth/2);},0);
+  if(teamDetailTab==="injuries")setTimeout(function(){loadOfficials(sp,g.id);},30);
   if((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")&&teamDetailTab==="props")setTimeout(function(){try{loadPlayerEdge(g.id,sp,"home="+encodeURIComponent(g.home.abbr)+"&away="+encodeURIComponent(g.away.abbr));}catch(e){}},20);
   if((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")&&teamDetailTab==="prediction")setTimeout(function(){try{loadGameImpact(g.id,sp,"home="+encodeURIComponent(g.home.abbr)+"&away="+encodeURIComponent(g.away.abbr));}catch(e){}},20);}
 // ===================== SOCCER (multi-league) =====================
@@ -4324,13 +4333,24 @@ function _wuShell(tag){view="writeup";if(detailId)closeDetail();
   document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
   document.getElementById("datebar")&&(document.getElementById("datebar").innerHTML="");
   return document.getElementById("list");}
+var _gwCache={};
+function _wuInjectCss(css){if(!css)return;var st=document.getElementById("wu-css");if(!st){st=document.createElement("style");st.id="wu-css";document.head.appendChild(st);}if(st.textContent!==css)st.textContent=css;}
+function _gwHTML(d){_wuInjectCss(d.css);return d.html+'<div class="wu-share-row"><button class="wu-share" onclick="_wuCopy(\''+location.origin+'/picks/'+_attr(d.sport)+'/'+_attr(d.ref)+'\',this)">Copy link to this writeup</button></div>';}
+function loadGameWriteup(sp,id){var k=sp+":"+id,c=_gwCache[k];
+  if(c&&Date.now()-c.t<600000){var m0=document.getElementById("wu-mount");if(m0&&c.d&&c.d.html)m0.innerHTML=_gwHTML(c.d);return;}
+  getJSON("/api/writeup/"+sp+"/"+id+"?embed=1").then(function(d){_gwCache[k]={t:Date.now(),d:d};
+    if(teamDetailTab!=="writeup"||!teamGame||String(teamGame.id)!==String(id))return;var m=document.getElementById("wu-mount");if(!m)return;
+    m.innerHTML=(d&&d.html)?_gwHTML(d):'<div class="empty">'+esc2((d&&d.error)||"No writeup for this game yet.")+'</div>';})
+  .catch(function(){var m=document.getElementById("wu-mount");if(m)m.innerHTML='<div class="empty">Couldn\u2019t load the writeup right now.</div>';});}
+function openGameFromPlay(sp,ref){if(!sp||!ref)return;sport=sp;
+  if(sp==="mlb")openMLBDetail(ref);else if(sp==="soccer")openSoccerDetail(ref);else if(sp==="tennis")openDetail(parseInt(ref));else openTeamDetail(ref);}
 function openWriteup(sport,ref){var list=_wuShell("Writeup");
   try{history.replaceState(null,"","#w-"+sport+"-"+ref);}catch(e){}
   if(typeof _llHit==="function")_llHit("/v/writeup");
   list.innerHTML='<div class="wu-top"><a class="wu-back" onclick="openWriteups()">&lsaquo; All writeups</a></div>'+skeletonHTML(3);
   getJSON("/api/writeup/"+sport+"/"+ref).then(function(d){if(view!=="writeup")return;
     if(!d||d.error||!d.html){list.innerHTML='<div class="wu-top"><a class="wu-back" onclick="openWriteups()">&lsaquo; All writeups</a></div><div class="empty">'+esc2((d&&d.error)||"This writeup isn’t available.")+'</div>';return;}
-    if(d.css){var st=document.getElementById("wu-css");if(!st){st=document.createElement("style");st.id="wu-css";document.head.appendChild(st);}if(st.textContent!==d.css)st.textContent=d.css;}
+    _wuInjectCss(d.css);
     var share=location.origin+"/picks/"+sport+"/"+ref;
     list.innerHTML='<div class="wu-top"><a class="wu-back" onclick="openWriteups()">&lsaquo; All writeups</a>'+
       '<button class="wu-share" onclick="_wuCopy(\''+share+'\',this)">Copy link</button></div>'+d.html;})
@@ -5703,7 +5723,7 @@ function _plCard(p,bank){
       (p.kind==="spread"?'<span class="pick-kind">Spread</span>':p.kind==="draw"?'<span class="pick-kind" title="3-way result market: wins only if the match ends level">Draw \u00b7 3-way</span>':'<span class="pick-kind">Moneyline</span>')+
       '<span class="pl-badge '+cls+'">'+badge+(units?' '+units:'')+'</span></div>'+
     '<div class="pl-pick">'+esc2(p.pick)+' <span class="pl-price">'+fmtOdds(p.price)+'</span></div>'+
-    '<div class="pl-match">'+esc2(p.match||"")+(p.event_time?' \u00b7 '+esc2(p.event_time):'')+'</div>'+
+    '<a class="pl-match pl-go" onclick="openGameFromPlay(\''+_attr(p.sport)+'\',\''+_attr(p.ref)+'\')">'+esc2(p.match||"")+(p.event_time?' \u00b7 '+esc2(p.event_time):'')+' <span>Game page &rsaquo;</span></a>'+
     '<div class="pl-nums">'+
       '<span title="Model probability minus the price\u2019s implied probability, in percentage points"><em>Edge</em> +'+p.edge_pct+' pts</span>'+
       '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':p.kind==="draw"?' draw':'')+'</span>'+

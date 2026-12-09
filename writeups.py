@@ -1045,8 +1045,12 @@ def build(sport, ref, play, g, snap, rel, db_factory):
     elif ph is not None:
         fav = H if ph >= 0.5 else A
         lead.append(f"The model makes {fav['short']} {round(100 * max(ph, 1 - ph))}% to win {where}.")
-    if play:
-        st = play.get("stake_u")
+    if play and play.get("lean"):
+        lead.append(f"The model's lean: {play.get('pick')}. It isn't a posted play, so it carries no stake and doesn't count "
+                    "in the record" + ("; the gap is big enough that missing news is the likelier explanation, so treat it with caution"
+                                        if play.get("suspect") else "") + ".")
+    elif play:
+        st = play.get("stake_u") or 1
         bt = (_ln(play.get("buy_line")) + " (−110)") if kind == "spread" and play.get("buy_line") is not None else (
             _odds(play.get("buy_price")) if play.get("buy_price") is not None else None)
         lead.append(f"The play: {play.get('pick')} ({_odds(play.get('price'))}), {st:g}u" +
@@ -1260,9 +1264,10 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         if case:
             paras.append(" ".join(case))
         if why:
-            paras.append(_v(ref, 8, f"Why we're still on {P['short']}: ", "Our answer: ", f"Why {P['short']} anyway: ") + " ".join(why))
+            paras.append((f"Why the model still leans {P['short']}: " if (play or {}).get("lean") else
+                          _v(ref, 8, f"Why we're still on {P['short']}: ", "Our answer: ", f"Why {P['short']} anyway: ")) + " ".join(why))
         if paras:
-            sections.append({"id": "other-side", "title": _v(ref, 7, f"The case for {O['short']}, and why we're not on it",
+            sections.append({"id": "other-side", "title": f"The case for {O['short']}" if (play or {}).get("lean") else _v(ref, 7, f"The case for {O['short']}, and why we're not on it",
                                                               f"What {O['short']} backers will tell you", f"The other side: {O['short']}"),
                              "paras": paras})
 
@@ -1291,9 +1296,14 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         sections.append({"id": "angles", "title": "Betting angles", "bullets": angles})
     sections.append({"id": "risks", "title": "What could change this", "bullets": risks})
 
-    if play:
+    if play and play.get("lean"):
+        sections.append({"id": "verdict", "title": "The model's lean",
+                         "paras": [f"{play.get('pick')}" + (f" ({_odds(play.get('price'))})" if play.get("kind") != "spread" else "") +
+                                   ". A lean, not a posted play: plays are posted only when the edge clears the bar at a real price "
+                                   "before the game, and only posted plays are staked and graded in the record."]})
+    elif play:
         sections.append({"id": "verdict", "title": "Line Logic's pick",
-                         "paras": [f"{play.get('pick')} ({_odds(play.get('price'))}) · {play.get('stake_u', 1):g}u. "
+                         "paras": [f"{play.get('pick')} ({_odds(play.get('price'))}) · {play.get('stake_u') or 1:g}u. "
                                    f"Posted before the game and graded at this number, win or lose."]})
 
     head = {"away": {k: A.get(k) for k in ("name", "short", "abbr", "rank", "record", "logo", "ui")},
@@ -1309,7 +1319,7 @@ def build(sport, ref, play, g, snap, rel, db_factory):
     if play and P:
         if kind == "spread" and play.get("line") is not None and play.get("model_line") is not None:
             gp = float(play["line"]) - float(play["model_line"])
-            keys.append({"k": "Cushion", "v": f"{gp:+g} pts", "s": "posted line vs our line"})
+            keys.append({"k": "Cushion", "v": f"{gp:+g} pts", "s": ("market line" if play.get("lean") else "posted line") + " vs our line"})
             if play.get("prob"):
                 keys.append({"k": "Cover chance", "v": f"{round(100 * play['prob'])}%", "s": "52.4% breaks even at \u2212110"})
             keys.append({"k": "Model line", "v": f"{_ln(play['model_line'])}", "s": P["short"]})
@@ -1345,7 +1355,7 @@ def _band_for(gap):
 
 
 def _pick_box(p):
-    return {"pick": p.get("pick"), "price": _odds(p.get("price")), "stake": p.get("stake_u"),
+    return {"lean": bool(p.get("lean")), "pick": p.get("pick"), "price": _odds(p.get("price")), "stake": p.get("stake_u"),
             "line": p.get("line"), "model_line": p.get("model_line"), "kind": p.get("kind"),
             "prob": p.get("prob"), "edge_pct": p.get("edge_pct"),
             "playable": (_ln(p["buy_line"]) + " (−110)") if p.get("buy_line") is not None and p.get("kind") == "spread"
@@ -1374,7 +1384,7 @@ def save(d):
         print(f"[writeup] save failed: {e}")
 
 
-def get(sport, ref, ctx, refresh=False, max_age=1200):
+def get(sport, ref, ctx, refresh=False, max_age=1200, is_posted=None):
     """Serve a writeup: the stored pregame version once the game has started
     (frozen), otherwise a fresh build at most `max_age` seconds old."""
     if sport not in LEAGUE:
@@ -1387,7 +1397,9 @@ def get(sport, ref, ctx, refresh=False, max_age=1200):
         except Exception:
             pass
         age = time.time() - dt.datetime.fromisoformat(st["generated_at"].rstrip("Z")).replace(tzinfo=dt.timezone.utc).timestamp()
-        if (started and st.get("pregame")) or age < max_age:
+        stale_lean = (not started and is_posted is not None and (not st.get("pick") or st["pick"].get("lean"))
+                      and is_posted(sport, ref))
+        if ((started and st.get("pregame")) or age < max_age) and not stale_lean:
             st["frozen"] = bool(started and st.get("pregame"))
             return st
     play, g, snap, rel, dbf = ctx(sport, ref)
@@ -1455,7 +1467,7 @@ def _ruler_svg(r):
     return "".join(out)
 
 
-def render(d, result=None):
+def render(d, result=None, embed=False):
     """HTML fragment for the site and the public page (classes wu-*)."""
     hd = d["head"]
     A, H = hd["away"], hd["home"]
@@ -1471,7 +1483,8 @@ def render(d, result=None):
                f"<div class='wu-kicker'>{_e(kicker)}</div>"
                + (f"<h2 class='wu-title'>{_e(hd['headline'])}</h2>" if hd.get("headline") else "")
                + (f"<p class='wu-dek'>{_e(hd['dek'])}</p>" if hd.get("dek") else "")
-               + "<div class='wu-teams2'>"
+               + ("" if embed else (
+               "<div class='wu-teams2'>"
                f"<div class='wu-tm' style='--tc:{ca}'>{logo(A)}<div class='wu-tmn'>{nm(A)}<em>{_e(A.get('record') or '')}</em></div></div>"
                f"<div class='wu-vs'>{'vs' if hd.get('neutral') else '@'}</div>"
                f"<div class='wu-tm r' style='--tc:{ch}'>{logo(H)}<div class='wu-tmn'>{nm(H)}<em>{_e(H.get('record') or '')}</em></div></div>"
@@ -1480,7 +1493,8 @@ def render(d, result=None):
                + (f" · {_e(hd['venue'])}" if hd.get("venue") else "")
                + (f", {_e(hd['city'])}" if hd.get("city") else "")
                + (" · neutral site" if hd.get("neutral") else "")
-               + (f" · {_e(' / '.join(hd['tv']))}" if hd.get("tv") else "") + "</div></div></header>")
+               + (f" · {_e(' / '.join(hd['tv']))}" if hd.get("tv") else "") + "</div>"))
+               + "</div></header>")
     if result:
         cls = {"win": "pos", "loss": "neg"}.get(result.get("result"), "")
         out.append(f"<div class='wu-result {cls}'><b>{_e(result.get('label'))}</b> {_e(result.get('text'))}</div>")
@@ -1493,10 +1507,11 @@ def render(d, result=None):
             bar = (f"<div class='wu-cov'><div class='wu-cov-k'><span>{'Cover' if pk.get('kind') == 'spread' else 'Win'} chance</span>"
                    f"<b>{round(100 * prob)}%</b></div><div class='wu-cov-bar'><i style='width:{min(100, 100 * prob):.1f}%;background:{pc}'></i>"
                    f"<u style='left:52.4%' title='Break-even at −110'></u></div><div class='wu-cov-s'>Break-even at −110 is 52.4%</div></div>")
-        out.append(f"<div class='wu-pick' style='--pc:{pc}'><div class='wu-pick-k'>Line Logic's play</div>"
+        out.append(f"<div class='wu-pick{' lean' if pk.get('lean') else ''}' style='--pc:{pc}'><div class='wu-pick-k'>"
+                   + ("The model's lean · not a posted play" if pk.get("lean") else "Line Logic's play") + "</div>"
                    f"<div class='wu-pick-v'>{_e(pk['pick'])} <span>{_e(pk['price'])}</span></div>"
                    "<div class='wu-pick-row'>"
-                   + f"<span><b>{pk.get('stake') or 1:g}u</b> stake</span>"
+                   + (f"<span><b>{pk.get('stake') or 1:g}u</b> stake</span>" if not pk.get("lean") else "<span>no stake · not in the record</span>")
                    + (f"<span>playable to <b>{_e(pk['playable'])}</b></span>" if pk.get("playable") else "")
                    + "</div>" + (_ruler_svg(d["ruler"]) if d.get("ruler") else "") + bar + "</div>")
     if d.get("keys"):
@@ -1570,6 +1585,7 @@ CSS = """
 .wu-pick{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--pc,var(--clay-bright));border-radius:14px;padding:14px 16px}
 .wu-pick-k{font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--clay-bright)}
 .wu-pick-v{font-family:"Archivo",sans-serif;font-weight:900;font-size:23px;color:var(--ink);margin-top:4px;letter-spacing:-.01em}
+.wu-pick.lean{border-left-style:dashed}
 .wu-pick-v span{font-family:"Space Mono",monospace;font-size:14px;color:var(--muted);font-weight:400}
 .wu-pick-row{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px;font-size:12.5px;color:var(--muted)}
 .wu-pick-row b{color:var(--ink)}

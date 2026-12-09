@@ -2858,3 +2858,9 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .pick-wu{display:flex;align-items:center;gap:7px;width:100%;margin:8px 0 2px;padding:9px 11px;border-radius:11px;border:1px solid rgba(232,200,122,.5);background:transparent;color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .pick-wu svg{width:16px;height:16px;color:var(--clay-bright)}
 .htile.wu .htile-ic{color:var(--clay-bright)}
+.pl-go{display:block;cursor:pointer;text-decoration:none;color:inherit}
+.pl-go span{color:var(--clay-bright);font-weight:700;white-space:nowrap}
+.wu-embed{margin-top:12px}.wu-embed .wu{max-width:none}
+.wu-share-row{display:flex;justify-content:center;margin:12px 0 4px}
+.d-tabs{overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}.d-tabs::-webkit-scrollbar{display:none}
+.d-tab{flex:none;white-space:nowrap}
