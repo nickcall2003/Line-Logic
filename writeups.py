@@ -681,29 +681,45 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         gap = (line - ml) if ml is not None else None
         if line > 0:
             tvo, tvp = O.get("torvik"), P.get("torvik")
-            o_better = (tvo["net"] > tvp["net"]) if (tvo and tvp) else (ml is None or ml > 0)
-            o_bits = []
-            if O.get("rank"):
-                o_bits.append(f"the No. {O['rank']} team in the country")
+            p_eff_better = bool(tvo and tvp and tvp["net"] > tvo["net"])
+            ctx = [f"No. {O['rank']}"] if O.get("rank") else []
             if O.get("record"):
-                o_bits.append(f"{O['record']} on the season")
-            if o_better:
-                lead.append(f"On paper, {O['short']} {vb(O, 'is', 'are')} the better team{(', ' + _list(o_bits)) if o_bits else ''}, and the market prices "
-                            f"{O['short']} as {_an(f'{abs(line):g}')} {abs(line):g}-point favorite {where}.")
-            else:
-                why_fav = ", mostly on home court" if (not S["neutral"] and side == "away") else ""
-                lead.append(f"The market makes {O['short']} {_an(f'{abs(line):g}')} {abs(line):g}-point favorite {where}{why_fav}"
-                            + (f", though by adjusted efficiency {P['short']} {vb(P, 'is', 'are')} the better team (No. {tvp['net_rank']} to No. {tvo['net_rank']})"
-                               if (tvo and tvp and tvp["net"] > tvo["net"]) else "") + ".")
-            if ml is not None and gap is not None and gap > 0:
-                if ml > 0.25:
-                    lead.append(f"Our model {'agrees on who should win but not by how much: it' if o_better else 'still'} makes {O['short']} about "
-                                f"{_an(f'{abs(ml):g}')} {abs(ml):g}-point favorite, so {P['short']} {_ln(line)} gets {gap:g} points of cushion over our number.")
-                elif ml < -0.25:
-                    lead.append(f"Our model has it the other way: {P['short']} by {abs(ml):g}. Getting {_ln(line)} on a team we make the favorite "
-                                f"is {gap:g} points of value.")
+                ctx.append(O["record"])
+            ctx_t = f" ({', '.join(ctx)})" if ctx else ""
+            pts = f"{abs(line):g}"
+            fav = f"{O['short']}{ctx_t} {vb(O, 'is', 'are')} {_an(pts)} {pts}-point favorite {where}"
+            flips = ml is not None and ml < -0.25          # the model has our side winning
+            close = ml is not None and abs(ml) <= 0.25     # the model calls it a coin flip
+            cushion = (f"so {P['short']} {_ln(line)} gets {gap:g} points of cushion over our number."
+                       if gap is not None and gap > 0 else "")
+            if line >= 10:
+                # a big spread is about the margin, never about who's better
+                lead.append(f"{fav}. " + ("Nobody is asking who wins this one; the only question is the margin."
+                                          if line >= 15 else f"{O['short']} should win; the question is by how much."))
+                if ml is not None and ml > 0.25 and cushion:
+                    lead.append(f"Our model makes it {O['short']} by about {abs(ml):g}, {cushion}")
+            elif line < 4 and (flips or close):
+                # the one place "on paper" fits: a small spread where the model
+                # thinks the market has the wrong side favored
+                lead.append(f"On paper, {O['short']} {vb(O, 'is', 'are')} the better team{ctx_t}, and the market makes "
+                            f"{O['short']} {_an(pts)} {pts}-point favorite {where}.")
+                if flips:
+                    lead.append(f"Our model has it the other way: {P['short']} by {abs(ml):g}. Getting {_ln(line)} on a team we make "
+                                f"the favorite is {gap:g} points of value.")
                 else:
-                    lead.append(f"Our model calls it close to a coin flip, so {P['short']} {_ln(line)} is {gap:g} points of value.")
+                    lead.append(f"Our model calls it a coin flip, so {P['short']} {_ln(line)} is {gap:g} points of value.")
+            else:
+                why_fav = ", mostly on home court" if (p_eff_better and not S["neutral"] and side == "away") else ""
+                lead.append(f"{fav}{why_fav}"
+                            + (f", though by adjusted efficiency {P['short']} {vb(P, 'is', 'are')} the better team "
+                               f"(No. {tvp['net_rank']} to No. {tvo['net_rank']})" if p_eff_better else "") + ".")
+                if ml is not None and ml > 0.25 and cushion:
+                    lead.append(f"Our model agrees {O['short']} should win, but by about {abs(ml):g} rather than {pts}, {cushion}")
+                elif flips:
+                    lead.append(f"Our model has it the other way: {P['short']} by {abs(ml):g}. Getting {_ln(line)} on a team we make "
+                                f"the favorite is {gap:g} points of value.")
+                elif close:
+                    lead.append(f"Our model calls it a coin flip, so {P['short']} {_ln(line)} is {gap:g} points of value.")
         elif line < 0:
             lead.append(f"The market asks {P['short']} to win by more than {abs(line):g} {where}.")
             if ml is not None and gap is not None and gap > 0:
