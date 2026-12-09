@@ -335,6 +335,10 @@ def _an(word):
     return "a"
 
 
+def _w(n):
+    return ("zero one two three four five six seven eight nine ten".split()[n]) if isinstance(n, int) and 0 <= n <= 10 else str(n)
+
+
 def vb(T, sing, plur):
     """Verb agreement: college short names are places ("Houston is"), pro
     short names are mascots ("the Seahawks are")."""
@@ -466,7 +470,8 @@ def _ats_text(a, name, verb="is"):
     if not a:
         return ""
     s = f"Against the opening spread, {name} {verb} {a['w']}-{a['l']}" + (f"-{a['p']}" if a["p"] else "")
-    s += f" in the {a['w'] + a['l'] + a['p']} games we graded"
+    n = a["w"] + a["l"] + a["p"]
+    s += " in the only game we graded" if n == 1 else f" in the {n} games we graded"
     bits = []
     if sum(a["fav"]):
         bits.append(f"{a['fav'][0]}-{a['fav'][1]} as a favorite")
@@ -675,17 +680,30 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         ml = float(ml) if ml is not None else None
         gap = (line - ml) if ml is not None else None
         if line > 0:
-            fav_desc = O["short"]
+            tvo, tvp = O.get("torvik"), P.get("torvik")
+            o_better = (tvo["net"] > tvp["net"]) if (tvo and tvp) else (ml is None or ml > 0)
             o_bits = []
             if O.get("rank"):
                 o_bits.append(f"the No. {O['rank']} team in the country")
             if O.get("record"):
                 o_bits.append(f"{O['record']} on the season")
-            lead.append(f"{fav_desc} {vb(O, 'is', 'are')} the better team{(', ' + _list(o_bits)) if o_bits else ''}, and the market prices "
-                        f"{O['short']} as {_an(_ln(-line).lstrip('-'))} {abs(line):g}-point favorite {where}.")
+            if o_better:
+                lead.append(f"On paper, {O['short']} {vb(O, 'is', 'are')} the better team{(', ' + _list(o_bits)) if o_bits else ''}, and the market prices "
+                            f"{O['short']} as {_an(f'{abs(line):g}')} {abs(line):g}-point favorite {where}.")
+            else:
+                why_fav = " mostly for home court" if (not S["neutral"] and side == "away") else ""
+                lead.append(f"The market makes {O['short']} {_an(f'{abs(line):g}')} {abs(line):g}-point favorite {where}{why_fav}"
+                            + (f", though by adjusted efficiency {P['short']} {vb(P, 'is', 'are')} the better team (No. {tvp['net_rank']} to No. {tvo['net_rank']})"
+                               if (tvo and tvp and tvp["net"] > tvo["net"]) else "") + ".")
             if ml is not None and gap is not None and gap > 0:
-                lead.append(f"Our model agrees on who should win but not by how much: it makes {O['short']} about "
-                            f"{_an(f'{abs(ml):g}')} {abs(ml):g}-point favorite, so {P['short']} {_ln(line)} gets {gap:g} points of cushion over our number.")
+                if ml > 0.25:
+                    lead.append(f"Our model {'agrees on who should win but not by how much: it' if o_better else 'still'} makes {O['short']} about "
+                                f"{_an(f'{abs(ml):g}')} {abs(ml):g}-point favorite, so {P['short']} {_ln(line)} gets {gap:g} points of cushion over our number.")
+                elif ml < -0.25:
+                    lead.append(f"Our model has it the other way: {P['short']} by {abs(ml):g}. Getting {_ln(line)} on a team we make the favorite "
+                                f"is {gap:g} points of value.")
+                else:
+                    lead.append(f"Our model calls it close to a coin flip, so {P['short']} {_ln(line)} is {gap:g} points of value.")
         elif line < 0:
             lead.append(f"The market asks {P['short']} to win by more than {abs(line):g} {where}.")
             if ml is not None and gap is not None and gap > 0:
@@ -712,6 +730,8 @@ def build(sport, ref, play, g, snap, rel, db_factory):
             _odds(play.get("buy_price")) if play.get("buy_price") is not None else None)
         lead.append(f"The play: {play.get('pick')} ({_odds(play.get('price'))}), {st:g}u" +
                     (f", playable to {bt}" if bt else "") + ".")
+    if not lead:
+        lead.append("No play is posted on this game, so this is the data without a pick.")
     sections.append({"id": "bottom", "title": "The bottom line", "paras": [" ".join(lead)]})
 
     # ---- where we disagree with the market
@@ -845,10 +865,10 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         do, dp_ = (O.get("sched") or {}).get("done") or [], (P.get("sched") or {}).get("done") or []
         pk_, pn_ = _streak(dp_)
         if pk_ == "L" and pn_ >= 2:
-            case.append(f"{P['short']} {vb(P, 'has', 'have')} lost {pn_} straight, most recently {_game_phrase(dp_[-1])}.")
+            case.append(f"{P['short']} {vb(P, 'has', 'have')} lost {_w(pn_)} straight, most recently {_game_phrase(dp_[-1])}.")
         ok_, on_ = _streak(do)
         if ok_ == "W" and on_ >= 3:
-            case.append(f"{O['short']} {vb(O, 'has', 'have')} won {on_} in a row.")
+            case.append(f"{O['short']} {vb(O, 'has', 'have')} won {_w(on_)} in a row.")
         if S.get("bpi_home") is not None:
             ob = S["bpi_home"] if side == "away" else 100 - S["bpi_home"]
             if ob >= 70:
@@ -860,7 +880,7 @@ def build(sport, ref, play, g, snap, rel, db_factory):
                 case.append(f"The market has moved toward {O['short']} since it opened ({P['short']} {_ln(po)} to {_ln(pl_)}).")
         if P.get("ats") and O.get("ats"):
             pa, oa = P["ats"], O["ats"]
-            if oa["w"] > oa["l"] and pa["w"] < pa["l"]:
+            if oa["w"] > oa["l"] and pa["w"] < pa["l"] and oa["w"] + oa["l"] >= 5 and pa["w"] + pa["l"] >= 5:
                 case.append(f"Against the number, {O['short']} {vb(O, 'is', 'are')} {oa['w']}-{oa['l']} and {P['short']} {vb(P, 'is', 'are')} {pa['w']}-{pa['l']}.")
         why = []
         if play and kind == "spread" and play.get("model_line") is not None:
@@ -889,7 +909,7 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         if play and kind != "spread" and play.get("edge_pct") is not None:
             why.append(f"The price: the model's {round(100 * play['prob'])}% against the market's {round(100 * _imp(play['price']), 1)}% is a "
                        f"{play['edge_pct']:.1f}-point edge.")
-        if P.get("ats") and P["ats"]["w"] > P["ats"]["l"]:
+        if P.get("ats") and P["ats"]["w"] > P["ats"]["l"] and P["ats"]["w"] + P["ats"]["l"] >= 5:
             why.append(f"{P['short']} {vb(P, 'is', 'are')} {P['ats']['w']}-{P['ats']['l']} against the opening spread this season.")
         rest = g.get("rest") or {}
         pd_, od_ = rest.get(f"{side}_days"), rest.get(f"{'home' if side == 'away' else 'away'}_days")
