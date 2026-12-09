@@ -4021,7 +4021,12 @@ def _attach_odds(sport, games):
             # must never become the "closing line" (or flip the pick side).
             side = "home" if g["prob_home"] >= 0.5 else "away"
             taken = g["odds"]["ml_home"] if side == "home" else g["odds"]["ml_away"]
-            if taken is not None and str(g.get("status") or "").lower() in _PRE_STATES:
+            # The feed's status can still read "scheduled" for a few minutes
+            # after the start, while books are already quoting live prices: the
+            # scheduled start time is the hard cutoff for the closing number.
+            _st = _parse_iso_utc(g.get("start_ts"))
+            _clock_ok = _st is None or dt.datetime.utcnow() < _st
+            if taken is not None and _clock_ok and str(g.get("status") or "").lower() in _PRE_STATES:
                 try:
                     _o = g.get("odds") or {}
                     _snapshot_odds(sport, str(g["id"]), side, int(round(taken)),
