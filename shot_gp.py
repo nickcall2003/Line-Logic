@@ -11,7 +11,7 @@ plays = c.get(S + f"/api/plays?date={day}").json().get("plays", [])
 posted = {p["ref"] for p in plays}
 shu = next((p for p in plays if "Sacred" in p["pick"]), plays[0] if plays else None)
 gs = c.get(S + f"/api/ncaab/games?date={day}").json()
-games = gs.get("games", gs if isinstance(gs, list) else [])
+games = gs if isinstance(gs, list) else gs.get("games", [])
 other = next((g for g in games if str(g.get("id")) not in posted and g.get("status") == "scheduled" and (g.get("odds") or {}).get("spread_home") is not None), None)
 if other:
     t0 = time.time()
