@@ -6655,7 +6655,16 @@ def _spread_reason(p):
     if p.get("win_prob") is not None and p.get("win_pick"):
         s.append(f"Straight up, the model has {p['win_pick'].replace(' to win', '')} at "
                  f"{round(p['win_prob'] * 100)}% to win.")
-    s.append(f"Confidence: {p['confidence']}. Confirm late injury news before you bet.")
+    # the spread play's edge tier (same words as the card's edge label), not the
+    # straight-up game confidence, which said "medium" beside a "solid edge" tag
+    _e = p.get("edge_pct")
+    try:
+        _e = float(_e)
+    except Exception:
+        _e = None
+    tier = ("no edge" if _e is None or _e < 0 else "a slim edge" if _e < 2 else "a solid edge" if _e < 5
+            else "a strong edge" if _e < 10 else "an outlier edge (verify the line)")
+    s.append(f"That's {tier} by the site's scale. Confirm late injury news before you bet.")
     return " ".join(s)
 
 

@@ -1399,8 +1399,12 @@ def build(sport, ref, play, g, snap, rel, db_factory):
                 e_ = 100 * float(play["prob"]) - 52.4
             else:
                 e_ = float(play.get("edge_pct") or 0)
-            sc = 0 if e_ <= 0 else 1 if e_ < 1.5 else 2 if e_ < 3 else 3 if e_ < 4.5 else 4 if e_ < 6 else 5
-            pbox["conf"] = {"score": sc, "label": ["No edge", "Thin", "Modest", "Solid", "Strong", "Max"][sc], "edge": round(e_, 1)}
+            # same tiers as the edge label on every pick card (slim < 2, solid < 5,
+            # strong < 10, outlier beyond), shown as five steps
+            sc = 0 if e_ <= 0 else 1 if e_ < 2 else 2 if e_ < 3.5 else 3 if e_ < 5 else 4 if e_ < 10 else 5
+            lab = ("No edge" if sc == 0 else "Slim edge" if sc == 1 else "Solid edge" if sc in (2, 3)
+                   else "Strong edge" if sc == 4 else "Outlier: verify the line")
+            pbox["conf"] = {"score": sc, "label": lab, "edge": round(e_, 1)}
         except Exception:
             pass
         pbox["price_at"] = play.get("posted_at")
