@@ -4335,7 +4335,7 @@ function _phMatch(x){if(_phF.stat!=="all"&&String(x.stat)!==_phF.stat)return fal
 function _phRowHTML(x){var nm=String(x.stat||"").replace(/_/g," "),sg=function(v){return (v>=0?'+':'')+v;};
   var diff=Math.round((Number(x.proj)-Number(x.line))*10)/10,fair=_phFair(x.p),f=x.form;
   var form=f&&f.l5&&f.l5.n?'<div class="ph-fm" title="What the player did in the games we tracked this stat, against today\u2019s line">'+
-    '<span>L5 <b>'+f.l5.over+'/'+f.l5.n+'</b> over</span>'+(f.l10&&f.l10.n>f.l5.n?'<span>L10 <b>'+f.l10.over+'/'+f.l10.n+'</b></span>':'')+
+    '<span>'+(f.l5.n>=5?'L5':'Last '+f.l5.n)+' <b>'+f.l5.over+'/'+f.l5.n+'</b> over</span>'+(f.l10&&f.l10.n>f.l5.n?'<span>L10 <b>'+f.l10.over+'/'+f.l10.n+'</b></span>':'')+
     '<span>avg <b>'+f.all.avg+'</b> in '+f.all.n+' tracked</span></div>':'';
   return '<div class="ph-row"><div class="ph-main"><div class="ph-pl">'+esc2(x.player)+'</div><div class="ph-st">'+esc2(nm)+' \u00b7 line '+x.line+' \u00b7 '+esc2(x.game||'')+(x.updated?' \u00b7 <span class="ph-up">updated '+_agoTxt(x.updated)+'</span>':'')+
     (x.moved?' <span class="'+(x.moved.toward?'pos':'neg')+'">(opened '+x.moved.from+')</span>':'')+'</div>'+form+'</div>'+

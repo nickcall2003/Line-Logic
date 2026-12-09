@@ -460,9 +460,9 @@ def _track_record_page():
     links = "".join(
         f'<a class="btn s" href="/{s}-predictions">{l} picks</a>' for s, l in _SPORTS.items()
     )
-    body = f"""<p class="lede">No cherry-picking and no deleted losers. Every pick the model makes is
-graded in public, win or lose. Here's the all-time scoreboard — and it updates live as today's
-games settle.</p>
+    body = f"""<p class="lede">No cherry-picking and no deleted losers. Every play we post, and every
+game the model rated, is graded in public, win or lose. The two are kept separate below, and they
+update as games settle.</p>
 <div class="cta">
   <a class="btn p" href="/">Open the live board →</a>
   <a class="btn s" href="{DISCORD}" rel="nofollow">Join the Discord</a>
