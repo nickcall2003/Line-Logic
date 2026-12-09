@@ -962,6 +962,16 @@ _IN_SENT = ("/data/indexnow_sent.json" if __import__("os").path.isdir("/data")
             else __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), ".indexnow_sent.json"))
 
 
+@router.get("/google{code}.html", include_in_schema=False)
+def _google_verify(code: str):
+    """Google Search Console's HTML-file check. Set GOOGLE_SITE_VERIFICATION (the
+    file name Google gives, e.g. google1a2b3c4d5e6f.html) on the web service."""
+    want = __import__("os").environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
+    if want and want == f"google{code}.html":
+        return Response(content=f"google-site-verification: {want}", media_type="text/html")
+    return Response(status_code=404)
+
+
 @router.get(f"/{INDEXNOW_KEY}.txt", include_in_schema=False)
 def _indexnow_key():
     return Response(content=INDEXNOW_KEY, media_type="text/plain")
