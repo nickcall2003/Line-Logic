@@ -1344,6 +1344,10 @@ async def lifespan(app: FastAPI):
                 except Exception as e:
                     print(f"[push] flush failed: {e}")
                 _morning_tasks()                      # daily receipts + ledger anchor
+                try:
+                    _health_alert()                   # private 14-day CLV check (MODEL_HEALTH_WEBHOOK)
+                except Exception as e:
+                    print(f"[health] {e}")
                 _splits_warm()                        # DK betting splits
                 _track_tick()                         # tracked bets: closing lines + grading
                 _trends_warm()                        # season finals + lines for team trends
@@ -1518,6 +1522,10 @@ def _prewarm_ncaabb():
 
 
 app = FastAPI(title="Tennis Predictions", lifespan=lifespan)
+# Compress responses: the single-page shell is ~900KB of HTML and the record
+# endpoints are JSON; gzip cuts both to a fraction on phones.
+from fastapi.middleware.gzip import GZipMiddleware as _GZip
+app.add_middleware(_GZip, minimum_size=1024)
 
 # Automatic bet tracker (tracker.py).
 try:
@@ -7294,6 +7302,81 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
         headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/perf/rows")
+def perf_rows():
+    """Every graded result behind the site's numbers, one compact row each,
+    tagged by population (posted plays, model spreads, model moneylines, props)
+    so the Performance Command Center can filter and re-total in the browser."""
+    import perf_center
+    try:
+        return JSONResponse(perf_center.payload(SessionLocal, _posted_result, _posted_clv,
+                                                _play_units, _is_push),
+                            headers={"Cache-Control": "public, max-age=300"})
+    except Exception as e:
+        return JSONResponse({"error": str(e), "rows": []}, status_code=200)
+
+
+@app.get("/api/model/health")
+def model_health(days: int = 14):
+    """Rolling closing-line health per group, sport and market (default 14 days),
+    with anything below the warning thresholds listed under 'flagged'."""
+    import perf_center
+    d = perf_center.payload(SessionLocal, _posted_result, _posted_clv, _play_units, _is_push)
+    return JSONResponse(perf_center.health(d, max(3, min(int(days or 14), 90))),
+                        headers={"Cache-Control": "no-store"})
+
+
+def _health_alert():
+    """Once a day after 9 AM CT: if a private MODEL_HEALTH_WEBHOOK is set, post
+    any group whose 14-day closing-line numbers fell below the thresholds. Quiet
+    when everything is healthy, and never posted to the public channels."""
+    hook = os.environ.get("MODEL_HEALTH_WEBHOOK", "").strip()
+    if not hook:
+        return
+    now_ct = dt.datetime.utcnow() - dt.timedelta(hours=6)
+    if now_ct.hour < 9:
+        return
+    marker = f"/data/health_sent_{now_ct.date().isoformat()}" if os.path.isdir("/data") else None
+    if marker and os.path.exists(marker):
+        return
+    try:
+        import perf_center, httpx
+        d = perf_center.payload(SessionLocal, _posted_result, _posted_clv, _play_units, _is_push)
+        h = perf_center.health(d)
+        if h["flagged"]:
+            lines = [f"**Model health, last {h['days']} days: {len(h['flagged'])} group(s) need a look**"]
+            for x in h["flagged"][:12]:
+                lines.append(f"- {x['group']} {x['sport'].upper()} {x['market']}: " + "; ".join(x["flags"]) +
+                             f" (record {x['record']}, {'+' if x['units'] >= 0 else ''}{x['units']}u)")
+            httpx.post(hook, json={"content": "\n".join(lines)[:1900]}, timeout=10)
+        if marker:
+            open(marker, "w").write("1")
+    except Exception as e:
+        print(f"[health] alert failed: {e}")
+
+
+@app.get("/api/perf/rows.csv")
+def perf_rows_csv():
+    """The same rows as /api/perf/rows as a CSV download, so anyone can check
+    the Command Center's math in a spreadsheet."""
+    import csv, io, perf_center
+    d = perf_center.payload(SessionLocal, _posted_result, _posted_clv, _play_units, _is_push)
+    pops = d.get("pops", {})
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["group", "sport", "market", "date", "odds", "stake_u", "result", "units",
+                "beat_close", "clv", "edge"])
+    mk = {"sp": "spread", "ml": "moneyline", "pr": "prop"}
+    for r in d.get("rows", []):
+        w.writerow([pops.get(r[0], r[0]), r[1], mk.get(r[2], r[2]), r[3], r[4], r[5],
+                    {"W": "win", "L": "loss", "P": "push"}.get(r[6], r[6]), r[7],
+                    "" if r[8] is None else ("yes" if r[8] else "no"),
+                    "" if r[9] is None else r[9], "" if r[10] is None else r[10]])
+    return Response(content=buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=line-logic-graded-results.csv",
+                             "Cache-Control": "public, max-age=300"})
+
+
 def _merge_posted(plays, target, pending_only=False):
     """Overlay each play that was POSTED with exactly what was posted (number,
     price, probability, edge, stake, time), so every view shows the same play
@@ -9568,6 +9651,23 @@ def props_board(sport: str = "nba", limit: int = 60):
                                             PropResult.game_ref.in_(list(ids)))
                 .all()) if ids else []
         out["games"] = len(ids)
+        # Recent form from our own graded history: what the player actually did
+        # in the games we tracked this stat (one result per game, newest first).
+        hist = {}
+        if rows:
+            try:
+                names = list({r.player for r in rows})
+                since_h = dt.datetime.utcnow() - dt.timedelta(days=120)
+                for h_ in (db.query(PropResult.player, PropResult.stat, PropResult.game_ref, PropResult.actual, PropResult.settled_date)
+                           .filter(PropResult.sport == sport, PropResult.actual.isnot(None),
+                                   PropResult.player.in_(names), PropResult.settled_date >= since_h)
+                           .order_by(PropResult.settled_date.desc()).all()):
+                    key = (h_[0], PT._stat_key(h_[1]))
+                    lst = hist.setdefault(key, {})
+                    if h_[2] not in lst:
+                        lst[h_[2]] = float(h_[3])
+            except Exception as e:
+                print(f"[props-board] history {sport}: {e}")
         for r in rows:
             ov = r.odds if r.lean == "OVER" else r.other_odds
             un = r.other_odds if r.lean == "OVER" else r.odds
@@ -9581,10 +9681,19 @@ def props_board(sport: str = "nba", limit: int = 60):
             if r.open_line is not None and float(r.open_line) != float(r.line):
                 up = float(r.line) > float(r.open_line)
                 mv = {"from": r.open_line, "toward": up == (side == "OVER")}
+            vals = [v for g_, v in (hist.get((r.player, PT._stat_key(r.stat))) or {}).items() if g_ != r.game_ref]
+            form = None
+            if vals:
+                ln = float(r.line)
+                def _hit(xs):
+                    return {"n": len(xs), "over": sum(1 for x in xs if x > ln), "avg": round(sum(xs) / len(xs), 1)}
+                form = {"l5": _hit(vals[:5]), "l10": _hit(vals[:10]), "all": _hit(vals)}
             out["props"].append({"player": r.player, "stat": r.stat, "game": games.get(str(r.game_ref), r.game_ref), "line": r.line,
                                  "proj": round(float(r.projection), 1), "side": side, "p": ev["p"],
+                                 "p_over": ev.get("p_over"),
                                  "edge_pp": ev["edge_pp"], "price": ov if side == "OVER" else un,
-                                 "over": ov, "under": un, "moved": mv,
+                                 "over": ov, "under": un, "moved": mv, "form": form,
+                                 "suspect": bool(ev.get("suspect")),
                                  "updated": (r.close_at.isoformat() + "Z") if r.close_at else None})
         out["props"].sort(key=lambda x: -(x["edge_pp"] or -99))
         out["props"] = out["props"][:max(1, min(int(limit), 200))]

@@ -38,6 +38,7 @@ _SPORTS = {
     "mlb": "MLB",
     "nhl": "NHL",
     "ncaaf": "College Football",
+    "ncaab": "College Basketball",
     "soccer": "Soccer",
 }
 # URL slug per predictions page (SEO: spell out college football, not "ncaaf").
@@ -47,11 +48,12 @@ _PRED_SLUG = {
     "mlb": "mlb-predictions",
     "nhl": "nhl-predictions",
     "ncaaf": "college-football-predictions",
+    "ncaab": "college-basketball-predictions",
     "soccer": "soccer-predictions",
 }
 # Short label for the (horizontally scrolling) top nav.
 _NAV_LABEL = {"nfl": "NFL", "nba": "NBA", "mlb": "MLB", "nhl": "NHL",
-              "ncaaf": "CFB", "soccer": "Soccer"}
+              "ncaaf": "CFB", "ncaab": "CBB", "soccer": "Soccer"}
 # which sports get a "player props" page too
 _PROP_SPORTS = ["nfl", "nba"]
 
@@ -96,6 +98,9 @@ _SPORT_BLURB = {
     "ncaaf": "Every FBS college football game gets a model line — projected spread, "
            "total and win probability from team ratings, matchup and injuries — then "
            "compared against the market across the whole Saturday slate to find the edges.",
+    "ncaab": "Every Division I college basketball game gets a model line — projected "
+           "margin and win probability from adjusted efficiency ratings, tempo, home court "
+           "and injuries — then compared against the market across the full slate.",
     "soccer": "Every match gets a model price — projected result probabilities, goals "
            "and value on the 1X2, totals and both-teams-to-score markets — compared "
            "against the book to surface where the line is mispriced.",
@@ -164,7 +169,10 @@ h1{{font-family:"Archivo",sans-serif;font-weight:800;font-size:clamp(27px,5.4vw,
 .btn.p:hover{{filter:brightness(1.05)}}
 .btn.s{{background:var(--panel-2);color:var(--ink);border:1px solid var(--line)}}
 .btn.s:hover{{border-color:var(--gold)}}
-.rec{{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 30px}}
+.rec{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:0 0 30px}}
+.rec .u{{font-family:"Space Mono",monospace;font-size:12.5px;margin-top:4px;color:var(--muted)}}.rec .u.pos{{color:var(--win)}}.rec .u.neg{{color:var(--loss)}}
+.rec .s{{font-size:11px;color:var(--muted-2);margin-top:6px;line-height:1.35}}
+.rec small a{{color:var(--gold)}}
 .rec .b{{background:linear-gradient(180deg,var(--panel-2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:16px 10px;text-align:center}}
 .rec .n{{font-family:"Archivo",sans-serif;font-size:clamp(20px,6vw,26px);font-weight:900;letter-spacing:-.02em;white-space:nowrap}}
 .rec .n.pos{{color:var(--win)}}.rec .n.neg{{color:var(--loss)}}
@@ -206,23 +214,7 @@ ul{{margin:0 0 16px;padding-left:20px;color:#D4D3CC}}li{{margin:6px 0}}
   stops being fun, call 1-800-GAMBLER.</div>
 </div></footer>
 <script>
-// Pull this page's own live record so the proof is real + always current.
-(function(){{
-  var el=document.body, sp=el.getAttribute('data-sport'), scope=el.getAttribute('data-scope');
-  var box=document.getElementById('rec'); if(!box) return;
-  fetch('/api/accuracy?days=3650').then(function(r){{return r.json();}}).then(function(d){{
-    var s = (scope==='overall') ? (d.overall||{{}}) : ((d.by_sport||{{}})[sp]||d.overall||{{}});
-    if(!s) return;
-    var w=s.alltime_wins||0, l=s.alltime_losses||0;
-    var u=s.units_at, roi=s.roi_at;
-    var wp=(w+l)?Math.round(w/(w+l)*1000)/10:null;
-    function cell(id,val,cls){{var n=document.getElementById(id);if(n){{n.textContent=val;if(cls)n.className='n '+cls;}}}}
-    cell('r-wl', w+'–'+l, (w>l?'pos':(l>w?'neg':'')));
-    cell('r-wp', (wp==null?'—':wp+'%'), '');
-    cell('r-u', (u==null?'—':(u>=0?'+':'')+u+'u'), (u==null?'':(u>=0?'pos':'neg')));
-    cell('r-roi', (roi==null?'—':(roi>=0?'+':'')+roi+'%'), (roi==null?'':(roi>=0?'pos':'neg')));
-  }}).catch(function(){{}});
-}})();
+
 // First-party pageview beacon (privacy-safe: our path + referrer host only).
 try{{if(!navigator.webdriver){{var _bp=JSON.stringify({{p:location.pathname,r:document.referrer}});
 if(navigator.sendBeacon){{navigator.sendBeacon('/api/hit',new Blob([_bp],{{type:'text/plain'}}));}}
@@ -231,29 +223,86 @@ else{{fetch('/api/hit',{{method:'POST',body:_bp,keepalive:true}});}}}}}}catch(e)
 </body></html>"""
 
 
-def _rec_box(label, mode="full"):
-    if mode == "sport":
-        # Conversion pages lead with record + win rate (honest, positive framing),
-        # with a labeled link to the full units/ROI on the track-record page.
-        return (
-            '<div class="rec" id="rec">'
-            '<div class="b"><div class="n" id="r-wl">—</div><div class="k">'+label+' record</div></div>'
-            '<div class="b"><div class="n" id="r-wp">—</div><div class="k">Win rate (all-time)</div></div>'
-            '<a class="b reclink" href="/model-track-record">'
-            '<div class="n" style="color:var(--gold);font-size:17px">Full record</div>'
-            '<div class="k">units &amp; ROI →</div></a>'
-            '<small>Live from the tracker — every graded pick, win or lose.</small>'
-            '</div>'
-        )
-    # Track-record page: the full, nothing-hidden picture.
-    return (
-        '<div class="rec" id="rec">'
-        '<div class="b"><div class="n" id="r-wl">—</div><div class="k">'+label+' record</div></div>'
-        '<div class="b"><div class="n" id="r-u">—</div><div class="k">Units (all-time)</div></div>'
-        '<div class="b"><div class="n" id="r-roi">—</div><div class="k">ROI (all-time)</div></div>'
-        '<small>Live from the tracker — every graded pick, win or lose.</small>'
-        '</div>'
-    )
+_ATS = ("nba", "nfl", "ncaab", "ncaaf", "wnba")
+
+
+def _perf():
+    """The Command Center's graded rows (cached 10 min), or None."""
+    try:
+        import perf_center
+        from main import SessionLocal, _posted_result, _posted_clv, _play_units, _is_push
+        return perf_center.payload(SessionLocal, _posted_result, _posted_clv, _play_units, _is_push)
+    except Exception as e:
+        print(f"[seo] perf rows failed: {e}")
+        return None
+
+
+def _summ(d, pop, sport=None):
+    w = l = p = 0
+    u = risk = 0.0
+    for r in (d or {}).get("rows", []):
+        if r[0] != pop or (sport and r[1] != sport):
+            continue
+        if r[6] == "W":
+            w += 1; risk += r[5]
+        elif r[6] == "L":
+            l += 1; risk += r[5]
+        else:
+            p += 1
+        u += r[7]
+    n = w + l
+    return {"w": w, "l": l, "p": p, "n": n, "units": round(u, 2),
+            "roi": round(100 * u / risk, 1) if risk else None,
+            "pct": round(100 * w / n, 1) if n else None}
+
+
+def _box(s, label, sub, show_units=True):
+    if not s or not s["n"]:
+        return ""
+    rec = f'{s["w"]}–{s["l"]}' + (f'–{s["p"]}' if s["p"] else "")
+    if show_units:
+        cls = "pos" if s["units"] > 0 else ("neg" if s["units"] < 0 else "")
+        line = f'{"+" if s["units"] > 0 else ""}{s["units"]:.2f}u'
+        if s["roi"] is not None:
+            line += f' · {"+" if s["roi"] > 0 else ""}{s["roi"]}% ROI'
+    else:
+        cls, line = "", f'{s["pct"]}% hit'
+    return (f'<div class="b"><div class="n">{rec}</div><div class="u {cls}">{line}</div>'
+            f'<div class="k">{label}</div><div class="s">{sub}</div></div>')
+
+
+def _rec_box(scope="overall", sport=None):
+    """Server-rendered record boxes, so the numbers are in the page itself (no
+    blank placeholders while a script loads). Posted plays and the model
+    records are separate boxes: they are different groups and never added up."""
+    d = _perf()
+    if not d:
+        return ('<div class="rec"><small>The live record is on the '
+                '<a href="/#record">Track Record</a> page.</small></div>')
+    boxes = []
+    if scope == "props":
+        boxes.append(_box(_summ(d, "X", sport), "Prop projections",
+                          "priced lines, graded · research only, not part of any record", False))
+    else:
+        boxes.append(_box(_summ(d, "P", sport), "Posted plays",
+                          "since Dec 5, 2026 · the betting record, at the posted price and stake"))
+        if sport is None or sport in _ATS:
+            boxes.append(_box(_summ(d, "S", sport), "Model spreads",
+                              "every game vs the opening line · flat 1u at −110 · measures the model"))
+        if sport is None or sport not in _ATS:
+            boxes.append(_box(_summ(d, "M", sport), "Model moneylines",
+                              "every +EV moneyline read · flat 1u · measures the model"))
+    boxes = [b for b in boxes if b]
+    if not boxes:
+        return ('<div class="rec"><small>No graded results for this yet. Every result, '
+                'win or lose, lands on the <a href="/#record">Track Record</a>.</small></div>')
+    try:
+        upd = _dt.datetime.fromisoformat(d["generated"].rstrip("Z")).strftime("%b %-d, %-I:%M %p UTC")
+    except Exception:
+        upd = ""
+    return ('<div class="rec">' + "".join(boxes) +
+            f'<small>Updated {upd}. Different groups are shown separately and never added together. '
+            '<a href="/#record">Filter every graded result →</a></small></div>')
 
 
 def _faq_jsonld(qas):
@@ -299,8 +348,8 @@ def _predictions_page(sport):
          "is deleted after the fact."),
         (f"Where do I see today's {lab} picks?",
          f"Tap “See today's {lab} board” — it opens the live slate with every game's "
-         f"model line, the edge vs. the market, and a confidence-tiered wager (1u / 2u / "
-         f"3u). New lines post daily."),
+         f"model line and the edge vs. the market. The plays we post go out before the game "
+         f"with a stake and a playable-to number. New lines post daily."),
     ]
     jsonld = _faq_jsonld(qas)
     body = f"""<p class="lede">{blurb}</p>
@@ -308,7 +357,7 @@ def _predictions_page(sport):
   <a class="btn p" href="/#{sport}">See today's {lab} board →</a>
   <a class="btn s" href="{DISCORD}" rel="nofollow">Join the Discord</a>
 </div>
-{_rec_box(lab, "sport")}
+{_rec_box("sport", sport)}
 <section>
 <h2>How the {lab} model works</h2>
 <p>{blurb}</p>
@@ -316,10 +365,10 @@ def _predictions_page(sport):
   <li><b>Model line first.</b> Each {lab} game is projected from team ratings, matchup and situation — before looking at the odds — so the number isn't anchored to the book.</li>
   <li><b>Edge vs. the market.</b> The projection is compared to the live spread, total and moneyline. The disagreement is the edge, and it's shown on every game card.</li>
   <li><b>Injuries &amp; trades baked in.</b> A ruled-out starter re-runs the matchup and can flip the side or the margin; in-season trades update the rosters the model reads.</li>
-  <li><b>Confidence-tiered wagers.</b> Every pick carries a 1u (low), 2u (medium) or 3u (high) stake, so you know how strongly the model likes it.</li>
+  <li><b>Posted plays carry a stake.</b> When a {lab} game clears the bar it is posted before the game with a stake set by the model (most are 1u, half stake when reads like it have lost to the closing line) and the worst number it is still playable to.</li>
 </ul>
 <h2>Every pick is graded — win or lose</h2>
-<p>The numbers above are live from the tracker. There's no cherry-picking: wins and losses both count toward the all-time record, units and ROI. That's the whole point of Line Logic — receipts, not hype.</p>
+<p>The numbers above come straight from the graded results. There's no cherry-picking: wins and losses both count. Posted plays are the betting record; the model record grades every game the model rated, so you can see how the model itself is doing. That's the whole point of Line Logic — receipts, not hype.</p>
 <h2>Today's {lab} picks</h2>
 <p>The full {lab} slate, with each game's model line, the market comparison and the suggested wager, lives on the board. <a href="/#{sport}">Open today's {lab} board →</a></p>
 <h2>{lab} questions</h2>
@@ -361,7 +410,7 @@ disagree — with backups boosted the moment a starter is ruled out.</p>
   <a class="btn p" href="/#{sport}">See today's {lab} board →</a>
   <a class="btn s" href="{DISCORD}" rel="nofollow">Join the Discord</a>
 </div>
-{_rec_box(lab, "sport")}
+{_rec_box("props", sport)}
 <section>
 <h2>How {lab} prop projections work</h2>
 <ul>
@@ -370,8 +419,8 @@ disagree — with backups boosted the moment a starter is ruled out.</p>
   <li><b>Trades update rosters.</b> An in-season trade moves the player to the new team before props are projected, flagged “↔ traded in.”</li>
   <li><b>Lined up against the market.</b> Every projection sits next to the posted prop line so the over/under edge is obvious.</li>
 </ul>
-<h2>Graded like everything else</h2>
-<p>Prop results feed the same public record as the game picks — the all-time numbers above update win or lose.</p>
+<h2>Graded every night</h2>
+<p>Every priced prop projection is graded against what the player actually did, win or lose, and tracked on its own (the box above). Props are research for now: they are not posted as plays and don't count toward the betting record.</p>
 <h2>Today's {lab} props</h2>
 <p>Props live inside each game card on the board. <a href="/#{sport}">Open today's {lab} board →</a> and tap a matchup.</p>
 <h2>{lab} prop questions</h2>
@@ -392,16 +441,20 @@ def _track_record_page():
     h1 = "The Track Record — Every Pick Graded, Win or Lose"
     qas = [
         ("What does Line Logic track?",
-         "Every pick the model makes is logged with the line it was taken at and graded "
-         "once the game settles. The record, units and ROI you see are the real totals — "
-         "winners and losers both."),
+         "Two things, kept separate. Posted plays: every play we post before the game, "
+         "locked and graded at the posted price and stake. That is the betting record. "
+         "Model records: every game the model rated, graded against the opening line "
+         "(spreads) or at the price when first seen (moneylines). They measure the model, "
+         "not bets anyone was told to make."),
         ("Why does transparency matter?",
          "Most touts show you winners and quietly bury losers. A model is only worth "
          "following if its full record is visible, so Line Logic grades everything in "
          "public and lets the numbers speak."),
         ("How do units work?",
-         "Picks are staked 1u (low), 2u (medium) or 3u (high) by the model's confidence. "
-         "Units won is the bottom line; ROI is units won per unit risked."),
+         "1u is 1% of a bankroll. Posted plays carry the stake the model set when they "
+         "posted (most are 1u; half stake when reads like it have lost to the closing "
+         "line). The model records are flat 1u. Units won is the bottom line; ROI is "
+         "units won per unit risked."),
     ]
     jsonld = _faq_jsonld(qas)
     links = "".join(
@@ -414,16 +467,17 @@ games settle.</p>
   <a class="btn p" href="/">Open the live board →</a>
   <a class="btn s" href="{DISCORD}" rel="nofollow">Join the Discord</a>
 </div>
-{_rec_box("All-time")}
+{_rec_box()}
 <section>
 <h2>Why this page exists</h2>
 <p>Anyone can post a hot take. A model is only worth following if you can see its whole record —
 so we show it. The numbers above are pulled live from the tracker across every sport.</p>
 <h2>How to read it</h2>
 <ul>
-  <li><b>Record</b> — all-time wins–losses across every graded pick.</li>
-  <li><b>Units</b> — net units won, staked 1u / 2u / 3u by the model's confidence.</li>
-  <li><b>ROI</b> — units won per unit risked.</li>
+  <li><b>Posted plays</b> — the betting record: plays posted before the game, graded at the posted price and stake.</li>
+  <li><b>Model spreads / moneylines</b> — every game the model rated, flat 1u. They measure the model, not bets.</li>
+  <li><b>Units</b> — net profit in units (1u = 1% of a bankroll). <b>ROI</b> — units won per unit risked.</li>
+  <li>The groups are never added together. On the <a href="/#record">Track Record</a> you can filter every graded result by sport, market, date, price and model version, with closing-line value and a 95% range on each win rate.</li>
 </ul>
 <h2>See it by sport</h2>
 <div class="cta">{links}</div>
@@ -453,9 +507,8 @@ def _how_it_works_page():
          "goal is to find spots where the model's number beats the market's over a large "
          "sample, and to be honest about the misses."),
         ("What sports does it cover?",
-         "NFL, NBA, MLB, NHL, college football and soccer, plus tennis and the FBS "
-         "transfer-portal board — each with the same model-vs-market approach and a "
-         "shared, graded record."),
+         "NFL, NBA, MLB, NHL, college football and basketball, soccer, tennis and UFC "
+         "— each with the same model-vs-market approach and a public, graded record."),
         ("How much does it cost?",
          "The board and the track record are open right now. Live alerts run in the "
          "Discord. A paid monthly tier is on the way — the public record is how you'll "
@@ -469,7 +522,7 @@ in public. Here's exactly how it works.</p>
   <a class="btn p" href="/">See today's board →</a>
   <a class="btn s" href="{DISCORD}" rel="nofollow">Join the Discord</a>
 </div>
-{_rec_box("All-time")}
+{_rec_box()}
 <section>
 <h2>1. The model prices every game</h2>
 <p>Before looking at the odds, the model rates every team and projects each game — a fair spread,
@@ -483,13 +536,17 @@ why a pick is a pick.</p>
 <p>A ruled-out starter re-runs the matchup and can flip the side or the margin — and boosts the
 backups who inherit the role in the player props. In-season trades move players to their new team
 before lines are set, so the model is never reading a stale roster.</p>
-<h2>4. Confidence becomes a wager</h2>
-<p>Every pick carries a stake by how strongly the model likes it — 1u (low), 2u (medium) or 3u
-(high). That's how you size it, and it's how the units and ROI on the record are calculated.</p>
+<h2>4. Only clear edges get posted</h2>
+<p>A game becomes a posted play only when the edge clears the bar at a real price, before the game
+starts. It goes out with a stake set by the model (most are 1u; half stake when reads like it have lost
+to the closing line) and a playable-to number: past it, the edge is gone. A key player still listed
+questionable holds the play until the status is known.</p>
 <h2>5. Every pick is graded in public</h2>
-<p>This is the part most services skip. Each pick is logged at the line it was taken and graded once
-the game settles — win or lose. The <a href="/model-track-record">track record</a> you see is the
-real, complete number. No cherry-picking, because the whole point is that you can check.</p>
+<p>This is the part most services skip. Each posted play is locked when it posts and graded at that
+price once the game settles — win or lose. Separately, every game the model rated is graded too, so
+the model itself is on the record. The <a href="/model-track-record">track record</a> shows both,
+never added together, and whether our numbers beat the closing line. No cherry-picking, because the
+whole point is that you can check.</p>
 <h2>Questions</h2>
 <div class="faq">
   {''.join(f'<div class="q">{q}</div><p>{a}</p>' for q,a in qas)}
