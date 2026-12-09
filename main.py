@@ -7389,6 +7389,14 @@ def _writeup_play(db, sport, ref):
                                            "edge_pct", "stake_u", "model_line", "buy_line", "buy_price", "caution")}
     d["posted_at"] = pp.posted_at.isoformat() + "Z" if pp.posted_at else None
     d["play_date"] = pp.play_date.date().isoformat() if pp.play_date else None
+    # its place in the day's posts: gives each writeup on a slate its own headline
+    try:
+        same = (db.query(PostedPlay.ref).filter(PostedPlay.play_date == pp.play_date, PostedPlay.kind != "draw")
+                .order_by(PostedPlay.posted_at, PostedPlay.id).all())
+        refs = [str(x[0]) for x in same]
+        d["slot"] = refs.index(str(pp.ref)) + 1 if str(pp.ref) in refs else 0
+    except Exception:
+        d["slot"] = 0
     return pp, d
 
 

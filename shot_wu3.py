@@ -26,7 +26,7 @@ async def main():
         await p.add_style_tag(content="#ll-chat-fab{display:none!important}")
         el = await p.query_selector("article.wu")
         if el: await el.screenshot(path="shots/wu_v2.png")
-        await p.evaluate("goHome&&goHome()"); await p.wait_for_timeout(5000)
+        await p.evaluate("openHome()"); await p.wait_for_timeout(5000)
         hb = await p.query_selector(".hh-wubtn")
         print("home button:", bool(hb))
         await p.evaluate("openPlays()"); await p.wait_for_timeout(8000)

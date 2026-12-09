@@ -865,24 +865,41 @@ def headline(ref, P, O, play, S, kind):
         return None, None
     line = play.get("line")
     ml = play.get("model_line")
+    slot = int(play.get("slot") or 0)
+    pick = lambda opts: opts[(slot + _seed(ref, 1)) % len(opts)] if slot == 0 else opts[slot % len(opts)]
     pk = f"{P['short']} {_ln(line)}" if kind == "spread" and line is not None else f"{P['short']} ({_odds(play.get('price'))})"
     note = (S.get("notes") or [None])[0]
     gap = (float(line) - float(ml)) if (kind == "spread" and line is not None and ml is not None) else None
+    ven = S.get("venue") or ""
+    nick = P.get("nick") or P["short"]
+    on = O.get("nick") or O["short"]
     if kind != "spread":
-        h = _v(ref, 1, f"{pk}: the price is the story", f"Why we're backing {P['short']} at {_odds(play.get('price'))}",
-               f"{P['short']} to win, and why the market's number is off")
+        h = pick([f"{pk}: the price is the story", f"Why we're backing {P['short']} at {_odds(play.get('price'))}",
+                  f"{P['short']} to win, and why the market's number is off", f"The {nick} at {_odds(play.get('price'))}: the case",
+                  f"{P['short']} vs {O['short']}: a moneyline the model likes"])
     elif float(line) >= 15:
-        h = _v(ref, 1, f"{pk}: the margin is the bet", f"{O['short']} wins. By {abs(float(line)):g}? That's the question.",
-               f"Why {abs(float(line)):g} points is too many in {O['short']} vs {P['short']}")
+        L = f"{abs(float(line)):g}"
+        h = pick([f"{pk}: the margin is the bet", f"{O['short']} wins. By {L}? That's the question.",
+                  f"Why {L} points is too many in {O['short']} vs {P['short']}",
+                  f"{O['short']} by {L}? The model says {abs(float(ml)):g}." if ml is not None else f"{O['short']} by {L}? We doubt it.",
+                  f"Getting {L} with the {nick}: the numbers behind it",
+                  f"The {nick} and {L} points" + (f" at {ven}" if ven else "") + ": why we're taking them",
+                  f"{pk}: {gap:g} points of cushion" if gap else f"{pk}: the cushion case"])
     elif float(line) >= 4:
-        h = _v(ref, 1, f"{pk} and {gap:g} points of cushion" if gap else f"The case for {pk}",
-               f"Why {P['short']} keeps it closer than {abs(float(line)):g}", f"{pk}: taking the points against {O['short']}")
+        L = f"{abs(float(line)):g}"
+        h = pick([f"{pk} and {gap:g} points of cushion" if gap else f"The case for {pk}",
+                  f"Why {P['short']} keeps it closer than {L}", f"{pk}: taking the points against {O['short']}",
+                  f"The {on} are favored by {L}. The model says {abs(float(ml)):g}." if ml is not None and float(ml) > 0 else f"The {on} by {L}? Too many.",
+                  f"{P['short']} at {O['short']}: why the points matter" if not S.get("neutral") else f"{P['short']} vs {O['short']}: why the points matter",
+                  f"The {nick} getting {L}: the full case"])
     elif float(line) > 0:
-        h = _v(ref, 1, f"Wrong favorite? Why we're on {pk}", f"{pk}: the model has this one flipped",
-               f"The market favors {O['short']}. The model doesn't.")
+        h = pick([f"Wrong favorite? Why we're on {pk}", f"{pk}: the model has this one flipped",
+                  f"The market favors {O['short']}. The model doesn't.", f"The {nick} getting points they shouldn't need",
+                  f"{pk}: a pick'em the market got backwards"])
     else:
-        h = _v(ref, 1, f"Laying {abs(float(line)):g} with {P['short']}: the case", f"{pk}: the short number we like",
-               f"Why {P['short']} should win this by more than {abs(float(line)):g}")
+        L = f"{abs(float(line)):g}"
+        h = pick([f"Laying {L} with {P['short']}: the case", f"{pk}: the short number we like",
+                  f"Why {P['short']} should win this by more than {L}", f"The {nick} minus {L}: why the number's too short"])
     if note:
         h = f"{note}: {h[0].lower() + h[1:] if h[:1].isupper() and not h.startswith(P['short']) and not h.startswith(O['short']) else h}"
     if kind == "spread" and ml is not None and line is not None:
