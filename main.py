@@ -7295,6 +7295,19 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
     for b in by.values():
         b["units"] = round(b["units"], 2)
         b["roi_pct"] = round(100 * b["units"] / b["risked"], 1) if b["risked"] else None
+    # each play's writeup headline + both teams' logos/colors, for the card banner
+    try:
+        import writeups as _WU
+        for x in out:
+            if x.get("sport") in _WU.LEAGUE:
+                st = _WU.load(x["sport"], x["ref"])
+                if st:
+                    hd = st.get("head") or {}
+                    x["wu"] = {"h": hd.get("headline"), "la": (hd.get("away") or {}).get("logo"),
+                               "lh": (hd.get("home") or {}).get("logo"), "ca": (hd.get("away") or {}).get("ui"),
+                               "ch": (hd.get("home") or {}).get("ui")}
+    except Exception as e:
+        print(f"[plays] writeup banner: {e}")
     dw = sum(1 for x in out if x["result"] == "win")
     dl = sum(1 for x in out if x["result"] == "loss")
     return JSONResponse({

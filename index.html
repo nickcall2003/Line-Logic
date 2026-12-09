@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=75">
+<link rel="stylesheet" href="/app.css?v=76">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -5680,6 +5680,14 @@ function _plPast(p){if(p.result||p.closed||p.close==null)return null;
   if(p.kind==="spread"){return p.buy_line!=null?cur<Number(p.buy_line)-1e-9:null;}
   if(p.buy_price==null||Math.abs(cur)<100)return null;
   var imp=function(o){return o<0?(-o)/((-o)+100):100/(o+100);};return imp(cur)>imp(Number(p.buy_price))+1e-9;}
+// The writeup banner on a play card: both logos, the writeup's own headline,
+// tinted in the teams' colors. Falls back to a plain button before it's built.
+function _plWuBanner(p){var w=p.wu||{},go="openWriteup('"+_attr(p.sport)+"','"+_attr(p.ref)+"')";
+  var img=function(u){return u?'<img src="'+_attr(u)+'" alt="" loading="lazy" onerror="this.style.display=\'none\'">':'';};
+  var bg=(w.ca&&w.ch)?' style="background:linear-gradient(110deg,'+_attr(w.ca)+'33,transparent 45%,transparent 55%,'+_attr(w.ch)+'33)"':'';
+  return '<button class="pl-wu" onclick="'+go+'"'+bg+'>'+
+    ((w.la||w.lh)?'<span class="pl-wu-lg">'+img(w.la)+img(w.lh)+'</span>':'<span class="pl-wu-lg">'+llIcon("news")+'</span>')+
+    '<span class="pl-wu-t"><em>The writeup</em><b>'+esc2(w.h||"Read the full breakdown")+'</b></span><span class="pl-wu-go">&rsaquo;</span></button>';}
 function _plCard(p,bank){
   var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[p.sport])||(p.sport||"").toUpperCase();
   var dec=p.price>0?p.price/100:100/Math.abs(p.price);
@@ -5711,7 +5719,7 @@ function _plCard(p,bank){
       (p.close?(p.closed
         ?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':'')
         :' \u00b7 now '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2197 moving our way</span>':p.beat_close===false?' <span class="pl-clv no">\u2198 moving against</span>':'')):'')+'</div>'+
-    (WU_SPORTS[p.sport]&&p.kind!=="draw"?'<button class="pl-sc-btn pl-wu-btn" onclick="openWriteup(\''+_attr(p.sport)+'\',\''+_attr(p.ref)+'\')">'+llIcon("news","pl-sc-ic")+'Read the full writeup<span>form, stats and ranks, the market, and the case for the other side</span></button>':'')+
+    (WU_SPORTS[p.sport]&&p.kind!=="draw"?_plWuBanner(p):'')+
     '<button class="pl-sc-btn" onclick="toggleScore(this)" data-sp="'+_attr(p.sport)+'" data-kind="'+_attr(p.kind)+'" data-prob="'+(p.prob||'')+'" data-price="'+(p.price||'')+'" data-edge="'+(p.edge_pct!=null?p.edge_pct:'')+'" data-line="'+(p.line!=null?p.line:'')+'" data-ml="'+(p.model_line!=null?p.model_line:'')+'">'+llIcon("chart","pl-sc-ic")+'Scorecard<span>why this play, and how reads like it have done</span></button><div class="pl-sc" hidden></div>'+
     ((!res&&trackable(p.sport)&&(p.side==="home"||p.side==="away"||p.kind==="draw")&&(p.kind!=="spread"||p.line!=null))?(function(){var k=p.sport+"|"+p.ref+"|"+p.kind,mk=p.kind==="spread"?"spread":"moneyline",sd=p.kind==="draw"?"draw":p.side;
       var mine=_trkMine[p.sport+"|"+p.ref+"|"+mk+"|"+sd];
@@ -6719,6 +6727,7 @@ function renderHome(){
     '<div id="home-sportgrid" class="sport-grid" style="display:none;margin-top:12px">'+tileHTML+'</div>'+
     '<div id="ladder-card"></div>'+
     '<div class="htile-grid" style="margin-top:12px">'+
+      '<div class="htile wu" onclick="openWriteups()"><span class="htile-ic">'+llIcon('news')+'</span><span class="htile-t">Writeups</span><span class="htile-s">The full case behind every play</span></div>'+
       '<div class="htile props" onclick="openPropsHub()"><span class="htile-ic">'+llIcon('chart')+'</span><span class="htile-t">Player Props</span><span class="htile-s">Projection vs line, NBA &amp; NFL</span></div>'+
       '<div class="htile how" onclick="openHelp()"><span class="htile-ic">'+llIcon('help')+'</span><span class="htile-t">How to Use</span><span class="htile-s">A quick 2-min tour</span></div>'+
       '<div class="htile wt" onclick="openWinTotals()"><span class="htile-ic">'+llIcon('trophy')+'</span><span class="htile-t">Win Totals</span><span class="htile-s">Projected season wins by team</span></div>'+
@@ -6819,6 +6828,7 @@ function homeHeroHTML(ov){
     '</div>'+
     '<a class="hh-howread" onclick="openRecord(true)">'+llIcon('eye')+'What\u2019s the difference? Filter every result in the Command Center &rsaquo;</a>'+
     '<a class="hh-playsbtn" onclick="openPlays()">See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;</a>'+
+    '<a class="hh-wubtn" onclick="openWriteups()">'+llIcon('news')+'<span><b>Read today\u2019s writeups</b><em>Every play, broken down: form, stats, the market and the other side</em></span> &rsaquo;</a>'+
     '<a class="hh-atsbtn" onclick="openATSLog()">Every graded pick &rsaquo;</a>';
   function cell(v,k,cls,key){return '<div class="hh-stat'+(key?' key':'')+'"><div class="hh-v'+(cls?' '+cls:'')+'">'+v+'</div><div class="hh-k">'+k+'</div></div>';}
   // The three headline cells describe the POSTED record when there is one (the
@@ -7484,6 +7494,7 @@ function pickCardHTML(p,isFree){
     '<div class="pick-match">'+p.match+(p.tournament?" \u00b7 "+p.tournament:"")+(p.event_time?" \u00b7 "+p.event_time:"")+'</div>'+
     mlNote+oddsLine+
     '<div class="pick-reason">'+(p.reason||"")+'</div>'+lineMoveHTML(p)+premiumBlock+
+    ((p.posted_at||p.official)&&WU_SPORTS[p.sport]&&p.id?'<button class="pick-wu" onclick="event.stopPropagation();openWriteup(\''+_attr(p.sport)+'\',\''+_attr(p.id)+'\')">'+llIcon("news")+' Read the full writeup &rsaquo;</button>':'')+
     '<div class="pick-acts">'+
       '<button class="pick-track" data-sport="'+p.sport+'" data-odds="'+(p.market_odds!=null?p.market_odds:"")+'" data-desc="'+_attr(p.pick+(p.match?" \u2014 "+p.match:""))+'"'+_pickTrackAttrs(p)+' onclick="trackPickFromEl(event,this)">+ Track this pick</button>'+
       '<button class="pick-share" title="Generate a shareable pick card" data-card="'+_attr(cardUrl(p))+'" data-share="'+_attrNL(sharePayload(p))+'" onclick="sharePick(event,this)">\u2934 Share card</button>'+

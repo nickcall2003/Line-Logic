@@ -117,7 +117,14 @@ def parse_summary(s):
             rank = int(rank) if rank and int(rank) <= 25 else None
         except Exception:
             rank = None
+        logo = None
+        for lg in t.get("logos") or []:
+            if "dark" in (lg.get("rel") or []):
+                logo = lg.get("href")
+        logo = logo or t.get("logo") or ((t.get("logos") or [{}])[0].get("href"))
         out["teams"][c.get("homeAway")] = {
+            "color": t.get("color"), "alt": t.get("alternateColor"), "logo": logo, "nick": t.get("name"),
+            "halves": [_num(l.get("displayValue") if l.get("displayValue") is not None else l.get("value")) for l in c.get("linescores") or []],
             "id": str(t.get("id")), "name": t.get("displayName") or t.get("name"),
             "short": t.get("shortDisplayName") or t.get("location") or t.get("displayName"),
             "location": t.get("location"), "abbr": t.get("abbreviation"), "rank": rank,
@@ -125,6 +132,11 @@ def parse_summary(s):
     v = (s.get("gameInfo") or {}).get("venue") or {}
     addr = v.get("address") or {}
     out["venue"] = v.get("fullName")
+    out["venue_img"] = ((v.get("images") or [{}])[0] or {}).get("href")
+    out["notes"] = [n.get("headline") for n in comp.get("notes") or [] if n.get("headline")]
+    out["news"] = [{"title": a.get("headline"), "url": ((a.get("links") or {}).get("web") or {}).get("href")}
+                   for a in ((s.get("news") or {}).get("articles") or [])[:6]
+                   if a.get("headline") and ((a.get("links") or {}).get("web") or {}).get("href")][:3]
     out["city"] = ", ".join(x for x in (addr.get("city"), addr.get("state")) if x)
     by_id = {t["id"]: ha for ha, t in out["teams"].items()}
     pre = out["state"] == "pre"
@@ -442,6 +454,7 @@ def team_ats(db_factory, sport, sched):
         for r in db.query(ATSResult).filter(ATSResult.sport == sport, ATSResult.ref.in_(ids)).all():
             by[str(r.ref)] = r
     w = l = p = fw = fl = dw = dl = 0
+    seq = []
     for g in sched["done"]:
         r = by.get(g["id"])
         if r is None or r.open_spread is None or r.actual_margin is None:
@@ -453,6 +466,7 @@ def team_ats(db_factory, sport, sched):
             p += 1
             continue
         cov = d > 0
+        seq.append(cov)
         w += cov
         l += not cov
         if line < 0:
@@ -463,7 +477,7 @@ def team_ats(db_factory, sport, sched):
             dl += not cov
     if not (w + l + p):
         return None
-    return {"w": w, "l": l, "p": p, "fav": [fw, fl], "dog": [dw, dl]}
+    return {"w": w, "l": l, "p": p, "fav": [fw, fl], "dog": [dw, dl], "seq": seq}
 
 
 def _ats_text(a, name, verb="is"):
@@ -510,18 +524,18 @@ def _stat_val(T, label_key, core_key):
     return None, None
 
 
-def _team_para(sport, T, opp_name):
+def _team_para(sport, T, opp_name, ref=0):
     """PickDawgz-style team preview, from what we can show."""
     nm = T["name"]
     paras = []
     sch = T.get("sched") or {}
-    s1 = f"The {nm} are {T.get('record') or '—'}"
-    if T.get("rank"):
-        s1 += f" and ranked No. {T['rank']} in the AP poll"
+    rec_ = T.get("record") or "—"
+    rk_ = f", No. {T['rank']} in the AP poll" if T.get("rank") else ""
     sp = _splits_text(sch.get("splits") or {})
-    if sp:
-        s1 += f" ({sp})"
-    s1 += "."
+    s1 = _v(ref, 9 + len(nm),
+            f"The {nm} are {rec_}{rk_}" + (f" ({sp})" if sp else "") + ".",
+            f"The {nm} come in at {rec_}{rk_}" + (f": {sp}" if sp else "") + ".",
+            f"At {rec_}{rk_}, the {nm} have gone " + (sp if sp else "about how you'd expect") + ".")
     done = sch.get("done") or []
     if done:
         last = list(reversed(done[-3:]))
@@ -617,6 +631,269 @@ def _team_para(sport, T, opp_name):
     return paras
 
 
+
+# ------------------------------------------------------------ v2 helpers
+def _seed(ref, k=0):
+    try:
+        return int(re.sub(r"\D", "", str(ref)) or 0) + 7919 * k
+    except Exception:
+        return k
+
+
+def _v(ref, k, *opts):
+    """Pick one phrasing per game, deterministically, so writeups don't all
+    read alike but a given game always reads the same."""
+    return opts[_seed(ref, k) % len(opts)] if opts else ""
+
+
+def _lum(hexc):
+    try:
+        h = str(hexc).lstrip("#")
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    except Exception:
+        return None
+
+
+def team_color(T):
+    """A team color that reads on a dark page: the primary unless it's too dark,
+    then the alternate, then a neutral."""
+    for c in (T.get("color"), T.get("alt")):
+        L = _lum(c)
+        if L is not None and 0.06 <= L <= 0.85:
+            return "#" + str(c).lstrip("#")
+    for c in (T.get("color"), T.get("alt")):
+        L = _lum(c)
+        if L is not None and L > 0.85:
+            return "#" + str(c).lstrip("#")
+    return "#c9a86a"
+
+
+def analytics(T):
+    """KenPom-style profile from ESPN's season averages (with national ranks
+    where ESPN ranks them)."""
+    c = T.get("core") or {}
+    n = lambda k: (c.get(k) or {}).get("num")
+    rk = lambda k: (c.get(k) or {}).get("rank")
+    fga, fgm, tpa, tpm = n("avgFieldGoalsAttempted"), n("avgFieldGoalsMade"), n("avgThreePointFieldGoalsAttempted"), n("avgThreePointFieldGoalsMade")
+    fta, poss, to = n("avgFreeThrowsAttempted"), n("avgEstimatedPossessions"), n("avgTotalTurnovers") or n("avgTurnovers")
+    out = {}
+    if poss:
+        out["poss"] = (round(poss, 1), rk("avgEstimatedPossessions"))
+    ppp = n("pointsPerEstimatedPossessions")
+    if ppp:
+        out["ppp"] = (round(ppp, 3), rk("pointsPerEstimatedPossessions"))
+    if fga and fgm is not None and tpm is not None:
+        out["efg"] = round(100 * (fgm + 0.5 * tpm) / fga, 1)
+    if fga and tpa:
+        out["three_share"] = round(100 * tpa / fga, 1)
+    if fga and fta:
+        out["ft_rate"] = round(100 * fta / fga, 1)
+    if poss and to:
+        out["to_pct"] = round(100 * to / poss, 1)
+    two = c.get("twoPointFieldGoalPct")
+    if two and two.get("v"):
+        out["two"] = (two["v"], two.get("rank"))
+    pa = (T.get("sched") or {}).get("papg")
+    if pa and poss:
+        out["dppp"] = round(pa / poss, 3)
+    return out
+
+
+def last_game(sport, T, ref):
+    """Box-score recap of a team's most recent game (from ESPN's summary)."""
+    done = (T.get("sched") or {}).get("done") or []
+    if not done:
+        return None
+    g = done[-1]
+    s = summary(sport, g["id"])
+    comp = s["header"]["competitions"][0]
+    me = next((c for c in comp["competitors"] if str((c.get("team") or {}).get("id")) == str(T["id"])), None)
+    op = next((c for c in comp["competitors"] if c is not me), None)
+    if not me or not op:
+        return None
+    box = {}
+    for t in (s.get("boxscore") or {}).get("teams") or []:
+        if str((t.get("team") or {}).get("id")) == str(T["id"]):
+            box = {x.get("name"): x.get("displayValue") for x in t.get("statistics") or []}
+    halves = [_num(l.get("displayValue") if l.get("displayValue") is not None else l.get("value")) for l in me.get("linescores") or []]
+    ohalves = [_num(l.get("displayValue") if l.get("displayValue") is not None else l.get("value")) for l in op.get("linescores") or []]
+    star = None
+    for t in s.get("leaders") or []:
+        if str((t.get("team") or {}).get("id")) != str(T["id"]):
+            continue
+        cats = {l.get("name"): l for l in t.get("leaders") or []}
+        pts = cats.get("points") or (t.get("leaders") or [None])[0]
+        if pts and pts.get("leaders"):
+            a = pts["leaders"][0]
+            star = {"player": (a.get("athlete") or {}).get("displayName"), "pts": a.get("displayValue"),
+                    "line": a.get("summary") or a.get("shortDisplayValue")}
+            for k in ("rebounds", "assists"):
+                lk = cats.get(k)
+                if lk and lk.get("leaders") and (lk["leaders"][0].get("athlete") or {}).get("displayName") == star["player"]:
+                    star[k] = lk["leaders"][0].get("displayValue")
+    return {"g": g, "box": box, "half": (halves[0] if halves else None, ohalves[0] if ohalves else None), "star": star}
+
+
+def _recap_text(sport, T, R, ref):
+    if not R:
+        return ""
+    g, box = R["g"], R["box"]
+    nm = T["short"]
+    nk = f"The {T['nick']}" if T.get("nick") and T.get("nick") != nm else nm
+    won = g["won"]
+    head = _v(ref, 11 + int(T["id"] or 0) % 5,
+              f"Last time out, {nm} {'beat' if won else 'lost to'} {g['opp_short']} {g['us']}-{g['them']}",
+              f"{nm} {'took care of' if won else 'fell to'} {g['opp_short']} {g['us']}-{g['them']} in {vb(T, 'its', 'their')} last game",
+              f"Most recently: {_an(str(g['us']))} {g['us']}-{g['them']} {'win over' if won else 'loss to'} {g['opp_short']}")
+    head += {"home": " at home", "away": " on the road", "neutral": " on a neutral floor"}.get(g["site"], "") + "."
+    h1, oh1 = R["half"]
+    if h1 is not None and oh1 is not None and sport in BASKETBALL:
+        if h1 > oh1 and not won:
+            head += f" {nk} led {int(h1)}-{int(oh1)} at the half and let it get away."
+        elif h1 < oh1 and won:
+            head += f" {nk} trailed {int(oh1)}-{int(h1)} at the half and came back."
+        elif h1 > oh1:
+            head += f" {nk} led {int(h1)}-{int(oh1)} at the break and never gave it back."
+        else:
+            head += f" {nk} trailed {int(oh1)}-{int(h1)} at the break and never caught up."
+    bits = []
+    fg = box.get("fieldGoalsMade-fieldGoalsAttempted")
+    if fg and box.get("fieldGoalPct"):
+        bits.append(f"shot {box['fieldGoalPct']}% ({fg})")
+    t3 = box.get("threePointFieldGoalsMade-threePointFieldGoalsAttempted")
+    if t3:
+        bits.append(f"went {t3} from three")
+    if box.get("totalRebounds"):
+        bits.append(f"grabbed {box['totalRebounds']} rebounds" + (f" ({box['offensiveRebounds']} offensive)" if box.get("offensiveRebounds") else ""))
+    if box.get("totalTurnovers") or box.get("turnovers"):
+        bits.append(f"turned it over {box.get('totalTurnovers') or box.get('turnovers')} times")
+    txt = head
+    if bits:
+        txt += f" {nk} " + _list(bits) + "."
+    if box.get("pointsInPaint"):
+        txt += f" {box['pointsInPaint']} of the points came in the paint."
+    st = R.get("star")
+    if st and st.get("player"):
+        extra = [f"{st[k]} {k}" for k in ("rebounds", "assists") if st.get(k)]
+        txt += f" {st['player']} led the way with {st['pts']} points" + (f" and {_list(extra)}" if extra else "") + "."
+    return txt
+
+
+def trends(T, total_mkt, ref):
+    """Trend notes computed straight from results (no third-party trend feed)."""
+    out = []
+    done = (T.get("sched") or {}).get("done") or []
+    nm = T["short"]
+    if len(done) >= 3:
+        k, n = _streak(done)
+        if n >= 3:
+            out.append(f"{nm} {vb(T, 'has', 'have')} {'won' if k == 'W' else 'lost'} {_w(n)} straight.")
+        pa = (T.get("sched") or {}).get("papg")
+        best = 0
+        for m in range(3, min(len(done), 8) + 1):
+            mx = max(r["them"] for r in done[-m:])
+            if pa and mx <= pa:
+                best = m
+        if best >= 3:
+            mx = max(r["them"] for r in done[-best:])
+            out.append(f"{nm} {vb(T, 'has', 'have')} held {_w(best)} straight opponents to {mx} points or fewer.")
+        pf = (T.get("sched") or {}).get("ppg")
+        best = 0
+        for m in range(3, min(len(done), 8) + 1):
+            mn = min(r["us"] for r in done[-m:])
+            if pf and mn >= pf:
+                best = m
+        if best >= 3:
+            out.append(f"{nm} {vb(T, 'has', 'have')} scored {min(r['us'] for r in done[-best:])} or more in {_w(best)} straight.")
+        last3 = done[-3:]
+        if all(r["won"] for r in last3):
+            out.append(f"{nm}'s last three wins came by an average of {sum(r['us'] - r['them'] for r in last3) / 3:.1f} points.")
+    if total_mkt and len(done) >= 5:
+        l5 = done[-5:]
+        ov = sum(1 for r in l5 if r["us"] + r["them"] > total_mkt)
+        if ov >= 4 or ov <= 1:
+            out.append(f"{_w(ov).capitalize()} of {nm}'s last five games went over {total_mkt:g} combined points.")
+    a = T.get("ats") or {}
+    seq = a.get("seq") or []
+    if len(seq) >= 3:
+        last = seq[-1]
+        n = 0
+        for x in reversed(seq):
+            if x != last:
+                break
+            n += 1
+        if n >= 3:
+            out.append(f"{nm} {vb(T, 'has', 'have')} {'covered' if last else 'failed to cover'} the opening spread {_w(n)} straight times in games we graded.")
+    return out
+
+
+def _style_para(A, H, g, total_mkt):
+    a, h = A.get("an") or {}, H.get("an") or {}
+    if not (a.get("poss") and h.get("poss")):
+        return ""
+    ra, rh = a["poss"][1], h["poss"][1]
+    tempo = ""
+    if ra and rh:
+        if ra <= 100 and rh <= 100:
+            tempo = " Both like to run, so expect plenty of possessions."
+        elif ra >= 265 and rh >= 265:
+            tempo = " Both play slow, which tends to keep games tight and totals low."
+        elif min(ra, rh) <= 100 and max(ra, rh) >= 265:
+            fast, slow = (A, H) if ra < rh else (H, A)
+            tempo = f" It's a clash of tempos: {fast['short']} wants to run, {slow['short']} wants to grind, and whoever sets the pace has the edge."
+    r = lambda x: f" ({_ord(x)})" if x else ""
+    out = (f"Pace: {A['short']} {vb(A, 'averages', 'average')} {a['poss'][0]} possessions a game{r(ra)}, "
+           f"{H['short']} {h['poss'][0]}{r(rh)}.{tempo}")
+    if a.get("ppp") and h.get("ppp"):
+        out += (f" Per possession, {A['short']} {vb(A, 'scores', 'score')} {a['ppp'][0]:.2f}{r(a['ppp'][1])}"
+                + (f" and {vb(A, 'allows', 'allow')} about {a['dppp']:.2f}" if a.get("dppp") else "")
+                + f"; {H['short']} {vb(H, 'scores', 'score')} {h['ppp'][0]:.2f}{r(h['ppp'][1])}"
+                + (f" and {vb(H, 'allows', 'allow')} about {h['dppp']:.2f}" if h.get("dppp") else "") + ".")
+    if a.get("three_share") and h.get("three_share") and a.get("efg") and h.get("efg"):
+        out += (f" Shot diet: {A['short']} {vb(A, 'takes', 'take')} {a['three_share']:.0f}% of {vb(A, 'its', 'their')} shots from three "
+                f"with a {a['efg']:.1f}% effective field-goal rate; {H['short']} {h['three_share']:.0f}% at {h['efg']:.1f}%.")
+    if a.get("to_pct") and h.get("to_pct"):
+        out += (f" Ball security: {A['short']} {vb(A, 'turns', 'turn')} it over on {a['to_pct']:.1f}% of possessions, "
+                f"{H['short']} on {h['to_pct']:.1f}%.")
+    return out
+
+
+def headline(ref, P, O, play, S, kind):
+    if not play or not P:
+        return None, None
+    line = play.get("line")
+    ml = play.get("model_line")
+    pk = f"{P['short']} {_ln(line)}" if kind == "spread" and line is not None else f"{P['short']} ({_odds(play.get('price'))})"
+    note = (S.get("notes") or [None])[0]
+    gap = (float(line) - float(ml)) if (kind == "spread" and line is not None and ml is not None) else None
+    if kind != "spread":
+        h = _v(ref, 1, f"{pk}: the price is the story", f"Why we're backing {P['short']} at {_odds(play.get('price'))}",
+               f"{P['short']} to win, and why the market's number is off")
+    elif float(line) >= 15:
+        h = _v(ref, 1, f"{pk}: the margin is the bet", f"{O['short']} wins. By {abs(float(line)):g}? That's the question.",
+               f"Why {abs(float(line)):g} points is too many in {O['short']} vs {P['short']}")
+    elif float(line) >= 4:
+        h = _v(ref, 1, f"{pk} and {gap:g} points of cushion" if gap else f"The case for {pk}",
+               f"Why {P['short']} keeps it closer than {abs(float(line)):g}", f"{pk}: taking the points against {O['short']}")
+    elif float(line) > 0:
+        h = _v(ref, 1, f"Wrong favorite? Why we're on {pk}", f"{pk}: the model has this one flipped",
+               f"The market favors {O['short']}. The model doesn't.")
+    else:
+        h = _v(ref, 1, f"Laying {abs(float(line)):g} with {P['short']}: the case", f"{pk}: the short number we like",
+               f"Why {P['short']} should win this by more than {abs(float(line)):g}")
+    if note:
+        h = f"{note}: {h[0].lower() + h[1:] if h[:1].isupper() and not h.startswith(P['short']) and not h.startswith(O['short']) else h}"
+    if kind == "spread" and ml is not None and line is not None:
+        dek = _v(ref, 2, f"The model makes it {_ln(float(ml))} for {P['short']}; the market says {_ln(float(line))}. Here's the data on both sides.",
+                 f"Our number is {_ln(float(ml))}, the market's is {_ln(float(line))}. What both teams have done, what each side's case is, and why we picked this one.",
+                 f"A {abs(gap):g}-point disagreement with the market, and everything behind it.")
+    else:
+        dek = "What the model sees, where the market disagrees, and the honest case for the other side."
+    return h, dek
+
+
 def build(sport, ref, play, g, snap, rel, db_factory):
     """Assemble the writeup payload. `play` is the posted play (dict) or None,
     `g` the model's game read, `snap` the odds snapshot (dict) or None, `rel`
@@ -641,6 +918,10 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         t["ats"] = a
         t["pl"] = sport not in COLLEGE
         t["ats_text"] = _ats_text(a, t["short"], vb(t, "is", "are"))
+        t["ui"] = team_color(t)
+        t["an"] = analytics(t) if sport in BASKETBALL else {}
+        rec = _safe(last_game, sport, t, ref)
+        t["recap_text"] = _safe(_recap_text, sport, t, rec, ref) if rec else ""
         teams[ha] = t
     if len(teams) < 2:
         raise ValueError("game not found")
@@ -816,13 +1097,6 @@ def build(sport, ref, play, g, snap, rel, db_factory):
     paras_mk = [" ".join(mk[:cut1]), " ".join(mk[cut1:cut2]), " ".join(mk[cut2:])]
     sections.append({"id": "market", "title": "Where we disagree with the market", "paras": [x for x in paras_mk if x]})
 
-    # ---- team previews (away, then home)
-    for T, O_ in ((A, H), (H, A)):
-        sections.append({"id": "team-" + T["id"], "title": f"{T['name']} preview", "paras": _team_para(sport, T, O_["short"]),
-                         "form": [{"r": "W" if r["won"] else "L", "s": f"{r['us']}-{r['them']}",
-                                   "o": ("vs " if r["site"] == "home" else "@ " if r["site"] == "away" else "N ") + r["opp_short"]}
-                                  for r in list(reversed((T.get("sched") or {}).get("done") or []))[:5]]})
-
     # ---- matchup table + edges
     rows, edges_p, edges_o = [], [], []
     if sport in BASKETBALL:
@@ -843,6 +1117,13 @@ def build(sport, ref, play, g, snap, rel, db_factory):
                 diff = or_ - pr_
                 if abs(diff) >= 30 and min(pr_, or_) <= 100:
                     (edges_p if diff > 0 else edges_o).append((abs(diff), label, pr_, or_))
+        for label, key, hib in (("Possessions per game", "poss", None), ("Points per possession", "ppp", True),
+                                ("2-point %", "two", True)):
+            av_, hv_ = A["an"].get(key), H["an"].get(key)
+            if av_ and hv_:
+                better = None if hib is None else ("away" if _num(av_[0]) > _num(hv_[0]) else "home")
+                rows.append({"label": label, "away": av_[0], "away_rank": av_[1], "home": hv_[0], "home_rank": hv_[1],
+                             "better": better, "neutral": hib is None})
         if A.get("torvik") and H.get("torvik"):
             rows.append({"label": "Adj. efficiency (Torvik)", "away": f"{A['torvik']['net']:+.1f}", "away_rank": A["torvik"]["net_rank"],
                          "home": f"{H['torvik']['net']:+.1f}", "home_rank": H["torvik"]["net_rank"],
@@ -865,8 +1146,28 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         if stl_o and stl_o.get("rank") and stl_o["rank"] <= 60:
             mp.append(f"Watch the turnover battle: {O['short']} {vb(O, 'averages', 'average')} {stl_o['v']} steals ({_ord(stl_o['rank'])}), "
                       f"and {P['short']} {vb(P, 'gives', 'give')} it away {((P.get('stats') or {}).get('avgTotalTurnovers') or {}).get('v') or to_p.get('v') or '—'} times a game.")
-    sections.append({"id": "matchup", "title": "Matchup breakdown", "paras": [" ".join(mp)] if mp else [], "table": rows,
-                     "teams": [A["short"], H["short"]]})
+    style = _style_para(A, H, g, total_mkt) if sport in BASKETBALL else ""
+    sections.append({"id": "matchup", "title": _v(ref, 4, "Tale of the tape", "How they match up", "The matchup, stat by stat"),
+                     "paras": [x for x in (" ".join(mp), style) if x], "tape": rows,
+                     "teams": [A["short"], H["short"]], "colors": [A["ui"], H["ui"]]})
+
+    # ---- team previews (away, then home): season, last game, leaders, form
+    for T, O_ in ((A, H), (H, A)):
+        paras = _team_para(sport, T, O_["short"], ref)
+        rc = T.get("recap_text")
+        if rc:
+            paras.insert(1, rc)
+        sections.append({"id": "team-" + T["id"], "title": _v(ref, 5 + len(T["id"]), f"{T['name']} preview", f"Scouting {T['name']}", f"{T['name']}: where they stand"),
+                         "paras": paras, "logo": T.get("logo"), "color": T["ui"],
+                         "form": [{"r": "W" if r["won"] else "L", "s": f"{r['us']}-{r['them']}",
+                                   "o": ("vs " if r["site"] == "home" else "@ " if r["site"] == "away" else "N ") + r["opp_short"]}
+                                  for r in list(reversed((T.get("sched") or {}).get("done") or []))[:5]]})
+
+    # ---- trends computed from the results
+    tr = [{"team": T["short"], "color": T["ui"], "t": x} for T in (A, H) for x in trends(T, total_mkt, ref)]
+    if tr:
+        sections.append({"id": "trends", "title": _v(ref, 6, "By the numbers", "Trends worth knowing", "Streaks and splits"),
+                         "trends": tr})
 
     # ---- the other side, honestly
     if P and O:
@@ -935,9 +1236,11 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         if case:
             paras.append(" ".join(case))
         if why:
-            paras.append(f"Why we're still on {P['short']}: " + " ".join(why))
+            paras.append(_v(ref, 8, f"Why we're still on {P['short']}: ", "Our answer: ", f"Why {P['short']} anyway: ") + " ".join(why))
         if paras:
-            sections.append({"id": "other-side", "title": f"The case for {O['short']}, and why we're not on it", "paras": paras})
+            sections.append({"id": "other-side", "title": _v(ref, 7, f"The case for {O['short']}, and why we're not on it",
+                                                              f"What {O['short']} backers will tell you", f"The other side: {O['short']}"),
+                             "paras": paras})
 
     # ---- angles + risks
     angles = []
@@ -969,12 +1272,39 @@ def build(sport, ref, play, g, snap, rel, db_factory):
                          "paras": [f"{play.get('pick')} ({_odds(play.get('price'))}) · {play.get('stake_u', 1):g}u. "
                                    f"Posted before the game and graded at this number, win or lose."]})
 
-    head = {"away": {k: A.get(k) for k in ("name", "short", "abbr", "rank", "record")},
-            "home": {k: H.get(k) for k in ("name", "short", "abbr", "rank", "record")},
+    head = {"away": {k: A.get(k) for k in ("name", "short", "abbr", "rank", "record", "logo", "ui")},
+            "home": {k: H.get(k) for k in ("name", "short", "abbr", "rank", "record", "logo", "ui")},
             "venue": venue, "city": S.get("city"), "neutral": S["neutral"], "start": S.get("date"),
-            "start_ct": _ct(S.get("date")), "tv": S.get("tv") or [], "sport": sport}
+            "start_ct": _ct(S.get("date")), "tv": S.get("tv") or [], "sport": sport,
+            "venue_img": S.get("venue_img"), "notes": S.get("notes") or []}
+    hl, dek = headline(ref, P, O, play, S, kind)
+    head["headline"], head["dek"] = hl, dek
+    if S.get("news"):
+        sections.append({"id": "news", "title": "Around the game", "links": S["news"]})
+    keys, ruler = [], None
+    if play and P:
+        if kind == "spread" and play.get("line") is not None and play.get("model_line") is not None:
+            gp = float(play["line"]) - float(play["model_line"])
+            keys.append({"k": "Cushion", "v": f"{gp:+g} pts", "s": "posted line vs our line"})
+            if play.get("prob"):
+                keys.append({"k": "Cover chance", "v": f"{round(100 * play['prob'])}%", "s": "52.4% breaks even at \u2212110"})
+            keys.append({"k": "Model line", "v": f"{_ln(play['model_line'])}", "s": P["short"]})
+            now = None
+            if snap and snap.get("last_spread") is not None:
+                now = float(snap["last_spread"]) if side == "home" else -float(snap["last_spread"])
+            ruler = {"model": float(play["model_line"]), "posted": float(play["line"]),
+                     "buy": float(play["buy_line"]) if play.get("buy_line") is not None else None, "now": now,
+                     "team": P["short"], "color": P["ui"]}
+        elif play.get("prob") and play.get("price"):
+            keys.append({"k": "Win chance", "v": f"{round(100 * play['prob'])}%", "s": f"market implies {round(100 * _imp(play['price']), 1)}%"})
+            keys.append({"k": "Fair price", "v": _odds(_fair(play["prob"])), "s": f"posted {_odds(play['price'])}"})
+        if g.get("avg_total") and total_mkt:
+            keys.append({"k": "Projected total", "v": f"{g['avg_total']:.0f}", "s": f"market {total_mkt:g}"})
+        elif P.get("torvik") and O.get("torvik"):
+            keys.append({"k": "Torvik rank", "v": f"#{P['torvik']['net_rank']} vs #{O['torvik']['net_rank']}", "s": f"{P['short']} vs {O['short']}"})
     teaser = sections[0]["paras"][0] if sections and sections[0].get("paras") else ""
     return {"sport": sport, "ref": str(ref), "head": head, "pick": _pick_box(play) if play else None,
+            "keys": keys[:4], "ruler": ruler,
             "sections": sections, "teaser": teaser[:320],
             "generated_at": dt.datetime.utcnow().isoformat() + "Z", "pregame": S["state"] == "pre",
             "warnings": list(_WARN),
@@ -1048,103 +1378,223 @@ def get(sport, ref, ctx, refresh=False, max_age=1200):
 
 
 # ------------------------------------------------------------------ render
+def _rgba(hexc, a):
+    try:
+        h = str(hexc).lstrip("#")
+        return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{a})"
+    except Exception:
+        return f"rgba(201,168,106,{a})"
+
+
+def _ruler_svg(r):
+    """The spread on a number line: our line, the playable-to cutoff, the
+    posted number and where the market is now. Right is better for our side."""
+    vals = [v for v in (r.get("model"), r.get("buy"), r.get("posted"), r.get("now")) if v is not None]
+    lo, hi = min(vals) - 1.5, max(vals) + 1.5
+    W, X0, X1 = 640, 24, 616
+    x = lambda v: X0 + (v - lo) / (hi - lo) * (X1 - X0)
+    col = r.get("color") or "#c9a86a"
+    out = [f"<svg class='wu-ruler' viewBox='0 0 {W} 112' role='img' aria-label='Spread number line'>"]
+    if r.get("buy") is not None:
+        out.append(f"<rect x='{x(r['buy']):.1f}' y='48' width='{X1 - x(r['buy']):.1f}' height='14' rx='3' class='wu-rz-ok'/>")
+        out.append(f"<rect x='{X0}' y='48' width='{x(r['buy']) - X0:.1f}' height='14' rx='3' class='wu-rz-no'/>")
+    out.append(f"<line x1='{X0}' x2='{X1}' y1='55' y2='55' class='wu-rl'/>")
+    marks = []
+    if r.get("model") is not None:
+        marks.append(("Our line", r["model"], "model"))
+    if r.get("buy") is not None and r.get("buy") != r.get("posted"):
+        marks.append(("Playable to", r["buy"], "buy"))
+    marks.append(("Posted", r["posted"], "posted"))
+    if r.get("now") is not None and abs(r["now"] - r["posted"]) >= 0.25:
+        marks.append(("Now", r["now"], "now"))
+    marks.sort(key=lambda m: m[1])
+    for n, (lab, v, kind) in enumerate(marks):
+        xv = x(v)
+        up = n % 2 == 0
+        ty = 26 if up else 98
+        if kind == "model":
+            out.append(f"<path d='M{xv:.1f},43 l9,12 l-9,12 l-9,-12 z' fill='{col}' stroke='rgba(0,0,0,.4)'/>")
+        elif kind == "posted":
+            out.append(f"<circle cx='{xv:.1f}' cy='55' r='10' class='wu-rp'/>")
+        elif kind == "buy":
+            out.append(f"<line x1='{xv:.1f}' x2='{xv:.1f}' y1='40' y2='70' class='wu-rb'/>")
+        else:
+            out.append(f"<line x1='{xv:.1f}' x2='{xv:.1f}' y1='44' y2='66' class='wu-rn'/>")
+        anchor = "start" if xv < 130 else ("end" if xv > W - 130 else "middle")
+        out.append(f"<text x='{xv:.1f}' y='{ty}' text-anchor='{anchor}' class='wu-rt'><tspan class='wu-rtk'>{_e(lab)}</tspan> {_e(_ln(v))}</text>")
+    out.append("</svg>")
+    return "".join(out)
+
+
 def render(d, result=None):
     """HTML fragment for the site and the public page (classes wu-*)."""
     hd = d["head"]
     A, H = hd["away"], hd["home"]
-    nm = lambda t: "<span class='wu-n'>" + (f"<span class='wu-rk'>No. {t['rank']}</span> " if t.get("rank") else "") + _e(t["name"]) + "</span>"
+    ca, ch = A.get("ui") or "#c9a86a", H.get("ui") or "#c9a86a"
+    logo = lambda t: (f"<img class='wu-logo' src='{_e(t['logo'])}' alt='' loading='lazy' onerror=\"this.style.display='none'\">"
+                      if t.get("logo") else "")
+    nm = lambda t: (f"<span class='wu-rk'>No. {t['rank']}</span>" if t.get("rank") else "") + f"<b>{_e(t['name'])}</b>"
     out = ["<article class='wu'>"]
-    out.append("<header class='wu-hd'>"
-               f"<div class='wu-teams'><div class='wu-t'>{nm(A)}<em>{_e(A.get('record') or '')}</em></div>"
-               f"<div class='wu-at'>{'vs' if hd.get('neutral') else '@'}</div>"
-               f"<div class='wu-t'>{nm(H)}<em>{_e(H.get('record') or '')}</em></div></div>"
+    bg = (f"background-image:linear-gradient(115deg,{_rgba(ca, .55)} 0%,rgba(12,14,18,.82) 42%,rgba(12,14,18,.82) 58%,{_rgba(ch, .55)} 100%)"
+          + (f",url('{_e(hd['venue_img'])}')" if hd.get("venue_img") else ""))
+    kicker = " · ".join(x for x in [SPORT_NAME.get(hd.get("sport"), "").upper() if hd.get("sport") else "", (hd.get("notes") or [None])[0] or "Game writeup"] if x)
+    out.append(f"<header class='wu-hero' style=\"{bg}\"><div class='wu-hero-in'>"
+               f"<div class='wu-kicker'>{_e(kicker)}</div>"
+               + (f"<h2 class='wu-title'>{_e(hd['headline'])}</h2>" if hd.get("headline") else "")
+               + (f"<p class='wu-dek'>{_e(hd['dek'])}</p>" if hd.get("dek") else "")
+               + "<div class='wu-teams2'>"
+               f"<div class='wu-tm' style='--tc:{ca}'>{logo(A)}<div class='wu-tmn'>{nm(A)}<em>{_e(A.get('record') or '')}</em></div></div>"
+               f"<div class='wu-vs'>{'vs' if hd.get('neutral') else '@'}</div>"
+               f"<div class='wu-tm r' style='--tc:{ch}'>{logo(H)}<div class='wu-tmn'>{nm(H)}<em>{_e(H.get('record') or '')}</em></div></div>"
+               "</div>"
                f"<div class='wu-meta'>{_e(hd.get('start_ct'))}"
                + (f" · {_e(hd['venue'])}" if hd.get("venue") else "")
                + (f", {_e(hd['city'])}" if hd.get("city") else "")
                + (" · neutral site" if hd.get("neutral") else "")
-               + (f" · {_e(' / '.join(hd['tv']))}" if hd.get("tv") else "") + "</div></header>")
+               + (f" · {_e(' / '.join(hd['tv']))}" if hd.get("tv") else "") + "</div></div></header>")
     if result:
         cls = {"win": "pos", "loss": "neg"}.get(result.get("result"), "")
         out.append(f"<div class='wu-result {cls}'><b>{_e(result.get('label'))}</b> {_e(result.get('text'))}</div>")
     pk = d.get("pick")
     if pk:
-        out.append("<div class='wu-pick'><div class='wu-pick-k'>Line Logic's play</div>"
+        pc = ca if pk.get("pick", "").startswith(A.get("name") or "~") else ch
+        prob = pk.get("prob")
+        bar = ""
+        if prob:
+            bar = (f"<div class='wu-cov'><div class='wu-cov-k'><span>{'Cover' if pk.get('kind') == 'spread' else 'Win'} chance</span>"
+                   f"<b>{round(100 * prob)}%</b></div><div class='wu-cov-bar'><i style='width:{min(100, 100 * prob):.1f}%;background:{pc}'></i>"
+                   f"<u style='left:52.4%' title='Break-even at −110'></u></div><div class='wu-cov-s'>Break-even at −110 is 52.4%</div></div>")
+        out.append(f"<div class='wu-pick' style='--pc:{pc}'><div class='wu-pick-k'>Line Logic's play</div>"
                    f"<div class='wu-pick-v'>{_e(pk['pick'])} <span>{_e(pk['price'])}</span></div>"
                    "<div class='wu-pick-row'>"
                    + f"<span><b>{pk.get('stake') or 1:g}u</b> stake</span>"
-                   + (f"<span>model line <b>{_e(_ln(pk['model_line']))}</b></span>" if pk.get("model_line") is not None and pk.get("kind") == "spread" else "")
-                   + (f"<span>{'cover' if pk.get('kind') == 'spread' else 'win'} chance <b>{round(100 * pk['prob'])}%</b></span>" if pk.get("prob") else "")
                    + (f"<span>playable to <b>{_e(pk['playable'])}</b></span>" if pk.get("playable") else "")
-                   + "</div></div>")
+                   + "</div>" + (_ruler_svg(d["ruler"]) if d.get("ruler") else "") + bar + "</div>")
+    if d.get("keys"):
+        out.append("<div class='wu-keys'>" + "".join(
+            f"<div class='wu-key'><div class='wu-key-v'>{_e(k['v'])}</div><div class='wu-key-k'>{_e(k['k'])}</div><div class='wu-key-s'>{_e(k.get('s') or '')}</div></div>"
+            for k in d["keys"]) + "</div>")
     for s in d.get("sections") or []:
-        out.append(f"<section class='wu-s' id='wu-{_e(s['id'])}'><h3>{_e(s['title'])}</h3>")
+        style = f" style='--tc:{s['color']}'" if s.get("color") else ""
+        cls = " wu-team" if s.get("color") else ""
+        title = (f"<img class='wu-slogo' src='{_e(s['logo'])}' alt='' loading='lazy' onerror=\"this.style.display='none'\">" if s.get("logo") else "") + _e(s["title"])
+        out.append(f"<section class='wu-s{cls}' id='wu-{_e(s['id'])}'{style}><h3>{title}</h3>")
         for p in s.get("paras") or []:
             if p:
                 out.append(f"<p>{_e(p)}</p>")
+        if s.get("tape"):
+            ta, th = (s.get("teams") or ["Away", "Home"])
+            cA, cH = (s.get("colors") or [ca, ch])
+            out.append(f"<div class='wu-tape'><div class='wu-tape-h'><span style='color:{cA}'>{_e(ta)}</span><span></span><span style='color:{cH}'>{_e(th)}</span></div>")
+            for r in s["tape"]:
+                def side(v, rk, col, better):
+                    w = (366 - rk) / 365 * 100 if (rk and rk <= 365) else 0
+                    return (f"<div class='wu-tb'><i style='width:{w:.0f}%;background:{col}'></i>"
+                            f"<span class='{'b' if better else ''}'>{_e(v if v is not None else '—')}"
+                            + (f" <em>{_ord(rk)}</em>" if rk and rk <= 365 else "") + "</span></div>")
+                out.append("<div class='wu-trow'>" + side(r.get("away"), r.get("away_rank"), cA, r.get("better") == "away")
+                           + f"<div class='wu-tl'>{_e(r['label'])}</div>"
+                           + side(r.get("home"), r.get("home_rank"), cH, r.get("better") == "home").replace("wu-tb'", "wu-tb r'") + "</div>")
+            out.append("</div><div class='wu-note'>Bars show national rank (longer is higher; for possessions, faster). "
+                       "Ranks from ESPN; efficiency from Torvik. Bold: the better number.</div>")
         if s.get("form"):
             out.append("<div class='wu-form'><span class='wu-form-k'>Last 5</span>" + "".join(
-                f"<span class='wu-g {'w' if f['r'] == 'W' else 'l'}' title='{_e(f['o'])} {_e(f['s'])}'><b>{f['r']}</b> {_e(f['s'])} <em>{_e(f['o'])}</em></span>"
+                f"<span class='wu-g {'w' if f['r'] == 'W' else 'l'}'><b>{f['r']}</b> {_e(f['s'])} <em>{_e(f['o'])}</em></span>"
                 for f in s["form"]) + "</div>")
-        if s.get("table"):
-            ta, th = (s.get("teams") or ["Away", "Home"])
-            rk = lambda r: f" <em>{_ord(r)}</em>" if r else ""
-            out.append("<div class='wu-tbl'><div class='wu-tr wu-th'><span></span>"
-                       f"<span>{_e(ta)}</span><span>{_e(th)}</span></div>" + "".join(
-                f"<div class='wu-tr'><span>{_e(r['label'])}</span>"
-                f"<span class='{'b' if r.get('better') == 'away' else ''}'>{_e(r.get('away') if r.get('away') is not None else '—')}{rk(r.get('away_rank'))}</span>"
-                f"<span class='{'b' if r.get('better') == 'home' else ''}'>{_e(r.get('home') if r.get('home') is not None else '—')}{rk(r.get('home_rank'))}</span></div>"
-                for r in s["table"]) + "</div>"
-                + ("<div class='wu-note'>Ranks are national (ESPN; Torvik for efficiency). Highlighted: the better number.</div>"
-                   if any(r.get("away_rank") for r in s["table"]) else ""))
+        if s.get("trends"):
+            out.append("<ul class='wu-trends'>" + "".join(
+                f"<li><i style='background:{t['color']}'></i>{_e(t['t'])}</li>" for t in s["trends"]) + "</ul>")
         if s.get("bullets"):
             out.append("<ul>" + "".join(f"<li>{_e(b)}</li>" for b in s["bullets"]) + "</ul>")
+        if s.get("links"):
+            out.append("<ul class='wu-news'>" + "".join(
+                f"<li><a href='{_e(l['url'])}' target='_blank' rel='noopener nofollow'>{_e(l['title'])}</a> <em>ESPN</em></li>" for l in s["links"]) + "</ul>")
         out.append("</section>")
     gen = d.get("generated_at") or ""
     out.append("<footer class='wu-ft'>Written automatically from the data, " +
                ("locked at the start of the game" if d.get("frozen") else "refreshed until the game starts") +
-               f". Last built {_e(_ct(gen))}. Sources: {_e('; '.join(d.get('sources') or []))}.</footer>")
+               f". Last built {_e(_ct(gen))}. Sources: {_e('; '.join(d.get('sources') or []))}. Team names and logos belong to their schools and leagues.</footer>")
     out.append("</article>")
     return "".join(out)
 
 
 CSS = """
-.wu{display:flex;flex-direction:column;gap:14px;max-width:760px;margin:0 auto}
-.wu-hd{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
-.wu-teams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
-.wu-t{font-family:"Archivo",sans-serif;font-weight:800;font-size:18px;color:var(--ink);line-height:1.2;display:flex;flex-direction:column;gap:2px}
-.wu-t:last-child{text-align:right;align-items:flex-end}
-.wu-t em{font-style:normal;font-family:"Space Mono",monospace;font-size:12px;color:var(--muted);font-weight:400}
-.wu-rk{font-family:"Space Mono",monospace;font-size:11px;color:var(--clay-bright);vertical-align:middle;margin-right:2px}
-.wu-n{display:block}
-.wu-at{font-family:"Space Mono",monospace;color:var(--muted-2);font-size:12px}
-.wu-meta{margin-top:10px;font-size:12.5px;color:var(--muted);line-height:1.45}
+.wu{display:flex;flex-direction:column;gap:14px;max-width:780px;margin:0 auto}
+.wu-hero{border-radius:18px;overflow:hidden;border:1px solid var(--line);background-size:cover;background-position:center;position:relative}
+.wu-hero-in{padding:20px 18px 16px;background:linear-gradient(180deg,rgba(10,12,16,.15),rgba(10,12,16,.55))}
+.wu-kicker{font-family:"Space Mono",monospace;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.78)}
+.wu-title{margin:6px 0 4px;font-family:"Archivo",sans-serif;font-weight:900;font-size:26px;line-height:1.12;letter-spacing:-.02em;color:#fff;text-wrap:balance;text-shadow:0 2px 14px rgba(0,0,0,.45)}
+.wu-dek{margin:0 0 14px;font-size:14px;line-height:1.5;color:rgba(255,255,255,.86);max-width:60ch}
+.wu-teams2{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+.wu-tm{display:flex;align-items:center;gap:10px;min-width:0}
+.wu-tm.r{flex-direction:row-reverse;text-align:right}
+.wu-logo{width:58px;height:58px;object-fit:contain;flex:none;filter:drop-shadow(0 3px 10px rgba(0,0,0,.5))}
+.wu-tmn{display:flex;flex-direction:column;min-width:0}
+.wu-tmn b{font-family:"Archivo",sans-serif;font-weight:800;font-size:17px;line-height:1.15;color:#fff}
+.wu-tmn em{font-style:normal;font-family:"Space Mono",monospace;font-size:12px;color:rgba(255,255,255,.75);margin-top:2px}
+.wu-rk{font-family:"Space Mono",monospace;font-size:10.5px;color:#f3d48a;letter-spacing:.04em}
+.wu-vs{font-family:"Space Mono",monospace;color:rgba(255,255,255,.7);font-size:13px}
+.wu-meta{margin-top:12px;font-size:12.5px;color:rgba(255,255,255,.8);line-height:1.45}
 .wu-result{border-radius:12px;padding:11px 14px;background:var(--panel);border:1px solid var(--line);font-size:13.5px;color:var(--ink)}
-.wu-result.pos{border-color:rgba(95,207,134,.45)}.wu-result.neg{border-color:rgba(238,106,84,.45)}
+.wu-result.pos{border-color:rgba(95,207,134,.5)}.wu-result.neg{border-color:rgba(238,106,84,.5)}
 .wu-result.pos b{color:var(--win)}.wu-result.neg b{color:var(--loss)}
-.wu-pick{background:var(--panel);border:1px solid var(--clay-bright);border-radius:14px;padding:14px 16px}
-.wu-pick-k{font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--clay-bright)}
-.wu-pick-v{font-family:"Archivo",sans-serif;font-weight:800;font-size:22px;color:var(--ink);margin-top:4px}
+.wu-pick{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--pc,var(--clay-bright));border-radius:14px;padding:14px 16px}
+.wu-pick-k{font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--clay-bright)}
+.wu-pick-v{font-family:"Archivo",sans-serif;font-weight:900;font-size:23px;color:var(--ink);margin-top:4px;letter-spacing:-.01em}
 .wu-pick-v span{font-family:"Space Mono",monospace;font-size:14px;color:var(--muted);font-weight:400}
-.wu-pick-row{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:12.5px;color:var(--muted)}
+.wu-pick-row{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px;font-size:12.5px;color:var(--muted)}
 .wu-pick-row b{color:var(--ink)}
-.wu-s{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
-.wu-s h3{margin:0 0 8px;font-family:"Archivo",sans-serif;font-size:16px;font-weight:800;color:var(--ink);letter-spacing:-.01em}
-.wu-s p{margin:0 0 10px;font-size:14.5px;line-height:1.62;color:var(--ink);max-width:68ch}
+.wu-ruler{width:100%;height:auto;display:block;margin:10px 0 2px}
+.wu-rz-ok{fill:rgba(95,207,134,.22)}.wu-rz-no{fill:rgba(238,106,84,.12)}
+.wu-rl{stroke:var(--muted-2);stroke-width:1.5}
+.wu-rp{fill:var(--clay-bright);stroke:rgba(0,0,0,.45);stroke-width:1.5}
+.wu-rb{stroke:var(--win);stroke-width:2.5;stroke-dasharray:4 3}
+.wu-rn{stroke:var(--ink);stroke-width:2.5}
+.wu-rt{font-family:"Space Mono",monospace;font-size:21px;font-weight:700;fill:var(--ink)}
+.wu-rtk{fill:var(--muted);font-size:17px;font-weight:400}
+.wu-cov{margin-top:8px}
+.wu-cov-k{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}.wu-cov-k b{color:var(--ink);font-family:"Space Mono",monospace}
+.wu-cov-bar{position:relative;height:10px;border-radius:6px;background:rgba(255,255,255,.07);margin-top:5px;overflow:visible}
+.wu-cov-bar i{display:block;height:100%;border-radius:6px}
+.wu-cov-bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);text-decoration:none}
+.wu-cov-s{font-size:11px;color:var(--muted-2);margin-top:4px}
+.wu-keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.wu-key{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 11px;min-width:0}
+.wu-key-v{font-family:"Archivo",sans-serif;font-weight:900;font-size:20px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wu-key-k{font-family:"Space Mono",monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--clay-bright);margin-top:2px}
+.wu-key-s{font-size:11px;color:var(--muted-2);margin-top:2px;line-height:1.3}
+.wu-s{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 16px}
+.wu-s.wu-team{border-top:4px solid var(--tc)}
+.wu-s h3{margin:0 0 9px;font-family:"Archivo",sans-serif;font-size:17px;font-weight:800;color:var(--ink);letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
+.wu-slogo{width:28px;height:28px;object-fit:contain}
+.wu-s p{margin:0 0 10px;font-size:14.5px;line-height:1.64;color:var(--ink);max-width:70ch}
 .wu-s p:last-child{margin-bottom:0}
 .wu-s ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px}
 .wu-s li{font-size:14px;line-height:1.55;color:var(--ink)}
+.wu-trends{list-style:none;padding:0!important}
+.wu-trends li{display:flex;gap:10px;align-items:flex-start}
+.wu-trends i{flex:none;width:9px;height:9px;border-radius:50%;margin-top:7px}
+.wu-news{list-style:none;padding:0!important}.wu-news a{color:var(--clay-bright);text-decoration:none;font-weight:600}
+.wu-news em{font-style:normal;font-size:11px;color:var(--muted-2);margin-left:4px}
 .wu-form{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
 .wu-form-k{font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted-2);margin-right:2px}
 .wu-g{font-family:"Space Mono",monospace;font-size:11px;border:1px solid var(--line);border-radius:8px;padding:3px 7px;color:var(--muted)}
 .wu-g b{color:var(--ink)}.wu-g.w b{color:var(--win)}.wu-g.l b{color:var(--loss)}
 .wu-g em{font-style:normal;opacity:.8}
-.wu-tbl{display:flex;flex-direction:column;margin-top:10px;border-top:1px solid var(--line)}
-.wu-tr{display:grid;grid-template-columns:minmax(0,1.3fr) 1fr 1fr;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px;color:var(--ink)}
-.wu-tr span:not(:first-child){text-align:right;font-family:"Space Mono",monospace;font-size:12.5px}
-.wu-tr span.b{color:var(--win);font-weight:700}
-.wu-tr em{font-style:normal;color:var(--muted-2);font-size:10.5px;font-weight:400}
-.wu-th span{font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.wu-tape{display:flex;flex-direction:column;gap:2px;margin-top:12px}
+.wu-tape-h{display:grid;grid-template-columns:1fr minmax(96px,auto) 1fr;font-family:"Space Mono",monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;padding-bottom:4px}
+.wu-tape-h span:last-child{text-align:right}
+.wu-trow{display:grid;grid-template-columns:1fr minmax(96px,auto) 1fr;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.wu-tl{font-size:11.5px;color:var(--muted);text-align:center;line-height:1.2}
+.wu-tb{position:relative;height:24px;display:flex;align-items:center;justify-content:flex-end}
+.wu-tb i{position:absolute;right:0;top:4px;bottom:4px;border-radius:4px;opacity:.38}
+.wu-tb.r{justify-content:flex-start}.wu-tb.r i{left:0;right:auto}
+.wu-tb span{position:relative;font-family:"Space Mono",monospace;font-size:12.5px;color:var(--ink);padding:0 6px}
+.wu-tb span.b{font-weight:700;color:var(--win)}
+.wu-tb em{font-style:normal;font-size:10px;color:var(--muted)}
 .wu-note{font-size:11px;color:var(--muted-2);margin-top:6px}
 .wu-ft{font-size:11.5px;color:var(--muted-2);line-height:1.5;padding:0 4px}
-@media(max-width:520px){.wu-t{font-size:15.5px}.wu-s{padding:13px 13px}.wu-s p{font-size:14px}.wu-pick-v{font-size:19px}}
+@media(max-width:560px){.wu-title{font-size:21px}.wu-logo{width:44px;height:44px}.wu-tmn b{font-size:14.5px}
+.wu-keys{grid-template-columns:repeat(2,minmax(0,1fr))}.wu-s{padding:13px 13px}.wu-s p{font-size:14px}.wu-pick-v{font-size:19px}
+.wu-trow,.wu-tape-h{grid-template-columns:1fr 78px 1fr;gap:6px}.wu-tl{font-size:10.5px}.wu-tb span{font-size:11.5px;padding:0 4px}}
 """
