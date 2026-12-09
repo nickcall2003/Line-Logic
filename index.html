@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=78">
+<link rel="stylesheet" href="/app.css?v=79">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -883,14 +883,35 @@ async function loadTournaments(){
 }
 let _accData=null,_clvData=null,_wagData=null,_toursData=null,_atsData=null,_ats30Data=null;
 async function loadAccuracy(){
-  // six independent requests, fetched together (they used to run one after another)
+  // Every record feed is requested at once and painted the moment it lands:
+  // the posted record (what the header and the homepage lead with) no longer
+  // waits on the slowest model report.
   var g=function(u){return getJSON(u).catch(function(){return null;});};
-  var r=await Promise.all([g("/api/accuracy?days=30"),g("/api/clv?days=30"),g("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25"),
-    g("/api/tennis/tours"),g("/api/ats/official"),g("/api/ats/official?days=30"),g("/api/perf/summary")]);
-  if(r[6]&&r[6].groups)window._perfSum=r[6].groups;
-  _accData=r[0]||_accData;_clvData=r[1]||_clvData;_wagData=r[2]||_wagData;_toursData=r[3]||_toursData;_atsData=r[4]||_atsData;_ats30Data=r[5]||_ats30Data;
-  renderAccuracy();if(view==="home")keepScroll(renderHome);}
-function _recCell(w,l){w=w||0;l=l||0;var cls=(w>l?"pos":(l>w?"neg":""));return '<span class="sb-v '+cls+'">'+w+"–"+l+'</span>';}
+  var tm=null;
+  function paint(){if(tm)return;tm=setTimeout(function(){tm=null;try{renderAccuracy();}catch(e){}if(view==="home")keepScroll(renderHome);},40);}
+  function on(u,fn){return g(u).then(function(d){if(d){try{fn(d);}catch(e){}}paint();});}
+  await Promise.all([
+    on("/api/plays",function(d){if(d.record)window._plRecord=d.record;window._plDay=d.day||null;window._plCount=d.count||0;try{_plMenuDot(window._plCount);}catch(e){}}),
+    on("/api/plays/recent?days=30",function(d){window._pl30=d.summary||null;}),
+    on("/api/perf/summary",function(d){if(d.groups)window._perfSum=d.groups;}),
+    on("/api/accuracy?days=30",function(d){_accData=d;}),
+    on("/api/ats/official",function(d){_atsData=d;}),
+    on("/api/ats/official?days=30",function(d){_ats30Data=d;}),
+    on("/api/clv?days=30",function(d){_clvData=d;}),
+    on("/api/edges/wagers?days=3650&min_edge=0.03&min_sample=25",function(d){_wagData=d;}),
+    on("/api/tennis/tours",function(d){_toursData=d;})]);}
+// Posted-plays figures for the header box: all of them, or one sport's.
+window._pl30sp={};
+function _postedBox(sp){var R=window._plRecord;if(!R)return null;
+  if(!sp){var t=window._pl30;
+    return {lab:"Posted plays",aw:R.w,al:R.l,ap:R.pushes||0,au:R.units,ar:R.roi_pct,
+      w30:t?t.w:null,l30:t?t.l:null,p30:t?(t.p||0):0,u30:t?t.units:null,r30:t?t.roi_pct:null,clv:R.beat_close_pct,clvn:R.clv_n};}
+  var b=R.by_sport&&R.by_sport[sp];if(!b||!(b.w+b.l))return null;
+  var t3=window._pl30sp[sp];
+  if(t3===undefined){window._pl30sp[sp]=null;getJSON("/api/plays/recent?days=30&sport="+encodeURIComponent(sp)).then(function(d){window._pl30sp[sp]=(d&&d.summary)||0;renderAccuracy();}).catch(function(){});}
+  return {lab:(SPORT_LABEL[sp]||sp.toUpperCase())+" · posted",aw:b.w,al:b.l,ap:0,au:b.units,ar:b.roi_pct,
+    w30:t3?t3.w:null,l30:t3?t3.l:null,p30:t3?(t3.p||0):0,u30:t3?t3.units:null,r30:t3?t3.roi_pct:null,clv:null};}
+function _recCell(w,l,p){if(w==null)return '<span class="sb-dash">—</span>';w=w||0;l=l||0;var cls=(w>l?"pos":(l>w?"neg":""));return '<span class="sb-v '+cls+'">'+w+"–"+l+(p?"–"+p:"")+'</span>';}
 function _uCell(u){if(u==null)return '<span class="sb-dash">—</span>';var cls=(u>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(u>=0?"+":"")+u+'u</span>';}
 function _rCell(r){if(r==null)return '<span class="sb-dash">—</span>';var cls=(r>=0?"pos":"neg");return '<span class="sb-v '+cls+'">'+(r>=0?"+":"")+r+'%</span>';}
 // Track-record box figures for one sport. Team sports show their ATS record
@@ -927,12 +948,31 @@ function boxOverall(){var ov=_accData&&_accData.overall;if(!ov)return ov;
   o.roi_at=(o.units_at!=null&&pA>0)?Math.round(1000*o.units_at/pA)/10:ov.roi_at;
   o.roi_30d=(o.units_30d!=null&&p3>0)?Math.round(1000*o.units_30d/p3)/10:ov.roi_30d;
   return o;}
-function renderAccuracy(){if(!_accData)return;
-  // Compact top-right track-record box (Option A): 2-column grid of all-time and
-  // last-30d record / units / ROI, with CLV in the header. One source
-  // (/api/accuracy), same +10u cap and tour rules as the Track Record page.
+function renderAccuracy(){
+  // The header box shows the POSTED record (the betting record) wherever it
+  // has one: overall, or the sport being viewed. A sport with no posted plays
+  // shows its labeled model record; a sport with neither falls back to the
+  // overall posted record (no empty box of dashes).
+  var pb=null;
+  if(view==="sport")pb=_postedBox(sport);
+  if(!pb&&!(view==="sport"&&_accData&&boxStat(sport)))pb=_postedBox(null);
+  if(pb){
+    var tb0=document.getElementById("tb-rec"),dy=window._plDay;
+    if(tb0){var tw0=dy?dy.w||0:0,tl0=dy?dy.l||0:0;tb0.textContent=(tw0||tl0)?(tw0+"–"+tl0):"—";tb0.className="tb-rec "+(tw0>tl0?"pos":(tl0>tw0?"neg":""));
+      var tbb=document.getElementById("today-badge");if(tbb)tbb.title="Today’s posted plays, graded so far"+(dy&&dy.pending?" ("+dy.pending+" still to play)":"");}
+    var sp0=document.getElementById("sb-sport");if(sp0)sp0.textContent=pb.lab;
+    var cl0=document.getElementById("sb-clv");
+    if(cl0){if(pb.clv!=null&&pb.clvn>=10){cl0.innerHTML='Beat close <b>'+pb.clv+'%</b>';cl0.title="Share of posted plays whose number beat the closing line";cl0.style.display="";}else cl0.style.display="none";}
+    var gr0=document.getElementById("sb-grid");
+    if(gr0)gr0.innerHTML='<span class="sb-colh first"></span><span class="sb-colh">All-time</span><span class="sb-colh">30d</span>'+
+      '<span class="sb-rowh">Record</span>'+_recCell(pb.aw,pb.al,pb.ap)+_recCell(pb.w30,pb.l30,pb.p30)+
+      '<span class="sb-rowh">Units</span>'+_uCell(pb.au)+_uCell(pb.u30)+
+      '<span class="sb-rowh">ROI</span>'+_rCell(pb.ar)+_rCell(pb.r30);
+    var bd0=document.getElementById("acc-badge");if(bd0){bd0.title=pb.lab+": every play posted before its game, graded at the posted price and stake. Tap for the full record.";bd0.onclick=function(){openPcc("P",view==="sport"&&pb.lab!=="Posted plays"?{sport:sport}:null);};bd0.style.cursor="pointer";}
+    return;}
+  if(!_accData)return;
   var stat,sportLab;
-  if(view==="sport"){stat=boxStat(sport);sportLab=(SPORT_LABEL[sport]||sport.toUpperCase())+(isAtsSport(sport)&&stat&&stat._ats?" · ATS":"");
+  if(view==="sport"){stat=boxStat(sport);sportLab=(SPORT_LABEL[sport]||sport.toUpperCase())+(isAtsSport(sport)&&stat&&stat._ats?" · model ATS":" · model");
     // spread sports: "Today" = today's spread results on this board, same as the Day ATS bubble
     if(stat&&stat._ats){var _c=0,_n=0;
       if(ymd(selected)===ymd(new Date()))(teamGames||[]).forEach(function(g){var r=atsGameResult(g);if(r==="cover"){_c++;_n++;}else if(r==="no")_n++;});
@@ -960,7 +1000,8 @@ function renderAccuracy(){if(!_accData)return;
     }
   }
   var badge=document.getElementById("acc-badge");
-  if(badge&&stat)badge.title=sportLab+" model: all-time "+(stat.alltime_wins||0)+"–"+(stat.alltime_losses||0)+", last 30d "+((stat.wins_30d||0))+"–"+((stat.losses_30d||0));}
+  if(badge&&stat){badge.title=sportLab+": all-time "+(stat.alltime_wins||0)+"–"+(stat.alltime_losses||0)+", last 30d "+((stat.wins_30d||0))+"–"+((stat.losses_30d||0))+". A model record, not posted plays.";
+    badge.style.cursor="pointer";badge.onclick=function(){openPcc(isAtsSport(sport)?"S":"M",{sport:sport});};}}
 function filteredMatches(){return current.filter(m=>{
   if(tFilter!==null&&(m.tournament_key||m.tournament)!==tFilter)return false;
   if(tabMode==="live"&&m.status!=="live")return false;return true;});}
@@ -1314,7 +1355,14 @@ async function reload(){if(detailId)return;if(view==="plays"){renderPlays(true);
   if(mySport==="soccer"){await loadSoccer();if(tok!==loadToken||sport!=="soccer"||view!=="sport")return;renderSoccer();}
   else if(mySport==="ufc"){await loadUFC();if(tok!==loadToken||sport!=="ufc"||view!=="sport")return;renderUFC();}
   else if(mySport==="golf"){await loadGolf();if(tok!==loadToken||sport!=="golf"||view!=="sport")return;renderGolf();}
-  else if(isTeam(mySport)){await loadTeam(mySport);if(tok!==loadToken||sport!==mySport||view!=="sport")return;renderTeam();}
+  else if(isTeam(mySport)){
+    // last copy of this board (this session, <15 min) paints at once; the fresh one replaces it
+    var _bk="ll_bd:"+mySport+":"+ymd(selected),_bc=null;
+    try{var _raw=sessionStorage.getItem(_bk);if(_raw){var _o=JSON.parse(_raw);if(_o&&Date.now()-_o.t<9e5&&Array.isArray(_o.g)&&_o.g.length)_bc=_o.g;}}catch(e){}
+    if(_bc){teamGames=_bc;for(const k in byId)delete byId[k];teamGames.forEach(function(g){byId[mySport+g.id]=g;});try{renderTeam();}catch(e){}}
+    await loadTeam(mySport);if(tok!==loadToken||sport!==mySport||view!=="sport")return;
+    if(_bc)keepScroll(renderTeam);else renderTeam();
+    try{if(teamGames&&teamGames.length&&!_netFail){var _js=JSON.stringify({t:Date.now(),g:teamGames});if(_js.length<1500000)sessionStorage.setItem(_bk,_js);}}catch(e){}}
   else{await loadDay();if(tok!==loadToken||sport!=="tennis"||view!=="sport")return;render();}}
 async function silentReload(){
   if(detailId||view!=="sport")return;
@@ -2159,7 +2207,9 @@ function renderMLBDetail(g){const fin=g.status==="finished",live=g.status==="liv
   if(mlbDetailTab==="prediction")setTimeout(function(){try{loadGameImpact(g.id,"mlb","");}catch(e){}},20);
   if(mlbDetailTab==="props")setTimeout(function(){try{loadPlayerEdge(g.id);}catch(e){}},20);}
 // ===== NBA / NFL DETAIL =====
-async function openTeamDetail(id){detailId=sport+id;var _cg=byId[sport+id];teamDetailTab=(WU_SPORTS[sport]&&!(_cg&&_cg.status==="live"))?"writeup":"prediction";teamProps=null;teamBox=null;teamPlays=null;showView(true);
+async function openTeamDetail(id){detailId=sport+id;var _cg=byId[sport+id];teamDetailTab=(WU_SPORTS[sport]&&!(_cg&&_cg.status==="live"))?"writeup":"prediction";
+  if(window._wuWantTab){teamDetailTab=window._wuWantTab;window._wuWantTab=null;}
+  teamProps=null;teamBox=null;teamPlays=null;showView(true);
   document.getElementById("detail").innerHTML='<div class="skel-wrap"><div class="skel-card" style="height:130px"></div><div class="skel-card"></div><div class="skel-card"></div></div>';await refreshTeamDetail(id,sport);
   if(detailTimer)clearInterval(detailTimer);const sp=sport;
   detailTimer=setInterval(()=>{
@@ -2168,7 +2218,10 @@ async function openTeamDetail(id){detailId=sport+id;var _cg=byId[sport+id];teamD
     const cur=byId[sp+id];
     if(cur&&cur.status==="live")refreshTeamDetail(id,sp);
   },10000);}
-async function refreshTeamDetail(id,sp){let g;try{g=await getJSON("/api/"+sp+"/game/"+id+"?date="+ymd(selected));}catch(e){return;}if(detailId!==sp+id||g.error)return;calDisplay(sp,g);teamGame=g;teamGame._sp=sp;keepScroll(function(){renderTeamDetail(g,sp);});if(teamDetailTab==="box"&&teamBox&&teamBox!=="loading")loadTeamBox(id,sp,true);if(teamDetailTab==="plays")loadTeamPlays(id,sp,true);}
+async function refreshTeamDetail(id,sp){let g;try{g=await getJSON("/api/"+sp+"/game/"+id+"?date="+ymd(selected));}catch(e){return;}if(detailId!==sp+id||g.error)return;calDisplay(sp,g);teamGame=g;teamGame._sp=sp;
+  // start the Stats and Trends tabs' data now, so they're ready when tapped
+  try{if(STATS_SPORTS.indexOf(sp)>=0)loadStats(g,sp);if(TRENDS_SPORTS.indexOf(sp)>=0)loadTrends(g,sp);}catch(e){}
+  keepScroll(function(){renderTeamDetail(g,sp);});if(teamDetailTab==="box"&&teamBox&&teamBox!=="loading")loadTeamBox(id,sp,true);if(teamDetailTab==="plays")loadTeamPlays(id,sp,true);}
 function setTeamTab(t){teamDetailTab=t;if(t==="trends")loadTrends(teamGame,teamGame._sp);if(t==="stats")loadStats(teamGame,teamGame._sp);renderTeamDetail(teamGame,teamGame._sp);
   if(t==="props"&&teamProps===null)loadTeamProps(teamGame.id,teamGame._sp);
   if(t==="box"&&teamBox===null)loadTeamBox(teamGame.id,teamGame._sp);
@@ -3718,48 +3771,99 @@ function gradeRulesHTML(){
 // Every graded result behind the site's numbers, one row each, from
 // /api/perf/rows. Filters re-total the rows in the browser, so every figure is
 // recomputed from the same results the homepage counts; groups never mix.
-var _pcc={pop:"P",sport:"all",mk:"all",days:"all",odds:"all",ver:"all",by:"sport",data:null};
-try{var _pcs=JSON.parse(localStorage.getItem("ll_pcc")||"null");if(_pcs&&typeof _pcs==="object")["pop","sport","mk","days","odds","ver","by"].forEach(function(k){if(_pcs[k])_pcc[k]=String(_pcs[k]);});}catch(e){}
+// Filters live in the address (?group=posted&sport=nba&range=30d#record) so a
+// filtered view can be shared as a link.
+var _pcc={pop:"P",sport:"all",mk:"all",days:"all",odds:"all",ver:"all",stake:"all",clv:"all",by:"sport",chart:"units",drawer:false,lpage:15,data:null,ledger:null};
+var PCC_KEYS=["pop","sport","mk","days","odds","ver","stake","clv","by"];
+try{var _pcs=JSON.parse(localStorage.getItem("ll_pcc")||"null");if(_pcs&&typeof _pcs==="object")PCC_KEYS.forEach(function(k){if(_pcs[k])_pcc[k]=String(_pcs[k]);});}catch(e){}
 var PCC_POPS=[["P","Posted plays"],["S","Model spreads"],["M","Model moneylines"],["X","Props (research)"]];
+var PCC_GROUP_URL={P:"posted",S:"spreads",M:"moneylines",X:"props"};
 var PCC_DESC={P:"The betting record: every play posted before its game since Dec 5, 2026, graded at the posted price and stake. This is the record a follower could have bet.",
   S:"The model’s spread record: flat 1u at −110 against the opening line. Every game through Dec 4, then only plays posted before the game. It measures the model, not bets anyone was told to make.",
   M:"Every +EV moneyline read the model made in the sports graded on the moneyline, flat 1u at the price when the line first appeared. It measures the model, not bets anyone was told to make.",
   X:"Player-prop projections against priced sportsbook lines, flat 1u at the listed price. Research only: props are not part of any record yet."};
-var PCC_ODDS=[["all","Any price"],["hf","−200 or shorter",-1e9,-200],["f","−199 to −111",-199,-111],["e","−110 to +110",-110,110],["d","+111 to +199",111,199],["ld","+200 or longer",200,1e9]];
-function _pccSave(){try{var o={};["pop","sport","mk","days","odds","ver","by"].forEach(function(k){o[k]=_pcc[k];});localStorage.setItem("ll_pcc",JSON.stringify(o));}catch(e){}}
+var PCC_ODDS=[["all","Any price"],["hf","Heavy favorite (−201 or shorter)",-1e9,-201],["f","Favorite (−200 to −115)",-200,-115],["e","Pick’em (−114 to +114)",-114,114],["d","Underdog (+115 to +250)",115,250],["ld","Longshot (+251 or longer)",251,1e9]];
+var PCC_RANGES=[["7","7D"],["30","30D"],["season","Season"],["all","All-time"]];
+var PCC_STAKES=[["all","Any stake"],["2","2u+"],["1.5","1.5u"],["1","1u"],["0.5","½u (reduced)"]];
+var PCC_CLV=[["all","Any close"],["beat","Beat the close"],["missed","Missed the close"],["none","No closing number"]];
+// season openers, 2026-27 (2026 for spring/summer sports); "Season" = since the sport's opener
+var PCC_SEASON={nba:"2026-10-20",ncaab:"2026-11-02",nfl:"2026-09-09",ncaaf:"2026-08-27",nhl:"2026-10-06",wnba:"2026-05-15",mlb:"2026-03-25",ufc:"2026-01-01",tennis:"2026-01-01",soccer:"2026-08-01",ncaabb:"2026-02-13"};
+// cover probability gained per point of closing-line value (normal margins: ~1/(σ·√2π))
+var PCC_PT={nba:0.034,wnba:0.035,ncaab:0.033,nfl:0.029,ncaaf:0.025};
+function _pccSave(){try{var o={};PCC_KEYS.forEach(function(k){o[k]=_pcc[k];});localStorage.setItem("ll_pcc",JSON.stringify(o));}catch(e){}_pccToUrl();}
+function _pccQuery(){var q=[],inv={};Object.keys(PCC_GROUP_URL).forEach(function(k){inv[k]=PCC_GROUP_URL[k];});
+  q.push("group="+inv[_pcc.pop]);
+  if(_pcc.sport!=="all")q.push("sport="+encodeURIComponent(_pcc.sport));
+  if(_pcc.mk!=="all")q.push("market="+({sp:"spread",fav:"fav",dog:"dog"}[_pcc.mk]||_pcc.mk));
+  if(_pcc.days!=="all")q.push("range="+(_pcc.days==="season"?"season":_pcc.days+"d"));
+  if(_pcc.odds!=="all")q.push("price="+_pcc.odds);
+  if(_pcc.stake!=="all")q.push("stake="+_pcc.stake);
+  if(_pcc.clv!=="all")q.push("clv="+_pcc.clv);
+  if(_pcc.ver!=="all")q.push("since="+_pcc.ver);
+  return q.join("&");}
+function _pccToUrl(){try{if(view!=="record")return;history.replaceState(null,"",location.pathname+"?"+_pccQuery()+"#record");}catch(e){}}
+function _pccFromUrl(){try{var sp=new URLSearchParams(location.search);if(!sp.get("group"))return false;
+  var g=sp.get("group"),pm={posted:"P",spreads:"S",moneylines:"M",props:"X"};
+  _pcc.pop=pm[g]||"P";_pcc.sport=sp.get("sport")||"all";
+  var mk=sp.get("market");_pcc.mk=mk?({spread:"sp",fav:"fav",dog:"dog"}[mk]||"all"):"all";
+  var r=sp.get("range");_pcc.days=!r?"all":(r==="season"?"season":(/^\d+d?$/.test(r)?String(parseInt(r,10)):"all"));
+  _pcc.odds=sp.get("price")||"all";_pcc.stake=sp.get("stake")||"all";_pcc.clv=sp.get("clv")||"all";_pcc.ver=sp.get("since")||"all";
+  return true;}catch(e){return false;}}
+// Open the Command Center on one group (from the homepage's record rows)
+function openPcc(pop,opts){_pcc.pop=pop||"P";_pcc.sport="all";_pcc.mk="all";_pcc.days="all";_pcc.odds="all";_pcc.ver="all";_pcc.stake="all";_pcc.clv="all";
+  if(opts)Object.keys(opts).forEach(function(k){_pcc[k]=String(opts[k]);});
+  try{var o={};PCC_KEYS.forEach(function(k){o[k]=_pcc[k];});localStorage.setItem("ll_pcc",JSON.stringify(o));}catch(e){}
+  openRecord(true);}
 function fillPcc(id){var el=document.getElementById(id);if(!el)return;
   if(_pcc.data){el.innerHTML=pccHTML();return;}
   getJSON("/api/perf/rows").then(function(d){_pcc.data=d;_pcc.t=Date.now();var e=document.getElementById(id);if(e)e.innerHTML=pccHTML();})
     .catch(function(){var e=document.getElementById(id);if(e)e.innerHTML='<div class="cl-note">The Command Center couldn’t load. Refresh to try again.</div>';});}
-function setPcc(k,v){_pcc[k]=String(v);if(k==="pop"){_pcc.mk="all";if(v!=="P"&&_pcc.by==="stake")_pcc.by="sport";}_pccSave();
-  var el=document.getElementById("pcc");if(el)el.innerHTML=pccHTML();}
-function resetPcc(){var p=_pcc.pop;_pcc.sport="all";_pcc.mk="all";_pcc.days="all";_pcc.odds="all";_pcc.ver="all";_pcc.pop=p;_pccSave();var el=document.getElementById("pcc");if(el)el.innerHTML=pccHTML();}
+function _pccRepaint(){var el=document.getElementById("pcc");if(el)el.innerHTML=pccHTML();}
+function setPcc(k,v){_pcc[k]=(k==="lpage")?(+v||15):String(v);if(k==="pop"){_pcc.mk="all";_pcc.stake="all";if(v!=="P"&&_pcc.by==="stake")_pcc.by="sport";}
+  if(k!=="lpage"&&k!=="chart"&&k!=="by")_pcc.lpage=15;
+  _pccSave();_pccRepaint();}
+function togglePccDrawer(){_pcc.drawer=!_pcc.drawer;_pccRepaint();}
+function resetPcc(){var p=_pcc.pop;["sport","mk","days","odds","ver","stake","clv"].forEach(function(k){_pcc[k]="all";});_pcc.pop=p;_pccSave();_pccRepaint();}
+function copyPccLink(btn){var u=location.origin+"/?"+_pccQuery()+"#record";
+  var done=function(){if(btn){var o=btn.innerHTML;btn.textContent="Link copied ✓";setTimeout(function(){btn.innerHTML=o;},1500);}};
+  try{navigator.clipboard.writeText(u).then(done,function(){prompt("Copy this link",u);});}catch(e){try{prompt("Copy this link",u);}catch(_){}}}
 function _pccVers(){var by={};(typeof CHANGELOG!=="undefined"?CHANGELOG:[]).forEach(function(c){if(c&&c.date)(by[c.date]=by[c.date]||[]).push(c.v);});
   return Object.keys(by).sort().reverse().slice(0,4).map(function(d){var vs=by[d].slice().sort(function(a,b){return parseFloat(a)-parseFloat(b);});
     return [d,"Since v"+vs[0]+" ("+fmtShortDate(d)+")"];});}
 function _pccBand(o){for(var i=1;i<PCC_ODDS.length;i++){var b=PCC_ODDS[i];if(o>=b[2]&&o<=b[3])return b[0];}return o<0?"hf":"ld";}
+function _pccStakeTier(s){s=+s||0;return s>=2?"2":s>=1.5?"1.5":s>=1?"1":"0.5";}
+function _pccCut(){return (_pcc.days==="all"||_pcc.days==="season")?null:ymd(new Date(Date.now()-(+_pcc.days)*864e5));}
+// one filter for both the compact rows (arrays) and the ledger (objects)
+function _pccKeep(sp,mk,date,odds,stake,beat){
+  if(_pcc.sport!=="all"&&sp!==_pcc.sport)return false;
+  if(_pcc.mk==="sp"&&mk!=="sp")return false;
+  if(_pcc.mk==="fav"&&!(mk==="ml"&&odds<0))return false;
+  if(_pcc.mk==="dog"&&!(mk==="ml"&&odds>0))return false;
+  var cut=_pccCut();if(cut&&String(date)<cut)return false;
+  if(_pcc.days==="season"&&String(date)<(PCC_SEASON[sp]||"2026-01-01"))return false;
+  if(_pcc.ver!=="all"&&String(date)<_pcc.ver)return false;
+  if(_pcc.odds!=="all"&&_pccBand(odds)!==_pcc.odds)return false;
+  if(_pcc.stake!=="all"&&_pccStakeTier(stake)!==_pcc.stake)return false;
+  if(_pcc.clv==="beat"&&beat!==1)return false;
+  if(_pcc.clv==="missed"&&beat!==0)return false;
+  if(_pcc.clv==="none"&&beat!=null)return false;
+  return true;}
 function _pccRows(){var d=_pcc.data;if(!d||!d.rows)return [];
-  var cut=_pcc.days==="all"?null:ymd(new Date(Date.now()-(+_pcc.days)*864e5));
-  return d.rows.filter(function(r){
-    if(r[0]!==_pcc.pop)return false;
-    if(_pcc.sport!=="all"&&r[1]!==_pcc.sport)return false;
-    if(_pcc.mk==="sp"&&r[2]!=="sp")return false;
-    if(_pcc.mk==="fav"&&!(r[2]==="ml"&&r[4]<0))return false;
-    if(_pcc.mk==="dog"&&!(r[2]==="ml"&&r[4]>0))return false;
-    if(cut&&String(r[3])<cut)return false;
-    if(_pcc.ver!=="all"&&String(r[3])<_pcc.ver)return false;
-    if(_pcc.odds!=="all"&&_pccBand(r[4])!==_pcc.odds)return false;
-    return true;});}
+  return d.rows.filter(function(r){return r[0]===_pcc.pop&&_pccKeep(r[1],r[2],r[3],r[4],r[5],r[8]);});}
 function _pccWilson(w,n){var z=1.96,p=w/n,den=1+z*z/n,c=p+z*z/(2*n),m=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n));
   return [Math.round(1000*(c-m)/den)/10,Math.round(1000*(c+m)/den)/10];}
 function _pccAm(dec){if(!(dec>1))return null;return dec>=2?Math.round((dec-1)*100):-Math.round(100/(dec-1));}
-function _pccStats(rs){var w=0,l=0,p=0,u=0,risk=0,ds=0,dn=0,be=0,bi=0,bn=0,cp=0,cpn=0,cq=0,cqn=0;
+function _pccDec(o){return o>0?1+o/100:1+100/Math.abs(o);}
+function _pccStats(rs){var w=0,l=0,p=0,u=0,risk=0,ds=0,dn=0,be=0,bi=0,bn=0,cp=0,cpn=0,cq=0,cqn=0,gr=[];
   rs.forEach(function(r){var res=r[6];if(res==="W")w++;else if(res==="L")l++;else p++;u+=r[7];
-    if(res!=="P"){risk+=r[5];var dec=r[4]>0?1+r[4]/100:1+100/Math.abs(r[4]);ds+=dec;dn++;be+=1/dec;}
+    if(res!=="P"){risk+=r[5];var dec=_pccDec(r[4]);ds+=dec;dn++;be+=1/dec;gr.push([r[7],r[5]]);}
     if(r[8]!=null){bn++;bi+=r[8];}
     if(r[9]!=null){if(r[2]==="ml"){cq+=r[9];cqn++;}else{cp+=r[9];cpn++;}}});
-  var n=w+l;
-  return {w:w,l:l,p:p,n:n,units:Math.round(u*100)/100,risk:Math.round(risk*10)/10,roi:risk?Math.round(1000*u/risk)/10:null,
+  var n=w+l,roi=risk?u/risk:null,roiCi=null;
+  // ROI range: ratio-estimator standard error of units / units risked
+  if(gr.length>=8&&risk>0){var ss=0;gr.forEach(function(x){var e=x[0]-roi*x[1];ss+=e*e;});
+    var se=Math.sqrt(ss*gr.length/(gr.length-1))/risk;roiCi=[Math.round(1000*(roi-1.96*se))/10,Math.round(1000*(roi+1.96*se))/10];}
+  return {w:w,l:l,p:p,n:n,g:n+p,units:Math.round(u*100)/100,risk:Math.round(risk*10)/10,roi:roi==null?null:Math.round(1000*roi)/10,roiCi:roiCi,
     wp:n?Math.round(1000*w/n)/10:null,ci:n?_pccWilson(w,n):null,be:dn?Math.round(1000*be/dn)/10:null,odds:dn?_pccAm(ds/dn):null,
     beat:bn?Math.round(1000*bi/bn)/10:null,bn:bn,clvPts:cpn?Math.round(100*cp/cpn)/100:null,cpn:cpn,clvPct:cqn?Math.round(100*cq/cqn)/100:null,cqn:cqn};}
 function _pccGroups(rs,by){var g={};rs.forEach(function(r){var k=by==="sport"?r[1]:by==="month"?String(r[3]).slice(0,7):by==="odds"?_pccBand(r[4]):
@@ -3770,16 +3874,85 @@ function _pccGroups(rs,by){var g={};rs.forEach(function(r){var k=by==="sport"?r[
   return ks.map(function(k){return {k:k,s:_pccStats(g[k])};});}
 function _pccLab(by,k){if(by==="sport")return (typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||String(k).toUpperCase();
   if(by==="month"){try{return new Date(k+"-15T12:00:00").toLocaleDateString("en-US",{month:"short",year:"numeric"});}catch(e){return k;}}
-  if(by==="odds"){for(var i=0;i<PCC_ODDS.length;i++)if(PCC_ODDS[i][0]===k)return PCC_ODDS[i][1];}
+  if(by==="odds"){for(var i=0;i<PCC_ODDS.length;i++)if(PCC_ODDS[i][0]===k)return PCC_ODDS[i][1].replace(/ \(.*\)$/,"");}
   return k;}
-function _pccSpark(rs){if(rs.length<3)return "";var c=0,pts=[0],mn=0,mx=0;rs.forEach(function(r){c+=r[7];pts.push(c);if(c<mn)mn=c;if(c>mx)mx=c;});
-  var W=300,H=64,rg=(mx-mn)||1,y=function(v){return (H-4)-(v-mn)/rg*(H-8);};
-  var line=pts.map(function(v,i){return (i/(pts.length-1)*W).toFixed(1)+","+y(v).toFixed(1);}).join(" ");
-  var up=c>=0;
-  return '<div class="pcc-spark"><svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-label="Cumulative units">'+
+// Expected units from closing-line value: what each result was worth at the
+// closing price. Moneylines: no-vig CLV % × stake. Spreads: the close is taken as
+// a fair 50/50 number, each point of CLV adds ~3 points of cover probability.
+function _pccExp(r){if(r[9]==null||r[6]==="P")return null;
+  if(r[2]==="ml")return r[5]*r[9]/100;
+  if(r[2]==="sp"){var k=PCC_PT[r[1]];if(!k)return null;var p=Math.max(0.3,Math.min(0.7,0.5+k*r[9]));return r[5]*(p*_pccDec(r[4])-1);}
+  return null;}
+function _pccUnitsChart(rs){var pts=[],a=0,e=0;rs.forEach(function(r){var x=_pccExp(r);if(x==null)return;a+=r[7];e+=x;pts.push([a,e]);});
+  if(pts.length<5)return '<div class="pcc-chart-empty">Needs at least 5 results with a closing number in this view'+(_pcc.pop==="X"?' (props are graded by line, not price, so they have no expected units)':'')+'.</div>';
+  var mn=0,mx=0;pts.forEach(function(p){mn=Math.min(mn,p[0],p[1]);mx=Math.max(mx,p[0],p[1]);});
+  var W=320,H=120,pad=6,rg=(mx-mn)||1,y=function(v){return (H-pad)-(v-mn)/rg*(H-2*pad);},x=function(i){return (i/(pts.length-1||1))*W;};
+  var la=pts.map(function(p,i){return x(i).toFixed(1)+","+y(p[0]).toFixed(1);}).join(" ");
+  var le=pts.map(function(p,i){return x(i).toFixed(1)+","+y(p[1]).toFixed(1);}).join(" ");
+  var last=pts[pts.length-1],diff=Math.round((last[0]-last[1])*100)/100;
+  var sgn=function(v){v=Math.round(v*100)/100;return (v>0?"+":"")+v+"u";};
+  return '<svg class="pcc-cv" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" role="img" aria-label="Cumulative units against expected units">'+
     '<line x1="0" x2="'+W+'" y1="'+y(0).toFixed(1)+'" y2="'+y(0).toFixed(1)+'" class="pcc-zero"/>'+
-    '<polyline points="'+line+'" class="'+(up?"pcc-up":"pcc-dn")+'"/></svg>'+
-    '<div class="pcc-spark-k"><span>Cumulative units, oldest to newest</span><span>'+(c>=0?"+":"")+(Math.round(c*100)/100)+'u</span></div></div>';}
+    '<polyline points="'+le+'" class="pcc-exp"/><polyline points="'+la+'" class="'+(last[0]>=0?"pcc-up":"pcc-dn")+'"/></svg>'+
+    '<div class="pcc-legend"><span><i class="k-act"></i>Actual '+sgn(last[0])+'</span><span><i class="k-exp"></i>Expected from the close '+sgn(last[1])+'</span></div>'+
+    '<div class="pcc-chart-note">'+pts.length+' result'+(pts.length===1?'':'s')+' with a closing number, oldest to newest. '+
+      (Math.abs(diff)<0.5?'Results are tracking what the closing prices said they were worth.':diff>0?'Running '+sgn(diff)+' above what the closing prices said: some of that is luck that the close says won’t last.':'Running '+sgn(-diff).replace("+","")+' below what the closing prices said: the bets were better than the results so far.')+
+    ' Expected units: what each bet was worth at the closing price (no-vig for moneylines; each point of spread value ≈ 3% of cover probability, with the close as a fair coin flip).</div>';}
+function _pccCalChart(rs){var B=[[0,.45],[.45,.5],[.5,.55],[.55,.6],[.6,.65],[.65,.7],[.7,1.01]],bk=B.map(function(){return {n:0,w:0,ps:0};});
+  rs.forEach(function(r){var p=r[11];if(p==null||r[6]==="P")return;for(var i=0;i<B.length;i++){if(p>=B[i][0]&&p<B[i][1]){bk[i].n++;bk[i].w+=r[6]==="W"?1:0;bk[i].ps+=p;break;}}});
+  var used=bk.map(function(b,i){return {i:i,n:b.n,pred:b.n?b.ps/b.n:null,act:b.n?b.w/b.n:null,ci:b.n?_pccWilson(b.w,b.n):null};}).filter(function(b){return b.n>=5;});
+  if(used.length<2)return '<div class="pcc-chart-empty">Needs more graded results with a stored probability in this view.</div>';
+  var lo=0.3,hi=0.85,W=320,H=170,P=22,sx=function(v){return P+(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*(W-P-6);},sy=function(v){return (H-P)-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo)*(H-P-6);};
+  var g='<line x1="'+sx(lo)+'" y1="'+sy(lo)+'" x2="'+sx(hi)+'" y2="'+sy(hi)+'" class="pcc-diag"/>';
+  [.4,.5,.6,.7,.8].forEach(function(t){g+='<text x="'+sx(t)+'" y="'+(H-6)+'" class="pcc-ax" text-anchor="middle">'+Math.round(t*100)+'</text><text x="'+(P-4)+'" y="'+(sy(t)+3)+'" class="pcc-ax" text-anchor="end">'+Math.round(t*100)+'</text>';});
+  used.forEach(function(b){var r=Math.max(3,Math.min(9,2+Math.sqrt(b.n)/2));
+    g+='<line x1="'+sx(b.pred)+'" x2="'+sx(b.pred)+'" y1="'+sy(b.ci[0]/100)+'" y2="'+sy(b.ci[1]/100)+'" class="pcc-ciL"/>'+
+      '<circle cx="'+sx(b.pred).toFixed(1)+'" cy="'+sy(b.act).toFixed(1)+'" r="'+r.toFixed(1)+'" class="pcc-dot"><title>Said '+Math.round(b.pred*1000)/10+'%, won '+Math.round(b.act*1000)/10+'% of '+b.n+' (95% range '+b.ci[0]+'–'+b.ci[1]+'%)</title></circle>';});
+  var rows=used.map(function(b){var ok=b.ci[0]<=b.pred*100&&b.pred*100<=b.ci[1];
+    return '<div class="pcc-cal-r"><span>Said '+Math.round(b.pred*100)+'%</span><span>Won '+Math.round(b.act*1000)/10+'%</span><span>'+b.n+'</span><span class="'+(ok?"pos":"neg")+'">'+(ok?'within range':(b.act<b.pred?'over-confident':'under-confident'))+'</span></div>';}).join("");
+  return '<svg class="pcc-cal" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Predicted against actual win rate">'+g+'</svg>'+
+    '<div class="pcc-legend"><span><i class="k-dot"></i>Actual win rate (bars: 95% range)</span><span><i class="k-diag"></i>Perfect calibration</span></div>'+
+    '<div class="pcc-cal-t"><div class="pcc-cal-r h"><span>Model said</span><span>Actual</span><span>N</span><span></span></div>'+rows+'</div>'+
+    '<div class="pcc-chart-note">Each dot groups results by the probability the pick was made at (calibrated). On the diagonal = the probabilities are honest.</div>';}
+// ---- the posted-play ledger (receipts) ----
+function _pccLedgerRows(){var L=_pcc.ledger;if(!L||!L.rows)return null;
+  return L.rows.filter(function(x){var mk=x.kind==="spread"?"sp":"ml",beat=x.beat_close==null?null:(x.beat_close?1:0);
+    return _pccKeep(x.sport,mk,x.date,x.price,x.stake_u,beat);});}
+function _pccLoadLedger(){if(_pcc.ledger||_pcc.ledgerReq)return;_pcc.ledgerReq=true;
+  getJSON("/api/perf/ledger").then(function(d){_pcc.ledger=d||{rows:[]};_pcc.ledgerReq=false;_pccRepaint();}).catch(function(){_pcc.ledgerReq=false;_pcc.ledger={rows:[],err:1};_pccRepaint();});}
+function _ctTime(iso){try{return new Date(iso).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit",timeZone:"America/Chicago"})+" CT";}catch(e){return "";}}
+function _leadTxt(m){if(m==null)return "";if(m<60)return m+"m before start";var h=Math.floor(m/60),mm=m%60;return h+"h"+(mm?" "+mm+"m":"")+" before start";}
+function _pccLedgerHTML(){if(_pcc.pop!=="P")return '<div class="pcc-led-note">Pick-by-pick receipts are kept for posted plays (the betting record). '+(_pcc.pop==="S"?'Every model spread result is in the <a onclick="openATSLog()">spread log</a> and':'Every row is in')+' the CSV below.</div>';
+  _pccLoadLedger();var rs=_pccLedgerRows();
+  if(rs==null)return '<div class="pcc-led-h">Receipts</div>'+skeletonHTML(2);
+  if(!rs.length)return '<div class="pcc-led-h">Receipts</div><div class="cl-note">No posted plays match these filters.</div>';
+  var shown=rs.slice(0,_pcc.lpage),fo=function(o){return o==null?"—":(o>0?"+":"")+o;};
+  var h='<div class="pcc-led-h">Receipts <em>'+rs.length+' posted play'+(rs.length===1?'':'s')+', newest first</em></div>';
+  shown.forEach(function(x){var r=x.result==="win"?"W":x.result==="loss"?"L":"P",sp=x.kind==="spread";
+    var fairEdge=(x.fair!=null?'Fair '+fo(x.fair):'')+(x.edge_pct!=null?' · '+(x.edge_pct>=0?'+':'')+x.edge_pct+'% edge':'');
+    var close=x.close==null?'—':(sp?x.close+' (−110)':x.close);
+    var clv='',tip='';
+    if(x.clv!=null){
+      if(sp)tip='Posted '+fmtSpread(x.line)+', closed '+x.close+': '+Math.abs(x.clv)+' point'+(Math.abs(x.clv)===1?'':'s')+(x.clv>=0?' better':' worse')+' than the close';
+      else tip=(x.imp!=null&&x.close_nv!=null)?'Posted implied '+Math.round(x.imp*1000)/10+'% vs de-vigged close '+Math.round(x.close_nv*1000)/10+'%':'No-vig closing-line value';
+      clv='<span class="clv-pill '+(x.clv>0?'pos':x.clv<0?'neg':'')+'" title="'+_attr(tip)+'">'+(x.clv>0?'+':'')+x.clv+(sp?' pts':'%')+' CLV</span>';}
+    else if(x.beat_close!=null)clv='<span class="clv-pill '+(x.beat_close?'pos':'neg')+'">'+(x.beat_close?'Beat':'Missed')+' close</span>';
+    var go=x.wu?"openWriteup('"+_attr(x.sport)+"','"+_attr(x.ref)+"')":"openGameFromPlay('"+_attr(x.sport)+"','"+_attr(x.ref)+"')";
+    h+='<div class="pcc-led" onclick="'+go+'">'+
+      '<div class="pcc-led-top"><span>'+fmtShortDate(x.date)+' · '+esc2((SPORT_LABEL[x.sport]||x.sport).toUpperCase())+'</span>'+
+        '<span title="When the play was locked">'+llIcon("lock")+'Posted '+_ctTime(x.posted_at)+(x.lead_min!=null?' · '+_leadTxt(x.lead_min):'')+'</span></div>'+
+      '<div class="pcc-led-pick"><span class="rs-res '+r.toLowerCase()+'">'+r+'</span><b>'+esc2(x.pick)+'</b>'+
+        (x.stake_u<1?'<span class="pcc-half" title="'+_attr(x.caution||"Reduced stake")+'">½ stake</span>':'')+'</div>'+
+      '<div class="pcc-led-m">'+esc2(x.match||"")+'</div>'+
+      '<div class="pcc-led-g">'+
+        '<div><span>Stake</span><b>'+x.stake_u+'u</b></div>'+
+        '<div><span>Posted</span><b>'+(sp?fmtSpread(x.line)+' ':'')+fo(x.price)+'</b><em>'+fairEdge+'</em></div>'+
+        '<div><span>Close</span><b>'+close+'</b><em>'+(x.close_at?'last line '+_ctTime(x.close_at):'')+'</em></div>'+
+        '<div><span>CLV</span>'+(clv||'<b>—</b>')+'</div>'+
+        '<div><span>Result</span><b class="'+(x.units>0?'pos':x.units<0?'neg':'')+'">'+(x.units>0?'+':'')+x.units+'u</b></div>'+
+      '</div><div class="pcc-led-go">'+(x.wu?'Read the writeup ›':'Game page ›')+'</div></div>';});
+  if(rs.length>shown.length)h+='<button class="pcc-more" onclick="setPcc(\'lpage\','+(_pcc.lpage+20)+')">Show '+Math.min(20,rs.length-shown.length)+' more</button>';
+  return h;}
 function pccHTML(){var d=_pcc.data;if(!d||d.error||!d.rows)return "";
   var sg=function(x,suf){return x==null?"—":(x>0?"+":"")+x+(suf||"");};
   var all=d.rows.filter(function(r){return r[0]===_pcc.pop;});
@@ -3789,62 +3962,78 @@ function pccHTML(){var d=_pcc.data;if(!d||d.error||!d.rows)return "";
   var mkOpts=_pcc.pop==="P"?[["all","All markets"],["sp","Spreads"],["fav","Moneyline favorites"],["dog","Moneyline underdogs"]]:
     _pcc.pop==="M"?[["all","All moneylines"],["fav","Favorites"],["dog","Underdogs"]]:null;
   if(!mkOpts||!mkOpts.some(function(o){return o[0]===_pcc.mk;}))_pcc.mk="all";
+  if(_pcc.pop!=="P")_pcc.stake="all";
   var vers=_pccVers();if(_pcc.ver!=="all"&&!vers.some(function(v){return v[0]===_pcc.ver;}))_pcc.ver="all";
-  var sel=function(k,lab,opts){return '<label class="pcc-f"><span>'+lab+'</span><select onchange="setPcc(\''+k+'\',this.value)">'+
-    opts.map(function(o){return '<option value="'+o[0]+'"'+(String(_pcc[k])===String(o[0])?' selected':'')+'>'+esc2(o[1])+'</option>';}).join("")+'</select></label>';};
   var lab=function(k){return (typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||String(k).toUpperCase();};
-  var filters='<div class="pcc-fs">'+
-    sel("sport","Sport",[["all","All sports"]].concat(sports.map(function(k){return [k,lab(k)+" ("+cnt[k]+")"];})))+
-    (mkOpts?sel("mk","Market",mkOpts):'')+
-    sel("days","Dates",[["all","All time"],["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"]])+
-    sel("odds","Price",PCC_ODDS.map(function(o){return [o[0],o[1]];}))+
-    sel("ver","Model version",[["all","All versions"]].concat(vers))+'</div>';
+  var pill=function(k,v,t,extra){return '<button class="pcc-pill'+(String(_pcc[k])===String(v)?' on':'')+'" onclick="setPcc(\''+k+'\',\''+v+'\')">'+t+(extra?'<em>'+extra+'</em>':'')+'</button>';};
+  var sel=function(k,lb,opts){return '<label class="pcc-f"><span>'+lb+'</span><select onchange="setPcc(\''+k+'\',this.value)">'+
+    opts.map(function(o){return '<option value="'+o[0]+'"'+(String(_pcc[k])===String(o[0])?' selected':'')+'>'+esc2(o[1])+'</option>';}).join("")+'</select></label>';};
+  var nAdv=["mk","odds","stake","clv","ver"].filter(function(k){return _pcc[k]!=="all";}).length;
+  var bar='<div class="pcc-bar">'+
+    '<div class="pcc-pills" role="group" aria-label="Sport">'+pill("sport","all","All")+sports.map(function(k){return pill("sport",k,lab(k),cnt[k]);}).join("")+'</div>'+
+    '<div class="pcc-pills pcc-range" role="group" aria-label="Time range">'+PCC_RANGES.map(function(r){return pill("days",r[0],r[1]);}).join("")+
+      '<button class="pcc-more-f'+(_pcc.drawer?' on':'')+'" onclick="togglePccDrawer()" aria-expanded="'+(_pcc.drawer?'true':'false')+'">More filters'+(nAdv?' <em>'+nAdv+'</em>':'')+'</button></div>'+
+    (_pcc.drawer?'<div class="pcc-fs">'+(mkOpts?sel("mk","Market",mkOpts):'')+
+      sel("odds","Price",PCC_ODDS.map(function(o){return [o[0],o[1]];}))+
+      (_pcc.pop==="P"?sel("stake","Stake",PCC_STAKES):'')+
+      sel("clv","Closing line",PCC_CLV)+
+      sel("ver","Model version",[["all","All versions"]].concat(vers))+'</div>':'')+
+    '</div>';
   var rs=_pccRows(),s=_pccStats(rs);
-  var tile=function(v,k,sub,cls){return '<div class="pcc-t"><div class="pcc-v'+(cls?' '+cls:'')+'">'+v+'</div><div class="pcc-k">'+k+'</div>'+(sub?'<div class="pcc-s">'+sub+'</div>':'')+'</div>';};
-  var clvTxt=[];if(s.clvPts!=null)clvTxt.push(sg(s.clvPts," pts"));if(s.clvPct!=null)clvTxt.push(sg(s.clvPct,"%"));
-  var clvSub=[];if(s.cpn)clvSub.push(s.cpn+(_pcc.pop==="X"?" prop lines":" spreads"));if(s.cqn)clvSub.push(s.cqn+" no-vig moneyline"+(s.cqn===1?"":"s"));
-  var size=s.n<50?'small sample: mostly noise':s.n<200?'sample still building':'graded results';
+  var be=s.be;
   var verdict="";
-  if(s.n&&s.ci&&s.be!=null){
-    if(s.ci[0]>s.be)verdict='Win rate is above break-even ('+s.be+'%) with 95% confidence.';
-    else if(s.ci[1]<s.be)verdict='Win rate is below break-even ('+s.be+'%) with 95% confidence.';
-    else verdict='Not yet distinguishable from break-even ('+s.be+'%): the 95% range includes it. More results are needed before calling this an edge or a leak.';}
-  var tiles=!s.n&&!s.p?'<div class="cl-note">No graded results match these filters.</div>':
-    '<div class="pcc-ts">'+
-    tile(s.w+'–'+s.l+(s.p?'–'+s.p:''),'Record',s.p?'pushes return the stake':'')+
-    tile(s.wp==null?'—':s.wp+'%','Win rate',s.ci?'95% range '+s.ci[0]+'–'+s.ci[1]+'%':'')+
-    tile(sg(s.units,'u'),'Units',_pcc.pop==="P"?'at posted stakes':'flat 1u',s.units>0?'pos':s.units<0?'neg':'')+
-    tile(sg(s.roi,'%'),'ROI','on '+s.risk+'u risked',s.roi>0?'pos':s.roi<0?'neg':'')+
-    tile(s.n.toLocaleString(),'Sample',size)+
-    tile(s.odds==null?'—':(s.odds>0?'+':'')+s.odds,'Average price','break-even '+(s.be==null?'—':s.be+'%'))+
-    tile(s.beat==null?'—':s.beat+'%','Beat the close',s.bn?s.bn.toLocaleString()+' with a close':'no closing lines yet')+
-    tile(clvTxt.length?clvTxt.join(clvTxt.length>1?'<br>':''):'—','Average CLV',clvSub.join(' · ')||'needs both sides’ closing prices',clvTxt.length>1?'two':'')+
-    '</div>'+(verdict?'<div class="pcc-verdict">'+verdict+'</div>':'')+_pccSpark(rs);
+  if(s.n&&s.ci&&be!=null){
+    if(s.ci[0]>be)verdict='Win rate is above break-even ('+be+'%) with 95% confidence.';
+    else if(s.ci[1]<be)verdict='Win rate is below break-even ('+be+'%) with 95% confidence.';
+    else verdict='Not yet distinguishable from break-even ('+be+'%): the 95% range includes it. More results are needed before calling this an edge or a leak.';}
+  var small=s.g>0&&s.g<30?'<div class="pcc-small">'+llIcon("eye")+'<span><b>Small sample (N &lt; 30).</b> The ranges are wide; judge this slice mostly on the closing line.</span></div>':'';
+  // win-rate gauge: the 95% range band, the observed rate and the break-even tick
+  var gauge='';
+  if(s.ci&&be!=null){var lo=30,hi=80,px=function(v){return Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100));};
+    gauge='<div class="pcc-gauge" aria-hidden="true"><i class="band" style="left:'+px(s.ci[0])+'%;width:'+Math.max(1,px(s.ci[1])-px(s.ci[0]))+'%"></i>'+
+      '<i class="be" style="left:'+px(be)+'%" title="Break-even '+be+'%"></i><i class="pt" style="left:'+px(s.wp)+'%"></i></div>';}
+  var clvMain=s.beat==null?'—':s.beat+'%';
+  var clvSub=[];if(s.clvPts!=null)clvSub.push(sg(s.clvPts,' pts avg'+(s.cpn?' ('+s.cpn+')':'')));if(s.clvPct!=null)clvSub.push(sg(s.clvPct,'% no-vig avg'+(s.cqn?' ('+s.cqn+')':'')));
+  var card=function(k,v,sub,cls,extra){return '<div class="pcc-kpi"><div class="pcc-k">'+k+'</div><div class="pcc-v'+(cls?' '+cls:'')+'">'+v+'</div>'+(extra||'')+(sub?'<div class="pcc-s">'+sub+'</div>':'')+'</div>';};
+  var kpis=!s.g?'<div class="cl-note">No graded results match these filters.</div>':
+    '<div class="pcc-kpis">'+
+    card('Record',s.w+'–'+s.l+'–'+s.p,'N = '+s.g.toLocaleString()+' graded'+(s.p?' · pushes return the stake':''))+
+    card(_pcc.pop==="S"||(_pcc.pop==="P"&&_pcc.mk==="sp")?'Cover rate':'Win rate',s.wp==null?'—':s.wp+'%',s.ci?'95% range '+s.ci[0]+'–'+s.ci[1]+'% · break-even '+be+'%':'','',gauge)+
+    card('Net units',sg(s.units,'u'),'on '+s.risk+'u risked · '+(_pcc.pop==="P"?'at posted stakes':'flat 1u'),s.units>0?'pos':s.units<0?'neg':'')+
+    card('ROI',sg(s.roi,'%'),s.roiCi?'95% range '+sg(s.roiCi[0],'%')+' to '+sg(s.roiCi[1],'%'):'range needs 8+ results',s.roi>0?'pos':s.roi<0?'neg':'')+
+    card('Beat the close',clvMain,(clvSub.join(' · ')||'no closing numbers yet')+(s.bn?' · '+s.bn+' with a close':''))+
+    '</div>'+small+(verdict?'<div class="pcc-verdict">'+verdict+'</div>':'');
+  var charts=s.g?'<div class="pcc-charts"><div class="sx-tabs pcc-ctabs">'+
+      '<button class="'+(_pcc.chart==="units"?"on":"")+'" onclick="setPcc(\'chart\',\'units\')">Units vs expected</button>'+
+      '<button class="'+(_pcc.chart==="cal"?"on":"")+'" onclick="setPcc(\'chart\',\'cal\')">Calibration</button>'+
+      '<button class="'+(_pcc.chart==="off"?"on":"")+'" onclick="setPcc(\'chart\',\'off\')">Hide</button></div>'+
+      (_pcc.chart==="units"?_pccUnitsChart(rs):_pcc.chart==="cal"?_pccCalChart(rs):'')+'</div>':'';
   var bys=[["sport","By sport"],["month","By month"],["odds","By price"]];if(_pcc.pop==="P")bys.push(["stake","By stake"]);
   if(!bys.some(function(b){return b[0]===_pcc.by;}))_pcc.by="sport";
   var gs=_pccGroups(rs,_pcc.by);
   var table=gs.length?'<div class="sx-row pcc-row sx-head"><span>'+bys.filter(function(b){return b[0]===_pcc.by;})[0][1].replace("By ","")+'</span><span>N</span><span>Record</span><span>Win %</span><span>Units</span><span>ROI</span><span>Beat close</span></div>'+
-    gs.map(function(g){var x=g.s;return '<div class="sx-row pcc-row"><span>'+esc2(_pccLab(_pcc.by,g.k))+'</span><span>'+x.n.toLocaleString()+'</span><span>'+x.w+'–'+x.l+(x.p?'–'+x.p:'')+'</span>'+
+    gs.map(function(g){var x=g.s;return '<div class="sx-row pcc-row"><span>'+esc2(_pccLab(_pcc.by,g.k))+'</span><span>'+x.g.toLocaleString()+'</span><span>'+x.w+'–'+x.l+'–'+x.p+'</span>'+
       '<span>'+(x.wp==null?'—':x.wp+'%')+'</span><span class="'+(x.units>=0?"pos":"neg")+'">'+sg(x.units,'u')+'</span>'+
       '<span class="'+(x.roi>=0?"pos":"neg")+'">'+sg(x.roi,'%')+'</span><span>'+(x.beat==null?'—':x.beat+'%')+'</span></div>';}).join(""):'';
   var defs='<details class="pcc-defs"><summary>What every number means</summary><ul class="gr-list">'+
-    '<li><b>Record</b>: wins–losses(–pushes). Pushes and voids return the stake and count as neither.</li>'+
-    '<li><b>Win rate</b>: wins ÷ (wins + losses). The <b>95% range</b> is where the true rate likely sits given the sample (Wilson interval); small samples give wide ranges.</li>'+
-    '<li><b>Units</b>: total profit in units. 1u = 1% of a bankroll. Posted plays use their posted stake; model groups are flat 1u. A single winner is capped at +10u.</li>'+
-    '<li><b>ROI</b>: units won ÷ units risked.</li>'+
-    '<li><b>Average price</b>: the average payout of the results, as American odds. <b>Break-even</b> is the win rate that price needs to make money.</li>'+
-    '<li><b>Beat the close</b>: share of results whose number was better than the last line before the game. Spreads and props by the line, moneylines by the price.</li>'+
-    '<li><b>Average CLV</b>: for spreads and props, the points the line moved toward the pick by game time. For moneylines, the no-vig CLV: what the price was worth at the closing fair odds (closing no-vig probability × decimal odds − 1). Positive means the market moved our way. Only results with both sides’ closing prices count.</li>'+
-    '<li><b>Model version</b>: results graded on or after that release date.</li>'+
+    '<li><b>Record</b>: wins–losses–pushes. <b>N</b> counts every graded result, pushes included. Pushes and voids return the stake and count as neither a win nor a loss.</li>'+
+    '<li><b>Win rate</b>: wins ÷ (wins + losses). The <b>95% range</b> is where the true rate likely sits given the sample (Wilson interval), so small samples give wide ranges. The bar shows that range, the rate (dot) and the break-even rate for these prices (tick).</li>'+
+    '<li><b>Net units</b>: total profit in units. 1u = 1% of a bankroll. Posted plays use their posted stake; model groups are flat 1u. A single winner is capped at +10u.</li>'+
+    '<li><b>ROI</b>: units won ÷ units risked. Its 95% range comes from how much results swing bet to bet (ratio-estimator standard error).</li>'+
+    '<li><b>Beat the close</b>: share of results whose number was better than the last line before the game. Spreads and props by the line, moneylines by the price. <b>Average CLV</b>: for spreads, the points the line moved toward the pick by game time; for moneylines, the no-vig CLV (closing no-vig probability × decimal odds − 1).</li>'+
+    '<li><b>Units vs expected</b>: expected units are what each bet was worth at the closing price. Results above it are partly luck; below it, partly bad luck. Over hundreds of bets the two converge, which is why the close is the faster test of skill.</li>'+
+    '<li><b>Calibration</b>: results grouped by the probability each pick was made at, against how often they won. Honest probabilities sit on the diagonal.</li>'+
+    '<li><b>Season</b>: since each sport’s 2026-27 opener (2026 season for spring and summer sports). <b>Model version</b>: results graded on or after that release.</li>'+
     '<li><b>Groups never mix.</b> Posted plays are the betting record. Model spreads and model moneylines measure the model across every game it rated. Props are research. Totals are not graded or posted.</li>'+
     '</ul></details>';
   return '<div class="chart-card pcc"><div class="pcc-h"><div><div class="pcc-title">Performance Command Center</div>'+
     '<div class="cl-lead">Every graded result behind our numbers. Pick a group, filter it, and every figure recalculates from the results themselves.</div></div>'+
-    '<button class="pcc-reset" onclick="resetPcc()">Reset filters</button></div>'+
+    '<div class="pcc-hb"><button class="pcc-reset" onclick="copyPccLink(this)">'+llIcon("link")+'Share this view</button><button class="pcc-reset" onclick="resetPcc()">Reset</button></div></div>'+
     '<div class="sx-tabs pcc-pops">'+PCC_POPS.map(function(p){var c=d.rows.filter(function(r){return r[0]===p[0];}).length;
       return '<button class="'+(_pcc.pop===p[0]?"on":"")+'" onclick="setPcc(\'pop\',\''+p[0]+'\')">'+p[1]+' <em>'+c.toLocaleString()+'</em></button>';}).join("")+'</div>'+
-    '<div class="pcc-desc">'+PCC_DESC[_pcc.pop]+'</div>'+filters+tiles+
+    '<div class="pcc-desc">'+PCC_DESC[_pcc.pop]+'</div>'+bar+kpis+charts+
     (gs.length?'<div class="sx-tabs pcc-by">'+bys.map(function(b){return '<button class="'+(_pcc.by===b[0]?"on":"")+'" onclick="setPcc(\'by\',\''+b[0]+'\')">'+b[1]+'</button>';}).join("")+'</div>'+table:'')+
+    _pccLedgerHTML()+
     defs+'<div class="sx-note">Updated '+_agoTxt(d.generated)+'. <a href="/api/perf/rows.csv" target="_blank" rel="noopener">Download every row (CSV)</a> to check the math yourself.</div></div>';}
 function fillClv(id){getJSON("/api/clv/board").then(function(d){window._clvData=d;var el=document.getElementById(id);if(el)el.innerHTML=clvHTML(d);}).catch(function(){});}
 function setClvMk(m){_clvMk=m;var el=document.getElementById("rec-clv");if(el&&window._clvData)el.innerHTML=clvHTML(window._clvData);
@@ -4342,6 +4531,10 @@ function loadGameWriteup(sp,id){var k=sp+":"+id,c=_gwCache[k];
     if(teamDetailTab!=="writeup"||!teamGame||String(teamGame.id)!==String(id))return;var m=document.getElementById("wu-mount");if(!m)return;
     m.innerHTML=(d&&d.html)?_gwHTML(d):'<div class="empty">'+esc2((d&&d.error)||"No writeup for this game yet.")+'</div>';})
   .catch(function(){var m=document.getElementById("wu-mount");if(m)m.innerHTML='<div class="empty">Couldn\u2019t load the writeup right now.</div>';});}
+// From a writeup: jump to that game's page on a given tab (Stats, Trends, Lines).
+function wuGo(sp,ref,tab){try{if(detailId&&teamGame&&String(teamGame.id)===String(ref)){setTeamTab(tab);var t=document.querySelector("#detail .d-tabs");if(t)t.scrollIntoView({behavior:"smooth",block:"start"});return false;}
+  window._wuWantTab=tab;openGameFromPlay(sp,ref);}catch(e){}return false;}
+function wuJump(id){var el=document.getElementById(id);if(el)el.scrollIntoView({behavior:"smooth",block:"start"});return false;}
 function openGameFromPlay(sp,ref){if(!sp||!ref)return;sport=sp;
   if(sp==="mlb")openMLBDetail(ref);else if(sp==="soccer")openSoccerDetail(ref);else if(sp==="tennis")openDetail(parseInt(ref));else openTeamDetail(ref);}
 function openWriteup(sport,ref){var list=_wuShell("Writeup");
@@ -4577,6 +4770,7 @@ function ratingsExport(){
   document.body.appendChild(a);a.click();document.body.removeChild(a);}
 function openRecord(toPcc){view="record";if(detailId)closeDetail();
   if(toPcc===true)window._pccScroll=true;
+  _pccToUrl();
   document.getElementById("home").classList.remove("show");
   document.getElementById("main").style.display="";toTop();
   document.getElementById("detail").style.display="none";
@@ -4590,7 +4784,8 @@ function openRecord(toPcc){view="record";if(detailId)closeDetail();
   renderRecord();}
 async function renderRecord(){
   const list=document.getElementById("list");
-  list.innerHTML=skeletonHTML(4);
+  list.innerHTML='<div id="pcc">'+(_pcc.data?pccHTML():skeletonHTML(2))+'</div><div id="rec-rest">'+skeletonHTML(3)+'</div>';
+  if(window._pccScroll){window._pccScroll=false;var _pe0=document.getElementById("pcc");if(_pe0)setTimeout(function(){_pe0.scrollIntoView({behavior:"smooth",block:"start"});},60);}
   // every source fetched together (they used to load one after another), and
   // the Command Center's rows start loading at the same time
   if(!_pcc.data||Date.now()-(_pcc.t||0)>6e5)getJSON("/api/perf/rows").then(function(d){_pcc.data=d;_pcc.t=Date.now();fillPcc("pcc");}).catch(function(){});
@@ -4634,7 +4829,7 @@ async function renderRecord(){
     // feed, which hid MLB's record and units entirely. Fall back to the wager record.
     if(!r.ats&&(r.wins+r.losses)===0){var w=ws[r.sport]||{};if(w.wagers){r.wins=w.wins||0;r.losses=w.losses||0;r.pct=w.win_pct;r.recLabel="wagers";}}
     return r;}).filter(r=>(r.wins+r.losses)>0||r.sport==="tennis");
-  if(!rows.length){list.innerHTML='<div class="empty">No graded picks yet \u2014 your record builds as picks settle.</div>';return;}
+  if(!rows.length){var _rr0=document.getElementById("rec-rest");if(_rr0)_rr0.innerHTML='<div class="empty">No graded picks yet \u2014 your record builds as picks settle.</div>';return;}
   let tU=0,hasU=false;rows.forEach(r=>{if(r.units!=null){tU+=r.units;hasU=true;}});
   const tW=(ov.alltime_wins!=null?ov.alltime_wins:rows.reduce((s,r)=>s+r.wins,0));
   const tL=(ov.alltime_losses!=null?ov.alltime_losses:rows.reduce((s,r)=>s+r.losses,0));
@@ -4667,8 +4862,8 @@ async function renderRecord(){
     :(tW+'-'+tL+' all-time across '+rows.length+' sports'+(hasU?' &middot; '+sg(tU)+' on graded wagers':''));
   // The Command Center leads: it keeps posted plays and the model records apart
   // (the old banner here added the two model records into one number).
-  let h='<div id="pcc">'+(_pcc.data?pccHTML():skeletonHTML(2))+'</div>'+
-    '<div class="rec-note"><b>Every sport is graded in the market we recommend it in.</b> Football and basketball (NFL, NBA, college football &amp; basketball) are graded <b>against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and from Dec 5 only the plays we post before tip-off (LEAN or better). UFC, MLB, NHL and tennis are graded on <b>+EV moneyline wagers</b> at the posted price. A sport posts units once it clears '+minN+' graded plays. Straight-up accuracy is still shown for every sport.</div>'+
+  if(view!=="record")return;
+  let h='<div class="rec-note"><b>Every sport is graded in the market we recommend it in.</b> Football and basketball (NFL, NBA, college football &amp; basketball) are graded <b>against the spread</b> vs the opening line, flat 1u at \u2212110 \u2014 every game through Dec 4, and from Dec 5 only the plays we post before tip-off (LEAN or better). UFC, MLB, NHL and tennis are graded on <b>+EV moneyline wagers</b> at the posted price. A sport posts units once it clears '+minN+' graded plays. Straight-up accuracy is still shown for every sport.</div>'+
     _postedRecHTML(_pl)+
     clvSummaryHTML(_res)+winRateTrendHTML(_res)+propModelHTML(_pr)+profitBySportHTML(rows,minN)+atsSectionHTML(_atsAll);
   rows.forEach(function(r){
@@ -4717,8 +4912,7 @@ async function renderRecord(){
       sh+='</div>';h+=sh;
     }
   });
-  list.innerHTML=h;
-  if(window._pccScroll){window._pccScroll=false;var _pe=document.getElementById("pcc");if(_pe)setTimeout(function(){_pe.scrollIntoView({behavior:"smooth",block:"start"});},60);}}
+  var _rr=document.getElementById("rec-rest");if(_rr)_rr.innerHTML=h;}
 function toggleTours(){var el=document.getElementById("ten-tours"),c=document.getElementById("ten-caret");if(!el)return;var open=el.style.display==="none";el.style.display=open?"block":"none";if(c)c.style.transform=open?"rotate(90deg)":"";}
 function tROIstr(tU,rows){let n=0;rows.forEach(r=>{if(r.units!=null&&r.roi!=null&&r.roi!==0){n+=Math.round(100*r.units/r.roi);}});return n?(Math.round(100*tU/n*10)/10)+'% ROI':'';}
 /* ===== My Bets — view (storage + auth helpers are defined just below) ===== */
@@ -5324,7 +5518,16 @@ function trkBetHTML(b){
     '<div class="tk-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[b.sport])||"#3f7fc4")+'">'+esc2(lab)+'</span><span class="tk-mkt">'+mk+'</span><span class="tk-badge '+cls+'">'+badge+'</span></div>'+
     '<div class="tk-pick">'+esc2(b.label||"")+' <span class="tk-odds">'+fmtOdds(b.odds)+'</span></div>'+
     '<div class="tk-match">'+esc2(b.match||"")+(when?' · '+when:'')+(b.book?' · '+esc2(b.book):'')+'</div>'+
-    '<div class="tk-nums">'+risk+win+fin+_trkClvTxt(b)+'</div>'+acts+'</div>';}
+    '<div class="tk-nums">'+risk+win+fin+_trkClvTxt(b)+'</div>'+_trkVsLL(b)+acts+'</div>';}
+// Your number against Line Logic's posted play on the same game and market.
+function _trkVsLL(b){var x=b.ll;if(!x)return "";
+  var ours=(b.market==="spread"&&x.line!=null?_lineTxt(x.line)+' ':'')+fmtOdds(x.price);
+  if(!x.same_side)return '<div class="tk-vs">'+llIcon("swap")+'<span>Line Logic posted the other side: <b>'+esc2(x.pick)+'</b> '+fmtOdds(x.price)+'</span></div>';
+  var d=b.market==="spread"?x.vs_pts:x.vs_pct,txt;
+  if(d==null||Math.abs(d)<0.05)txt='same number as our posted play';
+  else if(b.market==="spread")txt=Math.abs(d)+' pt'+(Math.abs(d)===1?'':'s')+(d>0?' better':' worse')+' than our posted play';
+  else txt=Math.abs(d).toFixed(1)+'% '+(d>0?'better':'worse')+' price than our posted play';
+  return '<div class="tk-vs '+(d>0.05?'ok':d<-0.05?'no':'')+'">'+llIcon("receipt")+'<span>Our posted play: <b>'+ours+'</b> · '+txt+'</span></div>';}
 function trackerHTML(d,nManual){
   var s=d.stats||{},bets=d.bets||[],unit=trkUnit();
   var pend=bets.filter(function(b){return b.status==="pending";}),done=bets.filter(function(b){return b.status!=="pending";});
@@ -6375,7 +6578,8 @@ async function renderNews(){
   list.innerHTML=html+body;}
 function newsTab(label,sp){return '<button class="pill'+(newsSport===sp?" active":"")+'" onclick="newsSport=\''+sp+'\';renderNews();">'+label+'</button>';}
 
-function _clearViewHash(){try{if(location.hash==="#tracker"||location.hash==="#verify")history.replaceState(null,"",location.pathname+location.search);}catch(e){}}
+function _clearViewHash(){try{var h=location.hash,q=location.search;if(/[?&]group=/.test(q))q="";
+  if(h==="#tracker"||h==="#verify"||h==="#record"||h==="#results"||q!==location.search)history.replaceState(null,"",location.pathname+q);}catch(e){}}
 function openHome(){view="home";if(detailId)closeDetail();_clearViewHash();
   document.getElementById("main").style.display="none";
   document.getElementById("detail").style.display="none";
@@ -6521,6 +6725,7 @@ function openLadder(){view="ladder";if(detailId)closeDetail();
   document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
   document.getElementById("datebar")&&(document.getElementById("datebar").innerHTML="");
   renderLadder();}
+function _lpMoney(x){x=+x||0;return "$"+x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
 async function renderLadder(){
   const list=document.getElementById("list");
   list.innerHTML=sportLoader("wnba","Building today's ladder");
@@ -6528,7 +6733,8 @@ async function renderLadder(){
   const st=(d&&d.state)||{},rec=(st.record)||{};
   let html='<div class="ladder-page">';
   html+='<h2 class="lp-title">\ud83e\udea2 Line Logic Ladder Challenge</h2>';
-  html+='<p class="lp-sub">One pick a day \u2014 the best model edge on a market line between \u2212110 and +110. Win rolls the bankroll forward; a loss resets to $10. Its own record.</p>';
+  var _band=(d&&d.debug&&d.debug.band)||[-120,120];
+  html+='<p class="lp-sub">$10, one leg a day: the model\u2019s biggest edge priced between '+(_band[0]<0?'\u2212'+Math.abs(_band[0]):_band[0])+' and +'+_band[1]+'. A win rolls the whole bankroll into the next leg; a loss resets to $10. Ten straight wins completes the ladder. Its own record, never part of Line Logic\u2019s.</p>';
   html+='<div class="lp-rec">'+
     '<div class="lp-stat"><b>'+(rec.wins||0)+'\u2013'+(rec.losses||0)+'</b><span>Record</span></div>'+
     '<div class="lp-stat"><b>'+(rec.win_pct!=null?rec.win_pct+'%':'\u2014')+'</b><span>Win %</span></div>'+
@@ -6537,9 +6743,9 @@ async function renderLadder(){
     '</div>';
   if(d&&d.leg){
     const g=d.leg,o=(g.odds>0?'+':'')+g.odds;
-    html+='<div class="lp-today"><div class="lp-day">Day '+g.rung+'/10 \u00b7 Attempt #'+(st.attempt||1)+' \u00b7 bankroll $'+(+st.bankroll||10)+'</div>'+
+    html+='<div class="lp-today"><div class="lp-day">Day '+g.rung+'/10 \u00b7 Attempt #'+(st.attempt||1)+' \u00b7 bankroll '+_lpMoney(st.bankroll||10)+'</div>'+
       '<div class="lp-pick">'+g.pick+' <span class="lh-odds">'+o+'</span></div>'+
-      '<div class="lp-flip">$'+(+g.stake)+' \u2192 <b>$'+(+g.to_return)+'</b> if it hits \u00b7 <span class="lh-edge">+'+g.edge_pct+'% edge</span></div>'+
+      '<div class="lp-flip">'+_lpMoney(g.stake)+' \u2192 <b>'+_lpMoney(g.to_return)+'</b> if it hits \u00b7 <span class="lh-edge">+'+g.edge_pct+'% edge</span></div>'+
       (g.result?'<div class="lh-res '+g.result+'">'+(g.result==="win"?"\u2713 won":g.result==="loss"?"\u2717 lost":g.result)+'</div>':'')+
       '</div>';
   }else{
@@ -6566,6 +6772,8 @@ async function renderLadder(){
     });
     html+='</div>';
   }
+  if(st.rules&&st.rules.length)html+='<details class="lp-rules" open><summary>Rules</summary><ol>'+st.rules.map(function(r){return '<li>'+esc2(r)+'</li>';}).join("")+'</ol></details>';
+  if(st.corrections&&st.corrections.length)html+='<details class="lp-rules lp-corr"><summary>Corrections log ('+st.corrections.length+')</summary><ul>'+st.corrections.map(function(c){return '<li><b>'+esc2(c.date||"")+'</b> '+esc2(c.text||"")+'</li>';}).join("")+'</ul><p>Every correction is listed here. The bankroll and every leg after a corrected one were recomputed from the legs in order.</p></details>';
   html+='<p class="lp-foot">Tracked publicly \u00b7 separate from the site record \u00b7 not betting advice.</p></div>';
   list.innerHTML=html;
 }
@@ -6585,7 +6793,7 @@ async function loadLadderCard(){
     '<span class="lh-badge">\ud83e\udea2 Ladder Challenge</span>'+
     '<span class="lh-rung">Day '+g.rung+'/10 \u00b7 Attempt #'+(st.attempt||1)+'</span></div>'+
     '<div class="lh-pick">'+g.pick+' <span class="lh-odds">'+o+'</span>'+res+'</div>'+
-    '<div class="lh-flip">$'+(+g.stake)+' \u2192 <b>$'+(+g.to_return)+'</b> if it hits \u00b7 <span class="lh-edge">+'+g.edge_pct+'% edge</span></div>'+
+    '<div class="lh-flip">'+_lpMoney(g.stake)+' \u2192 <b>'+_lpMoney(g.to_return)+'</b> if it hits \u00b7 <span class="lh-edge">+'+g.edge_pct+'% edge</span></div>'+
     (st.best_rung_ever?'<div class="lh-best">Best run: rung '+st.best_rung_ever+(st.completed_runs?' \u00b7 '+st.completed_runs+' full ladders':"")+'</div>':"")+
     '</div>';
 }
@@ -6692,6 +6900,7 @@ var LL_ICONS={
   eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   lock:'<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   trend:'<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
   flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
   cash:'<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
@@ -6719,7 +6928,13 @@ function renderHome(){
     })
     .map(function(s){return [s.key,s.emoji,s.label,s.blurb];});
   const acc=_accData&&_accData.by_sport||{};
-  const tileHTML=tiles.map(t=>{const a=acc[t[0]];const am=(a&&a.accuracy!=null)?'<div class="acc-mini" title="Straight-up model picks, last 30 days">'+a.accuracy+'%<span>30d'+(a.picks?' \u00b7 '+(a.correct||0)+'\u2013'+(a.picks-(a.correct||0)):'')+'</span></div>':"";
+  const tileHTML=tiles.map(t=>{const a=acc[t[0]];
+    // Spread sports show their 30-day record against the spread (what they're
+    // graded on); the rest show straight-up winner picks, labeled as such.
+    var a3=isAtsSport(t[0])&&_ats30Data&&_ats30Data.by_sport&&_ats30Data.by_sport[t[0]],am="";
+    if(a3&&(a3.covers+a3.no_covers)>0){var ap=Math.round(100*a3.covers/(a3.covers+a3.no_covers));
+      am='<div class="acc-mini" title="Model against the spread, last 30 days (flat 1u at \u2212110 vs the opening line)">'+ap+'%<span>ATS 30d \u00b7 '+a3.covers+'\u2013'+a3.no_covers+(a3.pushes?'\u2013'+a3.pushes:'')+'</span></div>';}
+    else if(a&&a.accuracy!=null)am='<div class="acc-mini" title="Straight-up winner picks on every game, last 30 days. Not a betting record.">'+a.accuracy+'%<span>SU picks 30d'+(a.picks?' \u00b7 '+(a.correct||0)+'\u2013'+(a.picks-(a.correct||0)):'')+'</span></div>';
     return '<div class="sport-tile" onclick="setSport(\''+t[0]+'\')">'+am+'<span class="emoji">'+t[1]+'</span><div class="nm">'+t[2]+'</div><div class="sub">'+t[3]+'</div></div>';}).join("");
   const ov=_accData&&_accData.overall;
   document.getElementById("home").innerHTML=
@@ -6734,7 +6949,7 @@ function renderHome(){
       '<button class="hgw best" onclick="openPicks(\'free\')"><span class="hgw-ic">'+llIcon('star')+'</span><span class="hgw-t">Free Picks</span><span class="hgw-s">The day\u2019s 4 biggest posted plays</span></button>'+
       '<button class="hgw best" onclick="openPicks(\'best\')"><span class="hgw-ic">'+llIcon('crown')+'</span><span class="hgw-t">Best Bets</span><span class="hgw-s">Full board, value marked</span></button>'+
       '<button class="hgw rec" onclick="openRecord()"><span class="hgw-ic">'+llIcon('chart')+'</span><span class="hgw-t">Track Record</span><span class="hgw-s">Every graded pick, public</span></button>'+
-      '<button class="hgw parlay" onclick="openParlays()"><span class="hgw-ic">'+llIcon('ticket')+'</span><span class="hgw-t">Parlays</span><span class="hgw-s">Built from posted plays, locked daily</span></button>'+
+      '<button class="hgw parlay" onclick="openWriteups()"><span class="hgw-ic">'+llIcon('news')+'</span><span class="hgw-t">Writeups</span><span class="hgw-s">The full case behind every play</span></button>'+
       '<button class="hgw rec" onclick="openResults()"><span class="hgw-ic">'+llIcon('receipt')+'</span><span class="hgw-t">Recent Results</span><span class="hgw-s">Every graded play, by day</span></button>'+
       '<button class="hgw disc" onclick="gotoDiscord()"><span class="hgw-ic">'+llIcon('chat')+'</span><span class="hgw-body"><span class="hgw-t">Join the Discord</span><span class="hgw-s">Live alerts &amp; community</span></span><span class="hgw-ar">›</span></button>'+
     '</div>'+
@@ -6748,7 +6963,7 @@ function renderHome(){
     '<div id="home-sportgrid" class="sport-grid" style="display:none;margin-top:12px">'+tileHTML+'</div>'+
     '<div id="ladder-card"></div>'+
     '<div class="htile-grid" style="margin-top:12px">'+
-      '<div class="htile wu" onclick="openWriteups()"><span class="htile-ic">'+llIcon('news')+'</span><span class="htile-t">Writeups</span><span class="htile-s">The full case behind every play</span></div>'+
+      '<div class="htile wu" onclick="openParlays()"><span class="htile-ic">'+llIcon('ticket')+'</span><span class="htile-t">Parlays <span class="lab-tag">Lab</span></span><span class="htile-s">Experimental, tracked on its own</span></div>'+
       '<div class="htile props" onclick="openPropsHub()"><span class="htile-ic">'+llIcon('chart')+'</span><span class="htile-t">Player Props</span><span class="htile-s">Projection vs line, NBA &amp; NFL</span></div>'+
       '<div class="htile how" onclick="openHelp()"><span class="htile-ic">'+llIcon('help')+'</span><span class="htile-t">How to Use</span><span class="htile-s">A quick 2-min tour</span></div>'+
       '<div class="htile wt" onclick="openWinTotals()"><span class="htile-ic">'+llIcon('trophy')+'</span><span class="htile-t">Win Totals</span><span class="htile-s">Projected season wins by team</span></div>'+
@@ -6820,8 +7035,8 @@ function homeHeroHTML(ov){
     '<h3 class="hh-h">Everyone sells winners.<br><span class="y">We show the receipts.</span></h3>'+
     '<p class="hh-p">Projections for every game in every major league, and a public record of every play we post: locked before tip-off, graded at the price, losses included.</p>';
   var aw=(ov&&ov.alltime_wins)||0,al=(ov&&ov.alltime_losses)||0,n=aw+al;
-  if(!n)return '<div class="hh-hero">'+head+'<div class="hh-loading">Loading the public record…</div></div>';
-  var pct=Math.round(aw/n*100),hb=headlineBook(),oU=hb.any?hb.units:null;
+  if(!n&&!window._plRecord&&!window._perfSum)return '<div class="hh-hero">'+head+'<div class="hh-loading">Loading the public record…</div></div>';
+  var hb=headlineBook(),oU=hb.any?hb.units:null;
   var clv=(window._plRecord&&window._plRecord.beat_close_pct!=null&&window._plRecord.clv_n>=10)?window._plRecord.beat_close_pct:null;
   var roi=hb.roi;
   // Record differential: straight-up (moneyline) record first, then ATS. Two
@@ -6839,13 +7054,13 @@ function homeHeroHTML(ov){
   // that are bet on the moneyline (UFC, MLB, tennis…).
   var sU=hb.ats.units,mU=hb.ml.units;
   var diff='<div class="hh-diff">'+
-    (prN?drow('Posted plays', pr.w+'–'+pr.l+(pr.pushes?'–'+pr.pushes:''), (pr.units>=0?'pos':'neg'),
-         ((pr.units>=0?'+':'')+pr.units+'u')+' · '+prN+' plays since '+fmtShortDate(pr.since)+' · the official record','openResults()'):'')+
-    (hb.ats.sports.length?drow('Model ATS', hb.ats.w.toLocaleString()+'–'+hb.ats.l.toLocaleString(), (sU>=0?'pos':'neg'),
-         (hb.ats.pct!=null?hb.ats.pct+'% cover · ':'')+((sU>=0?'+':'')+sU+'u')+' · every game, vs the opening line · '+(hb.ats.w+hb.ats.l).toLocaleString()+' graded','openATSLog()'):
-      (atsRec?drow('Model ATS', atsRec, (atsU!=null?(atsU>=0?'pos':'neg'):''), atsSub,'openATSLog()'):''))+
-    (hb.ml.sports.length?drow('Model ML', hb.ml.w.toLocaleString()+'–'+hb.ml.l.toLocaleString(), (mU>=0?'pos':'neg'),
-         ((mU>=0?'+':'')+mU+'u')+' · every +EV moneyline read · '+(hb.ml.w+hb.ml.l).toLocaleString()+' graded · '+mlSportsLabel(hb.ml.sports),'openRecord()'):'')+
+    (prN?drow('Posted plays', pr.w+'–'+pr.l+'–'+(pr.pushes||0), (pr.units>=0?'pos':'neg'),
+         ((pr.units>=0?'+':'')+pr.units+'u')+' · '+prN+' graded since '+fmtShortDate(pr.since)+' · the official record','openPcc(\'P\')'):'')+
+    (hb.ats.sports.length?drow('Model ATS', hb.ats.w.toLocaleString()+'–'+hb.ats.l.toLocaleString()+'–'+(hb.ats.p||0).toLocaleString(), (sU>=0?'pos':'neg'),
+         (hb.ats.pct!=null?hb.ats.pct+'% cover · ':'')+((sU>=0?'+':'')+sU+'u')+' · every game, vs the opening line · '+(hb.ats.w+hb.ats.l+(hb.ats.p||0)).toLocaleString()+' graded','openPcc(\'S\')'):
+      (atsRec?drow('Model ATS', atsRec, (atsU!=null?(atsU>=0?'pos':'neg'):''), atsSub,'openPcc(\'S\')'):''))+
+    (hb.ml.sports.length?drow('Model ML', hb.ml.w.toLocaleString()+'–'+hb.ml.l.toLocaleString()+'–0', (mU>=0?'pos':'neg'),
+         ((mU>=0?'+':'')+mU+'u')+' · every +EV moneyline read · '+(hb.ml.w+hb.ml.l).toLocaleString()+' graded · '+mlSportsLabel(hb.ml.sports),'openPcc(\'M\')'):'')+
     '</div>'+
     '<a class="hh-howread" onclick="openRecord(true)">'+llIcon('eye')+'What\u2019s the difference? Filter every result in the Command Center &rsaquo;</a>'+
     '<a class="hh-playsbtn" onclick="openPlays()">See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;</a>'+
@@ -6867,7 +7082,8 @@ function homeHeroHTML(ov){
     '<div class="hh-mini"><span class="hh-m">'+llIcon('eye')+'Every loss shown</span>'+((clv!=null&&clv>=50)?'<span class="hh-m">'+llIcon('trend')+'Beats the closing line</span>':'<span class="hh-m">'+llIcon('clock')+'Posted before tip-off</span>')+'<a class="hh-m hh-ml" onclick="openVerify()">'+llIcon('lock')+'Locked once posted</a></div>'+
     '</div><div class="hh-right">'+
     diff+
-    '<div class="hh-stats three">'+cells+'</div>'+
+    '<div class="hh-stats three hh-go" onclick="openPcc(\'P\')" title="Open the posted record in the Command Center">'+cells+'</div>'+
+    '<div class="hh-statnote">Tap any record to open it, filtered, in the Command Center</div>'+
     '</div></div>';}
 // Receipt-style proof card: the record IS the hero. Leads with the tagline,
 // then the numbers a bettor actually cares about (win %, net units, ROI,
@@ -7090,11 +7306,11 @@ async function renderHotRecord(host){
   let a;try{a=await getJSON("/api/plays/recent?days=7");}catch(e){host.innerHTML="";return;}
   const s=a&&a.summary;
   if(!s||(s.w+s.l)===0){host.innerHTML="";return;}
-  const w=s.w,l=s.l,u=s.units;
+  const w=s.w,l=s.l,pu=s.p||0,u=s.units;
   const uStr='<span class="hp-stat '+(u>=0?"":"neg")+'">'+(u>=0?"+":"")+u+'u</span>';
-  host.innerHTML='<div class="hot-pick rec" onclick="openResults()">'+
+  host.innerHTML='<div class="hot-pick rec" onclick="openPcc(\'P\',{days:\'7\'})">'+
     '<div class="hp-flag"><span class="hp-flame">'+llIcon('receipt')+'</span> Posted plays \u00b7 last 7 days</div>'+
-    '<div class="hp-pick">'+w+"\u2013"+l+'</div>'+
+    '<div class="hp-pick">'+w+"\u2013"+l+"\u2013"+pu+'</div>'+
     '<div class="hp-stats">'+uStr+'<span class="hp-stat">graded at the posted price</span></div>'+
     '<div class="hp-cta">Every result, day by day \u2192</div>'+
     '</div>';}
@@ -7109,8 +7325,10 @@ async function renderPicks(){
     let html='<div class="picks-head">\u2b50 Free Picks'+head30+'</div><div class="picks-sub">The day\u2019s four best VALUE plays \u2014 the biggest edges at a real sportsbook price (between \u2212250 and +250), not just the likeliest winners. Spreads for football &amp; hoops, moneylines elsewhere. Results shown as games finish.</div>'+recBanner;
     if(d.preview&&d.picks&&d.picks.length)html+='<div class="fp-preview">'+llIcon("clock","fp-ic")+'<span><b>Preview.</b> Today\u2019s plays haven\u2019t posted yet, so these are the model\u2019s current best value reads at today\u2019s numbers. Once plays post, Free Picks shows them exactly as posted on Today\u2019s Plays: same number, price and stake.</span></div>';
     if(!d.picks||!d.picks.length)html+='<div class="empty">No games to grade today \u2014 check back when more games are posted.</div>';
-    else html+=d.picks.map(p=>pickCardHTML(p,true)).join("");
-    html+=discordCtaHTML();
+    else{html+=d.picks.map(p=>pickCardHTML(p,true)).join("");
+      if(!d.preview&&d.picks.length<4)html+='<div class="fp-slot">'+llIcon("lock","fp-ic")+'<span><b>'+(4-d.picks.length===1?'No 4th play':'Only '+d.picks.length+' play'+(d.picks.length===1?'':'s'))+' cleared our bar when today\u2019s Free Picks locked.</b> We don\u2019t pad the list with weak numbers to fill four slots. Anything that posts later is on <a onclick="openPlays()">Today\u2019s Plays</a>.</span></div>';}
+    if(DISCORD_INVITE&&DISCORD_INVITE.indexOf("your-invite-code")<0)html+='<div class="fp-bridge">'+llIcon("chat","fp-ic")+'<span><b>Lines move fast.</b> The Discord gets every play the moment it posts, plus injury re-checks, so you can bet it before it moves past its playable-to number.</span><button onclick="gotoDiscord()">Join the Discord</button></div>';
+    html+='<div class="fp-bridge alt">'+llIcon("receipt","fp-ic")+'<span><b>Track what you bet.</b> Tap \u201c+ Track this pick\u201d on any card: it fills in the game, side and price, grades itself, and shows your price against ours and the close.</span><button onclick="openBets()">Bet Tracker</button></div>';
     list.innerHTML=html;bindPickCards();celebrateWins(d.picks);
   }else{
     let d;try{d=await getJSON("/api/picks/best?date="+ymd(selected)+(bestFilter.sport?"&sport="+bestFilter.sport:"")+"&min_prob="+bestFilter.min+"&min_edge="+(bestFilter.edge||0));}catch(e){d={picks:[]};}
@@ -7514,6 +7732,8 @@ function pickCardHTML(p,isFree){
     '<div class="pick-name">'+kindChip+p.pick+'</div>'+
     '<div class="pick-match">'+p.match+(p.tournament?" \u00b7 "+p.tournament:"")+(p.event_time?" \u00b7 "+p.event_time:"")+'</div>'+
     mlNote+oddsLine+
+    ((p.posted_at&&!p.result&&(p.buy_line!=null||p.buy_price!=null))?'<div class="pick-buy">'+llIcon("target")+'<span>Playable to <b>'+(p.kind==="spread"&&p.buy_line!=null?_lineTxt(p.buy_line)+' (\u2212110)':(Math.abs(p.buy_price)===100?'EVEN':fmtOdds(p.buy_price)))+'</b>'+
+      (p.kind==="spread"&&p.model_line!=null?' \u00b7 model line '+_lineTxt(p.model_line):'')+'<em>Past this number the edge is gone: pass.</em></span></div>':'')+
     '<div class="pick-reason">'+(p.reason||"")+'</div>'+lineMoveHTML(p)+premiumBlock+
     ((p.posted_at||p.official)&&WU_SPORTS[p.sport]&&p.id?'<button class="pick-wu" onclick="event.stopPropagation();openWriteup(\''+_attr(p.sport)+'\',\''+_attr(p.id)+'\')">'+llIcon("news")+' Read the full writeup &rsaquo;</button>':'')+
     '<div class="pick-acts">'+
@@ -7786,8 +8006,8 @@ document.getElementById("home-link").onclick=()=>{openHome();};
 window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetail();});
 (async function(){
   try{
-    await loadAccuracy();
-    try{const _sm=await getJSON("/api/sports");if(Array.isArray(_sm)&&_sm.length){SPORTS_META=_sm.map(function(s){return {key:s.key,emoji:s.emoji,label:s.label,blurb:(s.blurb||s.source||""),color:s.color,team:!!s.team,has_props:!!s.has_props,active:(s.active!==false)};});applySportsMeta();if(document.getElementById("home").classList.contains("show"))renderHome();}}catch(e){}
+    loadAccuracy();      // no longer blocks the first screen: each feed paints when it lands
+    getJSON("/api/sports").then(function(_sm){if(Array.isArray(_sm)&&_sm.length){SPORTS_META=_sm.map(function(s){return {key:s.key,emoji:s.emoji,label:s.label,blurb:(s.blurb||s.source||""),color:s.color,team:!!s.team,has_props:!!s.has_props,active:(s.active!==false)};});applySportsMeta();if(document.getElementById("home").classList.contains("show"))renderHome();}}).catch(function(){});
     const h=location.hash||"";
     if(h.indexOf("#m")===0){view="sport";sport="tennis";document.getElementById("home").classList.remove("show");document.getElementById("main").style.display="";toTop();await reload();openDetail(parseInt(h.slice(2)));}
     else if(h.indexOf("#g")===0){setSport("mlb");openMLBDetail(h.slice(2));}
@@ -7795,7 +8015,8 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(h.indexOf("#t")===0){openHome();}
     else if(h==="#plays"){openPlays();}
     else if(h==="#verify"){openVerify();}
-    else if(h==="#record"){openRecord(true);}
+    else if(h==="#record"){_pccFromUrl();openRecord(true);}
+    else if(h==="#results"){openResults();}
     else if(h==="#writeups"){openWriteups();}
     else if(/^#w-[a-z]+-[0-9A-Za-z_-]+$/.test(h)){var _wp=h.slice(3).split("-");openWriteup(_wp[0],_wp.slice(1).join("-"));}
     else if(h==="#props"&&typeof openPropsHub==="function"){openPropsHub();}
@@ -8100,7 +8321,7 @@ function _llHit(path){try{if(navigator.webdriver)return;var b=JSON.stringify({p:
 
 
 </script>
-<script src="/ll-enhance.js?v=38"></script>
+<script src="/ll-enhance.js?v=39"></script>
 <script src="/ll-stocks.js?v=1"></script>
 
 <script id="tdeep-js">

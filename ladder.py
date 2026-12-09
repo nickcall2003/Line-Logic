@@ -12,6 +12,7 @@ RULES (as specified):
 Everything is best-effort and must never break a page.
 """
 import datetime as dt
+import re
 
 from sqlalchemy import select
 
@@ -35,8 +36,19 @@ def _dec(american):
 
 
 def _in_band(o):
+    """American odds inside the ladder band. -99..+99 are not real American
+    prices (a -2 once got through as "in band" and paid 50-to-1), so a price
+    must be at least 100 either way."""
     try:
-        return BAND_LO <= int(o) <= BAND_HI
+        o = int(o)
+    except (TypeError, ValueError):
+        return False
+    return abs(o) >= 100 and BAND_LO <= o <= BAND_HI
+
+
+def valid_price(o):
+    try:
+        return o is not None and abs(int(o)) >= 100
     except (TypeError, ValueError):
         return False
 
@@ -231,9 +243,19 @@ def _auto_settle_stale(db, picks=None, now=None):
     return acted
 
 
+import threading as _threading
+_PICK_LOCK = _threading.Lock()
+
+
 def todays_pick(db, day=None, picks=None):
     """Return today's ladder leg (existing if already chosen, else pick one). Skips
-    the day silently if nothing qualifies."""
+    the day silently if nothing qualifies. Serialized: two requests at once once
+    created the same leg twice (Nov 26), and both copies were graded."""
+    with _PICK_LOCK:
+        return _todays_pick(db, day, picks)
+
+
+def _todays_pick(db, day=None, picks=None):
     day = day or dt.date.today()
     lo = dt.datetime.combine(day, dt.time.min)
     hi = dt.datetime.combine(day, dt.time.max)
@@ -293,6 +315,8 @@ def todays_pick(db, day=None, picks=None):
         except Exception:
             pick_txt = leg.get("pick") or "?"
         odds = int(leg.get("market_odds"))
+        if not valid_price(odds):
+            return None
         edge = leg.get("edge_pct")
         gref = str(leg.get("id") or leg.get("game_id") or leg.get("match") or "")
     else:
@@ -327,8 +351,13 @@ def todays_pick(db, day=None, picks=None):
 
 
 def settle_leg(db, leg, won):
-    """Grade the day's leg and roll or reset the challenge."""
+    """Grade the day's leg and roll or reset the challenge. won: True / False /
+    "push" (a spread that landed on the number: stake back, rung stays)."""
     if leg.settled:
+        return
+    if won == "push":
+        leg.result, leg.settled = "push", True
+        db.commit()
         return
     s = _state(db)
     leg.result = "win" if won else "loss"
@@ -362,7 +391,7 @@ def ladder_record(db):
     # flat-stake units: +decimal_profit on a win, -1 on a loss (1u risked per leg)
     units = 0.0
     for l in legs:
-        if l.result == "win" and l.odds is not None:
+        if l.result == "win" and valid_price(l.odds):
             units += (_dec(l.odds) - 1)
         elif l.result == "loss":
             units -= 1
@@ -394,6 +423,8 @@ def state_summary(db):
             "result": l.result,
         } for l in legs],
         "note": "Its own record — separate from the site's pick record, units, and ROI.",
+        "rules": RULES,
+        "corrections": _corrections(),
     }
 
 
@@ -419,3 +450,174 @@ def reset_challenge(db, wipe_history=True):
     db.commit()
     return {"ok": True, "legs_deleted": deleted, "attempt": 1, "rung": 1,
             "bankroll": START}
+
+
+# ---- rules + repair ------------------------------------------------------------
+RULES = [
+    "Starts at $10. One leg per day: the model's single biggest edge priced between -120 and +120 (a spread at -110 counts).",
+    "A leg needs at least a 3-point edge over the market price. No qualifying leg that day: the day is skipped, never forced.",
+    "If nothing single qualifies, 2-3 value favorites from different games can be combined into one leg whose combined price lands in the band.",
+    "Win: the whole bankroll rolls into the next day's leg. Ten straight wins completes the ladder.",
+    "Loss: the run ends, the bankroll resets to $10 and a new attempt starts. Every busted run stays in the history.",
+    "A spread that lands exactly on the number is a push: the stake comes back and the rung stays.",
+    "Graded at the price logged when the leg was set. Spread legs grade against the spread, moneyline legs on the winner.",
+    "Its own record: 1u flat per leg for the W-L, units and ROI shown here. It never counts toward the Line Logic record.",
+]
+
+_CORR_PATH = ("/data/ladder_corrections.json" if os.path.isdir("/data")
+              else os.path.join(os.path.dirname(os.path.abspath(__file__)), ".ladder_corrections.json"))
+
+
+def _corrections():
+    try:
+        import json
+        with open(_CORR_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return []
+
+
+def _save_correction(lines):
+    if not lines:
+        return
+    import json
+    cur = _corrections()
+    stamp = dt.datetime.utcnow().strftime("%Y-%m-%d")
+    for ln in lines:
+        if not any(c.get("text") == ln for c in cur):
+            cur.append({"date": stamp, "text": ln})
+    try:
+        with open(_CORR_PATH, "w") as f:
+            json.dump(cur, f)
+    except Exception as e:
+        print(f"[ladder] corrections save failed: {e}")
+
+
+_SPREAD_RE = re.compile(r"^(.*?)\s+([+-]\d+(?:\.\d+)?|PK)$")
+
+
+def _spread_parts(pick):
+    m = _SPREAD_RE.match(str(pick or "").strip())
+    if not m:
+        return None
+    return m.group(1).strip(), (0.0 if m.group(2) == "PK" else float(m.group(2)))
+
+
+def _norm(x):
+    return re.sub(r"[^a-z0-9]", "", str(x or "").lower())
+
+
+def grade_spread_leg(db, leg):
+    """True / False / "push" / None for a single-game spread leg, graded against
+    its line from the final margin (ATS result). None when it isn't a spread leg
+    or the game isn't final."""
+    if (leg.game_ref or "").startswith("combo:"):
+        return None
+    sp = _spread_parts(leg.pick)
+    if not sp:
+        return None
+    team, line = sp
+    from models import ATSResult
+    r = db.query(ATSResult).filter_by(sport=leg.sport, ref=str(leg.game_ref)).first()
+    if r is None or r.actual_margin is None:
+        return None
+    t = _norm(team)
+    side = None
+    if r.home_name and (_norm(r.home_name).startswith(t) or t.startswith(_norm(r.home_name))):
+        side = "home"
+    elif r.away_name and (_norm(r.away_name).startswith(t) or t.startswith(_norm(r.away_name))):
+        side = "away"
+    if side is None:
+        return None
+    m = r.actual_margin if side == "home" else -r.actual_margin
+    d = m + line
+    return "push" if d == 0 else (d > 0)
+
+
+def _real_price(db, leg):
+    """The price a leg was really available at, for a leg logged with an invalid
+    one: the pick's first-seen moneyline (what the ladder reads), else None."""
+    from models import PickResult, OddsSnapshot
+    pr = db.query(PickResult).filter_by(sport=leg.sport, ref=str(leg.game_ref)).first()
+    if pr is not None and valid_price(pr.taken_odds):
+        return int(pr.taken_odds)
+    sn = db.query(OddsSnapshot).filter_by(sport=leg.sport, ref=str(leg.game_ref)).first()
+    if sn is not None and valid_price(sn.open_odds):
+        return int(sn.open_odds)
+    return None
+
+
+def replay(db):
+    """Recompute every leg's attempt, rung, stake and payout, and the challenge
+    state, from the legs in order. Deterministic: a correction to one leg's price
+    or result flows through every later leg."""
+    legs = db.execute(select(LadderLeg).order_by(LadderLeg.pick_date.asc(), LadderLeg.id.asc())).scalars().all()
+    attempt, rung, bank = 1, 1, START
+    best_bank, best_rung, done = START, 0, 0
+    for l in legs:
+        l.attempt, l.rung, l.stake = attempt, rung, round(bank, 2)
+        l.to_return = round(bank * _dec(l.odds), 2) if valid_price(l.odds) else round(bank, 2)
+        if not l.settled or l.result in (None, "void", "push"):
+            continue
+        if l.result == "win":
+            bank = l.to_return
+            best_bank = max(best_bank, bank)
+            best_rung = max(best_rung, rung)
+            if rung >= RUNGS:
+                done += 1
+                attempt, rung, bank = attempt + 1, 1, START
+            else:
+                rung += 1
+        elif l.result == "loss":
+            best_rung = max(best_rung, rung)
+            attempt, rung, bank = attempt + 1, 1, START
+    s = _state(db)
+    s.attempt, s.rung, s.bankroll = attempt, rung, round(bank, 2)
+    s.best_bankroll_ever, s.best_rung_ever, s.completed_runs = round(best_bank, 2), best_rung, done
+    s.updated = dt.datetime.utcnow()
+    db.commit()
+
+
+def repair(db):
+    """One pass that makes the history honest, then replays it:
+      * a leg logged twice (same day, same pick) keeps one copy;
+      * a leg logged at a price that isn't real American odds (|odds| < 100)
+        takes the pick's real first-seen price, or is voided if none exists;
+      * spread legs are graded against their spread (they were being graded on
+        the straight-up winner).
+    Idempotent. Returns the list of corrections made."""
+    notes = []
+    legs = db.execute(select(LadderLeg).order_by(LadderLeg.pick_date.asc(), LadderLeg.id.asc())).scalars().all()
+    seen = {}
+    for l in legs:
+        k = (l.pick_date.date(), str(l.game_ref), l.pick)
+        if k in seen:
+            notes.append(f"Removed a duplicate {l.pick_date.date().isoformat()} leg ({l.pick}) that had been logged and graded twice.")
+            db.delete(l)
+            continue
+        seen[k] = l
+    db.commit()
+    legs = db.execute(select(LadderLeg).order_by(LadderLeg.pick_date.asc(), LadderLeg.id.asc())).scalars().all()
+    for l in legs:
+        if not (l.game_ref or "").startswith("combo:") and not valid_price(l.odds):
+            real = _real_price(db, l)
+            if real is not None:
+                notes.append(f"{l.pick_date.date().isoformat()} {l.pick}: logged at an invalid price ({l.odds}); corrected to its real price {real:+d}.")
+                l.odds = real
+            elif l.result != "void":
+                notes.append(f"{l.pick_date.date().isoformat()} {l.pick}: logged at an invalid price ({l.odds}) with no real price on file; voided (no action).")
+                l.result, l.settled = "void", True
+        if l.settled and l.result in ("win", "loss"):
+            g = grade_spread_leg(db, l)
+            if g is not None:
+                res = "push" if g == "push" else ("win" if g else "loss")
+                if res != l.result:
+                    notes.append(f"{l.pick_date.date().isoformat()} {l.pick}: graded against the spread, a {res} (was marked a {l.result}).")
+                    l.result = res
+    db.commit()
+    replay(db)
+    if notes:
+        _save_correction(notes)
+        for n in notes:
+            print("[ladder] " + n)
+    return notes

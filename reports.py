@@ -75,6 +75,26 @@ def _to_american(o):
 
 # ---- accuracy ----
 _acc_cache = {"ts": 0.0, "data": None}
+_TTL_STORE = {}
+
+
+def _ttl(seconds):
+    """Cache a report endpoint's result per argument set for a few minutes. These
+    walk every settled pick (2s+ on a busy server) and only change as games grade."""
+    import functools
+
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrap(*a, **kw):
+            k = (fn.__name__, a, tuple(sorted(kw.items())))
+            hit = _TTL_STORE.get(k)
+            if hit and _t.time() - hit[0] < seconds:
+                return hit[1]
+            out = fn(*a, **kw)
+            _TTL_STORE[k] = (_t.time(), out)
+            return out
+        return wrap
+    return deco
 
 
 @router.get("/api/accuracy")
@@ -580,6 +600,7 @@ def edges_simulate(days: int = 3650, sport: str | None = None):
 
 
 @router.get("/api/tennis/tours")
+@_ttl(300)
 def tennis_tours():
     """Tennis Track Record split by tour. The headline Tennis total EXCLUDES
     ITF/futures (tracked as its own sub-category), so the lowest tier never drags
@@ -638,6 +659,7 @@ _SPORT_MIN_EDGE = {"mlb": 0.05}
 
 
 @router.get("/api/edges/wagers")
+@_ttl(300)
 def edges_wagers(days: int = 3650, min_edge: float = 0.03, min_sample: int = 25):
     """Per-sport performance on RECOMMENDED WAGERS only: picks where the model's
     probability beat the market's implied probability by >= min_edge. This is the

@@ -623,9 +623,6 @@ def _team_para(sport, T, opp_name, ref=0):
             prev = x["player"]
         if ps:
             paras.append(". ".join(ps) + ".")
-    inj = T.get("injuries") or []
-    if inj:
-        paras.append("Injury report: " + "; ".join(f"{i['player']} ({i.get('status') or 'listed'})" for i in inj[:6]) + ".")
     if T.get("ats_text"):
         paras.append(T["ats_text"])
     return paras
@@ -1202,8 +1199,22 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         rc = T.get("recap_text")
         if rc:
             paras.insert(1, rc)
+        sch_ = T.get("sched") or {}
+        spl = sch_.get("splits") or {}
+        chips = []
+        for k_, lab_ in (("home", "Home"), ("away", "Road"), ("neutral", "Neutral")):
+            w_, l_ = spl.get(k_, [0, 0])
+            if w_ + l_:
+                chips.append({"k": lab_, "v": f"{w_}-{l_}"})
+        d5 = list(reversed(sch_.get("done") or []))[:5]
+        if d5:
+            chips.append({"k": "Last 5", "v": f"{sum(1 for r in d5 if r['won'])}-{sum(1 for r in d5 if not r['won'])}"})
+        at_ = T.get("ats") or {}
+        if at_ and (at_.get("w", 0) + at_.get("l", 0)) >= 3:
+            chips.append({"k": "ATS", "v": f"{at_['w']}-{at_['l']}" + (f"-{at_['p']}" if at_.get("p") else "")})
+        inj_ = [{"p": i.get("player"), "s": i.get("status") or "listed", "d": i.get("detail") or ""} for i in (T.get("injuries") or [])[:8] if i.get("player")]
         sections.append({"id": "team-" + T["id"], "title": _v(ref, 5 + len(T["id"]), f"{T['name']} preview", f"Scouting {T['name']}", f"{T['name']}: where they stand"),
-                         "paras": paras, "logo": T.get("logo"), "color": T["ui"],
+                         "paras": paras, "logo": T.get("logo"), "color": T["ui"], "chips": chips, "inj": inj_, "inj_team": T["short"],
                          "form": [{"r": "W" if r["won"] else "L", "s": f"{r['us']}-{r['them']}",
                                    "o": ("vs " if r["site"] == "home" else "@ " if r["site"] == "away" else "N ") + r["opp_short"]}
                                   for r in list(reversed((T.get("sched") or {}).get("done") or []))[:5]]})
@@ -1363,7 +1374,40 @@ def build(sport, ref, play, g, snap, rel, db_factory):
         elif P.get("torvik") and O.get("torvik"):
             keys.append({"k": "Torvik rank", "v": f"#{P['torvik']['net_rank']} vs #{O['torvik']['net_rank']}", "s": f"{P['short']} vs {O['short']}"})
     teaser = sections[0]["paras"][0] if sections and sections[0].get("paras") else ""
-    return {"sport": sport, "ref": str(ref), "head": head, "pick": _pick_box(play) if play else None,
+    pbox = _pick_box(play) if play else None
+    if pbox and P:
+        pbox["team"] = P["short"]
+        # how the raw margin becomes the probability the play is priced on
+        if kind == "spread" and play.get("prob_raw") is not None and play.get("prob") is not None and play.get("model_line") is not None:
+            raw, cal = float(play["prob_raw"]), float(play["prob"])
+            ln_ = float(play["line"])
+            fav_by = -float(play["model_line"])
+            mtxt = (f"{P['short']} by {abs(fav_by):.1f}" if fav_by > 0 else
+                    f"{O['short']} by {abs(fav_by):.1f}" if fav_by < 0 else "a dead-even game")
+            pbox["calib"] = {"raw": round(raw, 3), "cal": round(cal, 3),
+                             "text": (f"The model's raw margin is {mtxt}. Taken at face value, that makes {P['short']} {_ln(ln_)} "
+                                      f"about {round(100 * raw)}% to cover. Raw margins like this have been too confident: the model's past "
+                                      f"spread picks covered less often than their raw numbers said, by an amount that grows with the size "
+                                      f"of the disagreement. So every raw probability is mapped to how often picks like it actually covered "
+                                      f"before anything is posted. Here that gives {round(100 * cal)}%"
+                                      + (", under the 52.4% a −110 bet needs, so there's no play." if cal <= 0.524 else
+                                         f", {round(100 * cal - 52.4, 1)} points over the 52.4% break-even.")
+                                      + " The calibration table is public on the Track Record page.")}
+        # confidence: the calibrated edge over break-even, in fifths
+        try:
+            if kind == "spread" and play.get("prob") is not None:
+                e_ = 100 * float(play["prob"]) - 52.4
+            else:
+                e_ = float(play.get("edge_pct") or 0)
+            sc = 0 if e_ <= 0 else 1 if e_ < 1.5 else 2 if e_ < 3 else 3 if e_ < 4.5 else 4 if e_ < 6 else 5
+            pbox["conf"] = {"score": sc, "label": ["No edge", "Thin", "Modest", "Solid", "Strong", "Max"][sc], "edge": round(e_, 1)}
+        except Exception:
+            pass
+        pbox["price_at"] = play.get("posted_at")
+        if pbox.get("playable"):
+            pbox["kill"] = (f"Past {_ln(play['buy_line'])} at −110 the edge is gone: pass." if kind == "spread" and play.get("buy_line") is not None
+                            else f"Worse than {_odds(play.get('buy_price'))}: the edge is gone, pass.")
+    return {"sport": sport, "ref": str(ref), "head": head, "pick": pbox,
             "keys": keys[:4], "ruler": ruler,
             "sections": sections, "teaser": teaser[:320],
             "generated_at": dt.datetime.utcnow().isoformat() + "Z", "pregame": S["state"] == "pre",
@@ -1533,25 +1577,66 @@ def render(d, result=None, embed=False):
             bar = (f"<div class='wu-cov'><div class='wu-cov-k'><span>{'Cover' if pk.get('kind') == 'spread' else 'Win'} chance</span>"
                    f"<b>{round(100 * prob)}%</b></div><div class='wu-cov-bar'><i style='width:{min(100, 100 * prob):.1f}%;background:{pc}'></i>"
                    f"<u style='left:52.4%' title='Break-even at −110'></u></div><div class='wu-cov-s'>Break-even at −110 is 52.4%</div></div>")
+        cf = pk.get("conf")
+        conf = ""
+        if cf and not pk.get("pass"):
+            conf = ("<div class='wu-conf' title='Calibrated edge over break-even: " + f"{cf['edge']:+.1f}" + " points'>"
+                    "<span class='wu-conf-k'>Confidence</span><span class='wu-pips'>"
+                    + "".join(f"<i class='{'on' if i < cf['score'] else ''}'></i>" for i in range(5))
+                    + f"</span><b>{_e(cf['label'])}</b><em>{cf['score']}/5 · {cf['edge']:+.1f} pts over break-even</em></div>")
+        when = ""
+        if pk.get("price_at"):
+            when = f"<span class='wu-when'>Price locked {_e(_ct(pk['price_at']))}</span>"
+        elif d.get("generated_at"):
+            when = f"<span class='wu-when'>Line as of {_e(_ct(d['generated_at']))}</span>"
+        cal = pk.get("calib")
+        calb = (f"<details class='wu-calib'><summary>How we got {round(100 * cal['cal'])}%: raw {round(100 * cal['raw'])}% → calibrated {round(100 * cal['cal'])}%</summary>"
+                f"<p>{_e(cal['text'])}</p></details>") if cal else ""
         out.append(f"<div class='wu-pick{' lean' if pk.get('lean') else ''}' style='--pc:{pc}'><div class='wu-pick-k'>"
-                   + ("The model passes at this number" if pk.get("pass") else "The model's lean · not a posted play" if pk.get("lean") else "Line Logic's play") + "</div>"
+                   + ("The model passes at this number" if pk.get("pass") else "The model's lean · not a posted play" if pk.get("lean") else "Line Logic's play") + when + "</div>"
                    f"<div class='wu-pick-v'>{_e(pk['pick'])} <span>{_e(pk['price'])}</span></div>"
                    "<div class='wu-pick-row'>"
                    + (f"<span><b>{pk.get('stake') or 1:g}u</b> stake</span>" if not pk.get("lean") else "<span>no stake · not in the record</span>")
                    + (f"<span>playable to <b>{_e(pk['playable'])}</b></span>" if pk.get("playable") else "")
-                   + "</div>" + (_ruler_svg(d["ruler"]) if d.get("ruler") else "") + bar + "</div>")
+                   + "</div>" + (f"<div class='wu-kill'>{_e(pk['kill'])}</div>" if pk.get("kill") and not d.get("frozen") else "")
+                   + conf + (_ruler_svg(d["ruler"]) if d.get("ruler") else "") + bar + calb + "</div>")
     if d.get("keys"):
         out.append("<div class='wu-keys'>" + "".join(
             f"<div class='wu-key'><div class='wu-key-v'>{_e(k['v'])}</div><div class='wu-key-k'>{_e(k['k'])}</div><div class='wu-key-s'>{_e(k.get('s') or '')}</div></div>"
             for k in d["keys"]) + "</div>")
+    NAV = {"bottom": "Bottom line", "market": "Market", "matchup": "Tape", "trends": "Trends", "other-side": "Other side",
+           "angles": "Angles", "risks": "Risks", "verdict": "Verdict", "news": "News"}
+    navs = []
+    for s in d.get("sections") or []:
+        sid = s.get("id") or ""
+        lab = NAV.get(sid) or (s["title"].split(" preview")[0].split("Scouting ")[-1].split(":")[0] if sid.startswith("team-") else None)
+        if lab:
+            navs.append(f"<a href='#wu-{_e(sid)}' onclick=\"return window.wuJump?wuJump('wu-{_e(sid)}'):true\">{_e(lab)}</a>")
+    if len(navs) >= 4:
+        out.append("<nav class='wu-nav' aria-label='Sections'>" + "".join(navs) + "</nav>")
+    sp_, rf_ = _e(d.get("sport") or ""), _e(d.get("ref") or "")
+    if sp_ and rf_:
+        go = lambda tab, lab: (f"<a href='/#w-{sp_}-{rf_}' onclick=\"return window.wuGo?wuGo('{sp_}','{rf_}','{tab}'):true\">{lab} ›</a>")
+        out.append("<div class='wu-go'>" + go("stats", "Full season stats") + go("trends", "ATS &amp; results") + go("lines", "Lines &amp; money") + "</div>")
     for s in d.get("sections") or []:
         style = f" style='--tc:{s['color']}'" if s.get("color") else ""
         cls = " wu-team" if s.get("color") else ""
         title = (f"<img class='wu-slogo' src='{_e(s['logo'])}' alt='' loading='lazy' onerror=\"this.style.display='none'\">" if s.get("logo") else "") + _e(s["title"])
         out.append(f"<section class='wu-s{cls}' id='wu-{_e(s['id'])}'{style}><h3>{title}</h3>")
+        if s.get("chips"):
+            out.append("<div class='wu-chips'>" + "".join(f"<span><em>{_e(c['k'])}</em>{_e(c['v'])}</span>" for c in s["chips"]) + "</div>")
         for p in s.get("paras") or []:
             if p:
                 out.append(f"<p>{_e(p)}</p>")
+        if s.get("inj"):
+            def _ic(st):
+                st = str(st).lower()
+                return "out" if "out" in st else "q" if ("quest" in st or "doubt" in st or "day" in st) else ""
+            out.append("<div class='wu-inj'><div class='wu-inj-h'>Injury report</div>" + "".join(
+                f"<div class='wu-inj-r'><span class='wu-inj-s {_ic(i['s'])}'>{_e(i['s'])}</span><b>{_e(i['p'])}</b>"
+                + (f"<em>{_e(i['d'])}</em>" if i.get("d") else "") + "</div>" for i in s["inj"]) + "</div>")
+        elif s.get("id", "").startswith("team-") and "inj" in s:
+            out.append(f"<div class='wu-inj none'>No injuries listed for {_e(s.get('inj_team') or 'them')} at the last update.</div>")
         if s.get("tape"):
             ta, th = (s.get("teams") or ["Away", "Home"])
             cA, cH = (s.get("colors") or [ca, ch])
@@ -1560,8 +1645,8 @@ def render(d, result=None, embed=False):
                 def side(v, rk, col, better):
                     w = (366 - rk) / 365 * 100 if (rk and rk <= 365) else 0
                     return (f"<div class='wu-tb'><i style='width:{w:.0f}%;background:{col}'></i>"
-                            f"<span class='{'b' if better else ''}'>{_e(v if v is not None else '—')}"
-                            + (f" <em>{_ord(rk)}</em>" if rk and rk <= 365 else "") + "</span></div>")
+                            f"<span class='{'b' if better else ''}'>{_e(v if v is not None else '—')}</span>"
+                            + (f"<em>{_ord(rk)}</em>" if rk and rk <= 365 else "") + "</div>")
                 out.append("<div class='wu-trow'>" + side(r.get("away"), r.get("away_rank"), cA, r.get("better") == "away")
                            + f"<div class='wu-tl'>{_e(r['label'])}</div>"
                            + side(r.get("home"), r.get("home_rank"), cH, r.get("better") == "home").replace("wu-tb'", "wu-tb r'") + "</div>")
@@ -1664,6 +1749,34 @@ CSS = """
 .wu-tb span.b{font-weight:700;color:var(--win)}
 .wu-tb em{font-style:normal;font-size:10px;color:var(--muted)}
 .wu-note{font-size:11px;color:var(--muted-2);margin-top:6px}
+.wu-tb{flex-direction:column;align-items:flex-end;justify-content:center;height:auto;min-height:32px;padding:2px 0}
+.wu-tb.r{align-items:flex-start}
+.wu-tb em{position:relative;display:block;font-style:normal;font-size:9.5px;line-height:1.1;color:var(--muted);padding:0 6px;font-family:"Space Mono",monospace}
+.wu-conf{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;margin-top:10px;font-size:12.5px;color:var(--ink)}
+.wu-conf-k{font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.wu-pips{display:inline-flex;gap:3px}.wu-pips i{width:16px;height:7px;border-radius:2px;background:var(--line)}.wu-pips i.on{background:var(--pc,var(--clay))}
+.wu-conf em{font-style:normal;font-size:11.5px;color:var(--muted)}
+.wu-when{display:block;margin-top:3px;font-family:"Space Mono",monospace;font-size:10px;letter-spacing:.04em;text-transform:none;color:var(--muted)}
+.wu-kill{margin-top:7px;font-size:12.5px;color:var(--silver);padding-left:9px;border-left:2px solid var(--loss)}
+.wu-calib{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.wu-calib summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--clay-bright,#F2C46A)}
+.wu-calib p{margin:7px 0 0;font-size:13px;line-height:1.55;color:var(--silver)}
+.wu-nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0;position:sticky;top:0;z-index:2;background:var(--bg,#111211)}
+.wu-nav::-webkit-scrollbar{display:none}
+.wu-nav a{flex:none;font-size:12px;font-weight:700;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 11px;background:var(--panel)}
+.wu-nav a:hover{border-color:var(--clay)}
+.wu-go{display:flex;flex-wrap:wrap;gap:6px}
+.wu-go a{font-size:12px;font-weight:700;color:var(--clay-bright,#F2C46A);text-decoration:none;border:1px dashed var(--line);border-radius:10px;padding:7px 10px}
+.wu-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.wu-chips span{font-family:"Space Mono",monospace;font-size:12px;font-weight:700;color:var(--ink);background:var(--panel-2,#1E1F1D);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.wu-chips em{font-style:normal;font-weight:400;color:var(--muted);margin-right:5px;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em}
+.wu-inj{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:5px}
+.wu-inj.none{font-size:12px;color:var(--muted)}
+.wu-inj-h{font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.wu-inj-r{display:flex;align-items:baseline;gap:8px;font-size:13px;flex-wrap:wrap}
+.wu-inj-r b{color:var(--ink)}.wu-inj-r em{font-style:normal;font-size:12px;color:var(--muted)}
+.wu-inj-s{font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;padding:2px 6px;border-radius:6px;border:1px solid var(--line);color:var(--muted)}
+.wu-inj-s.out{color:var(--loss);border-color:rgba(238,106,84,.45)}.wu-inj-s.q{color:var(--clay);border-color:rgba(232,176,75,.45)}
 .wu-ft{font-size:11.5px;color:var(--muted-2);line-height:1.5;padding:0 4px}
 @media(max-width:560px){.wu-title{font-size:21px}.wu-logo{width:44px;height:44px}.wu-tmn b{font-size:14.5px}
 .wu-keys{grid-template-columns:repeat(2,minmax(0,1fr))}.wu-s{padding:13px 13px}.wu-s p{font-size:14px}.wu-pick-v{font-size:19px}

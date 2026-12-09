@@ -189,31 +189,53 @@
     if(typeof toggleMenu==="function")toggleMenu(false);var _ss=document.getElementById("slatesearch");if(_ss)_ss.remove();
   }
   function fmtDay(iso){try{var p=iso.split("-");return new Date(p[0],p[1]-1,p[2]).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});}catch(e){return iso;}}
-  window.openResults=async function(){
+  var RS={sport:"",days:"14",market:""};
+  try{var _rs=JSON.parse(localStorage.getItem("ll_rs")||"null");if(_rs)["sport","days","market"].forEach(function(k){if(_rs[k]!=null)RS[k]=String(_rs[k]);});}catch(e){}
+  function u(x){x=+x||0;return (x>=0?"+":"")+x.toFixed(2)+"u";}
+  function fo(o){return o==null?"":(o>0?"+":"")+o;}
+  function spLab(k){return ((typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[k])||k||"").toUpperCase();}
+  window.setRS=function(k,v){RS[k]=String(v);try{localStorage.setItem("ll_rs",JSON.stringify(RS));}catch(e){}window.openResults(true);};
+  window.openResults=async function(keep){
     setup();
+    try{history.replaceState(null,"",location.pathname+"#results");}catch(e){}
     var list=document.getElementById("list");
-    list.innerHTML='<div class="rs-wrap"><div class="rs-loading">Loading results\u2026</div></div>';
-    var d;try{d=await getJSON("/api/plays/recent?days=14");}catch(e){
+    if(!keep||!list.querySelector(".rs-wrap"))list.innerHTML='<div class="rs-wrap"><div class="rs-loading">Loading results\u2026</div></div>';
+    else{var b0=list.querySelector(".rs-body");if(b0)b0.style.opacity=".45";}
+    var q="/api/plays/recent?days="+RS.days+(RS.sport?"&sport="+encodeURIComponent(RS.sport):"")+(RS.market?"&market="+RS.market:"");
+    var d;try{d=await getJSON(q);}catch(e){
       list.innerHTML='<div class="rs-wrap"><div class="rs-empty">Couldn\u2019t load results right now.</div></div>';return;}
-    var days=(d&&d.days)||[];
-    var intro='<div class="rs-intro">Every play we posted, graded at the price and stake it was posted at \u2014 wins, losses and pushes, nothing deleted.</div>';
-    if(!days.length){list.innerHTML='<div class="rs-wrap">'+intro+'<div class="rs-empty">No graded plays yet \u2014 posted plays started Dec 5, and they show up here as their games finish. <a onclick="openPlays()" style="cursor:pointer;text-decoration:underline">See today\u2019s plays \u203a</a></div></div>';return;}
+    if(view!=="results")return;
+    var days=(d&&d.days)||[],sports=(d&&d.sports)||[];
+    var intro='<div class="rs-intro">Every play we posted, graded at the price and stake it was posted at: wins, losses and pushes, nothing deleted. Tap any play for its writeup or game page.</div>';
+    function pill(k,v,t){return '<button class="pcc-pill'+(RS[k]===String(v)?' on':'')+'" onclick="setRS(\''+k+'\',\''+v+'\')">'+t+'</button>';}
+    var filters='<div class="rs-filters"><div class="pcc-pills">'+pill("sport","","All sports")+sports.map(function(k){return pill("sport",k,spLab(k));}).join("")+'</div>'+
+      '<div class="pcc-pills">'+pill("days","7","7 days")+pill("days","14","14 days")+pill("days","30","30 days")+pill("days","90","90 days")+
+      '<span class="rs-sep"></span>'+pill("market","","All markets")+pill("market","spread","Spreads")+pill("market","ml","Moneylines")+'</div></div>';
     var sum=(d.summary||{}),su=+sum.units||0;
-    function u(x){x=+x||0;return (x>=0?"+":"")+x.toFixed(2)+"u";}
-    var h='<div class="rs-wrap">'+intro+
-      '<div class="rs-sum"><div class="rs-sum-v">'+esc(sum.record||"")+' <span class="rs-u '+(su>=0?"pos":"neg")+'">'+u(su)+'</span></div><div class="rs-sum-k">last '+days.length+' slate'+(days.length===1?"":"s")+' \u00b7 posted plays</div></div>';
-    days.forEach(function(day){
-      h+='<div class="rs-day"><div class="rs-day-h"><span>'+esc(fmtDay(day.date))+'</span><span class="rs-day-rec">'+day.w+'\u2013'+day.l+(day.pushes?'\u2013'+day.pushes:'')+' \u00b7 '+u(day.units)+'</span></div>';
-      day.plays.forEach(function(p){
-        var r=p.result==="win"?"w":(p.result==="loss"?"l":"p");
-        var price=p.price>0?"+"+p.price:String(p.price);
-        h+='<div class="rs-row"><span class="rs-res '+r+'">'+(r==="w"?"W":r==="l"?"L":"P")+'</span>'+
-          '<span class="rs-pick">'+esc(p.pick)+' <span class="rs-meta">'+price+'</span></span>'+
-          '<span class="rs-meta">'+esc((p.sport||"").toUpperCase())+' \u00b7 '+p.stake_u+'u \u00b7 '+u(p.units)+'</span></div>';
-      });
-      h+='</div>';
-    });
-    h+='<div class="rs-foot">Stakes are quarter-Kelly, 1 unit = 1% of bankroll. Full history on the Track Record page.</div></div>';
+    var h='<div class="rs-wrap">'+intro+filters+'<div class="rs-body">';
+    if(!days.length){h+='<div class="rs-empty">No graded posted plays match these filters yet. <a onclick="setRS(\'sport\',\'\')" style="cursor:pointer;text-decoration:underline">Clear the sport filter</a> or <a onclick="openPlays()" style="cursor:pointer;text-decoration:underline">see today\u2019s plays \u203a</a></div>';}
+    else{
+      h+='<div class="rs-sum"><div class="rs-sum-v">'+(sum.w||0)+'\u2013'+(sum.l||0)+'\u2013'+(sum.p||0)+' <span class="rs-u '+(su>=0?"pos":"neg")+'">'+u(su)+'</span></div>'+
+        '<div class="rs-sum-k">'+(sum.n||0)+' graded \u00b7 '+(sum.roi_pct!=null?(sum.roi_pct>=0?'+':'')+sum.roi_pct+'% ROI \u00b7 ':'')+(sum.beat_close_pct!=null?sum.beat_close_pct+'% beat the close ('+sum.clv_n+') \u00b7 ':'')+
+        'last '+RS.days+' days'+(RS.sport?' \u00b7 '+spLab(RS.sport):'')+(RS.market?' \u00b7 '+(RS.market==="ml"?"moneylines":"spreads"):'')+'</div>'+
+        '<a class="rs-cc" onclick="openPcc(\'P\','+JSON.stringify({sport:RS.sport||"all",days:(+RS.days<=30?RS.days:"all"),mk:RS.market==="spread"?"sp":"all"}).replace(/"/g,"&quot;")+')">Open in the Command Center \u203a</a></div>';
+      days.forEach(function(day){
+        h+='<div class="rs-day"><div class="rs-day-h"><span>'+esc(fmtDay(day.date))+'</span><span class="rs-day-rec">'+day.w+'\u2013'+day.l+'\u2013'+(day.pushes||0)+' \u00b7 '+u(day.units)+'</span></div>';
+        day.plays.forEach(function(p){
+          var r=p.result==="win"?"w":(p.result==="loss"?"l":"p"),sp=p.kind==="spread";
+          var go=p.wu?"openWriteup('"+esc(p.sport)+"','"+esc(p.ref)+"')":"openGameFromPlay('"+esc(p.sport)+"','"+esc(p.ref)+"')";
+          var clv='';
+          if(p.clv!=null)clv='<span class="clv-pill '+(p.clv>0?'pos':p.clv<0?'neg':'')+'" title="'+(sp?'Points better (+) or worse (\u2212) than the closing line':'No-vig closing-line value')+'">'+(p.clv>0?'+':'')+p.clv+(sp?' pts':'%')+' CLV</span>';
+          else if(p.beat_close!=null)clv='<span class="clv-pill '+(p.beat_close?'pos':'neg')+'">'+(p.beat_close?'Beat':'Missed')+' close</span>';
+          h+='<div class="rs-row rs-go" onclick="'+go+'"><span class="rs-res '+r+'">'+(r==="w"?"W":r==="l"?"L":"P")+'</span>'+
+            '<span class="rs-pick">'+esc(p.pick)+' <span class="rs-meta">'+fo(p.price)+'</span>'+
+              '<span class="rs-sub">'+esc(spLab(p.sport))+' \u00b7 '+esc(p.match||"")+(p.close?' \u00b7 closed '+esc(p.close):'')+'</span></span>'+
+            '<span class="rs-right"><span class="rs-meta">'+p.stake_u+'u \u00b7 <b class="'+(p.units>0?'pos':p.units<0?'neg':'')+'">'+u(p.units)+'</b></span>'+clv+
+              '<span class="rs-link">'+(p.wu?'Writeup':'Game')+' \u203a</span></span></div>';
+        });
+        h+='</div>';
+      });}
+    h+='</div><div class="rs-foot">Stakes are set by the model: usually 1u, up to 2u, half stake when reads like it have lost to the closing line. 1 unit = 1% of a bankroll. Every number is also in the Track Record\u2019s Command Center.</div></div>';
     list.innerHTML=h;
   };
 })();

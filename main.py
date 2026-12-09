@@ -1360,6 +1360,7 @@ async def lifespan(app: FastAPI):
                 _tennis_lines_tick()                  # tennis game spreads + totals: lock, close, grade
                 _t.sleep(max(60, _BEST_TTL - 60))
         _thr_elo.Thread(target=_best_warmer, daemon=True).start()
+        _thr_elo.Thread(target=_gamepage_warmer, daemon=True).start()
 
     if run_bg and os.environ.get("DVP_WARM", "1").strip().lower() not in ("0", "false", "no"):
         def _dvp_warmer():
@@ -6949,13 +6950,100 @@ def plays_splits():
                          "stake": seg(stake)}, headers={"Cache-Control": "no-store"})
 
 
+_PL_CACHE = {"t": 0.0, "rows": None}
+_PL_LOCK = threading.Lock()
+
+
+def _am_from_prob(p):
+    try:
+        p = float(p)
+    except Exception:
+        return None
+    if not (0.01 < p < 0.99):
+        return None
+    return int(round(-100 * p / (1 - p))) if p >= 0.5 else int(round(100 * (1 - p) / p))
+
+
+def _posted_ledger(max_age=90):
+    """Every posted play with its full receipt, newest slate first: when it was
+    posted (and how long before the start), the posted price against the model's
+    fair price, the closing number and closing-line value, the result and units,
+    and whether its writeup exists. Cached briefly: the Recent Results page,
+    the Command Center ledger and the 7-day card all read it."""
+    now = time.time()
+    if _PL_CACHE["rows"] is not None and now - _PL_CACHE["t"] < max_age:
+        return _PL_CACHE["rows"]
+    with _PL_LOCK:
+        if _PL_CACHE["rows"] is not None and time.time() - _PL_CACHE["t"] < max_age:
+            return _PL_CACHE["rows"]
+        from models import PostedPlay, OddsSnapshot
+        import perf_center as _pc
+        try:
+            import writeups as _WU
+        except Exception:
+            _WU = None
+        out = []
+        with SessionLocal() as db:
+            for pp in db.query(PostedPlay).order_by(PostedPlay.play_date.desc(), PostedPlay.posted_at.asc()).all():
+                if pp.kind == "draw":
+                    continue
+                res = _posted_result(db, pp)
+                cl, beat = (None, None)
+                try:
+                    cl, beat = _posted_clv(db, pp)
+                except Exception:
+                    pass
+                sn = db.query(OddsSnapshot).filter_by(sport=pp.sport, ref=str(pp.ref)).first()
+                clv = imp = nv = None
+                if pp.kind == "spread":
+                    cn = _num_or_none(cl)
+                    if cn is not None and pp.line is not None:
+                        clv = round(float(pp.line) - cn, 1)
+                else:
+                    imp = _pc._imp(pp.price)
+                    nv = _pc._nv_close(sn, pp.side)
+                    if nv is not None:
+                        clv = round(100.0 * (nv * _pc._dec(pp.price) - 1.0), 1)
+                has_wu = False
+                if _WU is not None and pp.sport in getattr(_WU, "LEAGUE", {}):
+                    try:
+                        has_wu = bool(_WU.load(pp.sport, pp.ref))
+                    except Exception:
+                        has_wu = False
+                out.append({
+                    "id": pp.id, "date": pp.play_date.date().isoformat(), "sport": pp.sport, "ref": str(pp.ref),
+                    "kind": pp.kind, "side": pp.side, "pick": pp.pick, "match": pp.match, "league": pp.league,
+                    "event_time": pp.event_time, "posted_at": pp.posted_at.isoformat() + "Z",
+                    "lead_min": _play_lead_min(pp), "price": pp.price, "line": pp.line,
+                    "prob": round(pp.prob, 3), "fair": _am_from_prob(pp.prob), "edge_pct": round(pp.edge_pct, 1),
+                    "stake_u": pp.stake_u, "caution": pp.caution, "buy_line": pp.buy_line,
+                    "buy_price": pp.buy_price, "model_line": pp.model_line,
+                    "close": cl, "close_num": _num_or_none(cl), "beat_close": beat, "clv": clv,
+                    "imp": round(imp, 4) if imp is not None else None, "close_nv": round(nv, 4) if nv is not None else None,
+                    "close_at": (sn.last_seen.isoformat() + "Z") if (sn is not None and sn.last_seen) else None,
+                    "result": res, "units": round(_play_units(pp, res), 2) if res else None, "wu": has_wu})
+        _PL_CACHE.update(t=time.time(), rows=out)
+        return out
+
+
 @app.get("/api/plays/recent")
-def plays_recent(days: int = 7):
+def plays_recent(days: int = 7, sport: str = "", market: str = ""):
     """Graded posted plays for the last N slates, newest first: the betting
-    receipts (graded at the posted price and stake)."""
-    days = max(1, min(int(days or 7), 30))
-    since = dt.datetime.combine(dt.date.today() - dt.timedelta(days=days), dt.time.min)
-    by = _graded_posted(since)
+    receipts (graded at the posted price and stake). Optional sport and market
+    (spread | ml) filters."""
+    days = max(1, min(int(days or 7), 90))
+    since = (_ct_today() - dt.timedelta(days=days)).isoformat()
+    by = {}
+    for x in _posted_ledger():
+        if x["result"] not in ("win", "loss", "push") or x["date"] < since:
+            continue
+        if sport and x["sport"] != sport:
+            continue
+        if market == "spread" and x["kind"] != "spread":
+            continue
+        if market == "ml" and x["kind"] == "spread":
+            continue
+        by.setdefault(x["date"], []).append(x)
     out = []
     for day in sorted(by, reverse=True):
         ps = sorted(by[day], key=lambda x: -x["edge_pct"])
@@ -6965,10 +7053,28 @@ def plays_recent(days: int = 7):
                     "units": round(sum(x["units"] for x in ps), 2), "plays": ps})
     tw = sum(d["w"] for d in out)
     tl = sum(d["l"] for d in out)
+    tp = sum(d["pushes"] for d in out)
     tu = round(sum(d["units"] for d in out), 2)
-    return JSONResponse({"days": out, "summary": {"w": tw, "l": tl, "units": tu,
-                                                 "record": f"{tw}-{tl}"}},
+    risk = sum(x["stake_u"] for d in out for x in d["plays"] if x["result"] != "push")
+    bn = [x["beat_close"] for d in out for x in d["plays"] if x["beat_close"] is not None]
+    sports = sorted({x["sport"] for x in _posted_ledger() if x["result"] in ("win", "loss", "push")})
+    return JSONResponse({"days": out, "sports": sports,
+                         "summary": {"w": tw, "l": tl, "p": tp, "units": tu, "n": tw + tl + tp,
+                                     "record": f"{tw}-{tl}" + (f"-{tp}" if tp else ""),
+                                     "roi_pct": round(100 * tu / risk, 1) if risk else None,
+                                     "beat_close_pct": round(100 * sum(bn) / len(bn), 1) if bn else None,
+                                     "clv_n": len(bn)}},
                         headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/perf/ledger")
+def perf_ledger():
+    """Every graded posted play's receipt, newest first, for the Command Center
+    ledger: logged time, stake, posted vs fair price, the close, no-vig CLV,
+    result and units."""
+    rows = [x for x in _posted_ledger() if x["result"] in ("win", "loss", "push")]
+    return JSONResponse({"generated": dt.datetime.utcnow().isoformat() + "Z", "rows": rows},
+                        headers={"Cache-Control": "public, max-age=60"})
 
 
 _CURVE_CACHE = {}
@@ -7419,6 +7525,17 @@ def _writeup_ctx(sport, ref):
         print(f"[writeup] model read {sport}/{ref}: {e}")
     if play is None and g:
         play = _writeup_lean(sport, g)
+    # the raw (uncalibrated) cover chance at the play's number, so the writeup can
+    # show how the model's raw margin becomes the probability the play is priced on
+    try:
+        if play and play.get("kind") == "spread" and play.get("model_line") is not None and play.get("line") is not None:
+            import math as _math
+            sig = _ATS_SIGMA.get(sport, 12.0)
+            play = dict(play)
+            play["prob_raw"] = round(0.5 * (1 + _math.erf(((-float(play["model_line"]) + float(play["line"])) / sig) / _math.sqrt(2))), 3)
+            play["sigma"] = sig
+    except Exception:
+        pass
     try:
         rel = clv_board.reliability(SessionLocal)
     except Exception:
@@ -7573,6 +7690,77 @@ def _writeups_prebuild():
         print(f"[writeup] prebuilt {done}")
 
 
+def _gamepage_warm_once(max_builds=14):
+    """Today's game pages, ready before anyone opens them: both teams' season
+    stat sheets (Stats tab), their trends (Trends tab) and a writeup for every
+    game that has none yet or an old one (posted plays have their own faster
+    prebuild). ESPN calls are cached for hours, so a warm pass is cheap."""
+    import writeups as W
+    import matchup as _mu
+    import trends as _tr
+    day = _ct_today().isoformat()
+    built = 0
+    for sp in ("ncaab", "nba", "nfl", "ncaaf", "nhl"):
+        try:
+            gs = team_games(sp, day)
+        except Exception:
+            continue
+        gs = [g for g in (gs if isinstance(gs, list) else []) if g.get("status") == "scheduled"]
+        if not gs:
+            continue
+        try:
+            _mu.league_table(sp)
+        except Exception:
+            pass
+        for g in gs:
+            for side in ("home", "away"):
+                tid = str((g.get(side) or {}).get("team_id") or "")
+                if not tid:
+                    continue
+                try:
+                    _mu.team_stats(sp, tid)
+                except Exception:
+                    pass
+                if sp in _tr.SPORTS:
+                    try:
+                        _tr.team(sp, tid, fetch_ok=True)
+                    except Exception:
+                        pass
+            if sp in W.LEAGUE and built < max_builds:
+                try:
+                    st = W.load(sp, str(g.get("id")))
+                    age = None
+                    if st and st.get("generated_at"):
+                        age = time.time() - dt.datetime.fromisoformat(st["generated_at"].rstrip("Z")).replace(
+                            tzinfo=dt.timezone.utc).timestamp()
+                    if st is None or age is None or age > 5400:
+                        W.get(sp, str(g.get("id")), _writeup_ctx, refresh=bool(st), is_posted=_writeup_is_posted)
+                        built += 1
+                        time.sleep(1.5)
+                except Exception as e:
+                    print(f"[gamepage] writeup {sp}/{g.get('id')}: {e}")
+    if built:
+        print(f"[gamepage] built {built} writeups")
+    return built
+
+
+def _gamepage_warmer():
+    time.sleep(240)
+    while True:
+        try:
+            _gamepage_warm_once()
+        except Exception as e:
+            print(f"[gamepage] warm failed: {e}")
+        try:
+            import promo_routes as _pr_mod
+            c = _pr_mod._ladder_cache
+            if c.get("data") is None or time.time() - c.get("t", 0) > 420:
+                _pr_mod.build_ladder(force=True)
+        except Exception as e:
+            print(f"[ladder] warm failed: {e}")
+        time.sleep(600)
+
+
 @app.get("/api/perf/summary")
 def perf_summary():
     """Totals per group from the same rows as the Command Center, so the
@@ -7591,6 +7779,7 @@ def perf_summary():
         g["units"] = round(g["units"], 2)
         g["risk"] = round(g["risk"], 2)
         g["n"] = g["w"] + g["l"]
+        g["graded"] = g["w"] + g["l"] + g["p"]
         g["sports"] = sorted(g["sports"])
     return JSONResponse({"generated": d.get("generated"), "groups": out},
                         headers={"Cache-Control": "public, max-age=300"})
@@ -7606,13 +7795,14 @@ def perf_rows_csv():
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["group", "sport", "market", "date", "odds", "stake_u", "result", "units",
-                "beat_close", "clv", "edge"])
+                "beat_close", "clv", "edge", "prob"])
     mk = {"sp": "spread", "ml": "moneyline", "pr": "prop"}
     for r in d.get("rows", []):
         w.writerow([pops.get(r[0], r[0]), r[1], mk.get(r[2], r[2]), r[3], r[4], r[5],
                     {"W": "win", "L": "loss", "P": "push"}.get(r[6], r[6]), r[7],
                     "" if r[8] is None else ("yes" if r[8] else "no"),
-                    "" if r[9] is None else r[9], "" if r[10] is None else r[10]])
+                    "" if r[9] is None else r[9], "" if r[10] is None else r[10],
+                    "" if len(r) < 12 or r[11] is None else r[11]])
     return Response(content=buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": "attachment; filename=line-logic-graded-results.csv",
                              "Cache-Control": "public, max-age=300"})
@@ -7639,7 +7829,10 @@ def _merge_posted(plays, target, pending_only=False):
                       "stake_u": r.stake_u, "posted_at": r.posted_at.isoformat() + "Z",
                       "fair_odds": (-round(100 * r.prob / (1 - r.prob)) if r.prob >= 0.5
                                     else round(100 * (1 - r.prob) / r.prob)),
-                      "is_play": True})
+                      "is_play": True, "buy_line": r.buy_line,
+                      "buy_price": (r.buy_price if r.buy_price is not None else
+                                    (_ml_buy_to(r.sport, r.kind, r.prob, r.price) if r.kind != "spread" else None)),
+                      "model_line": r.model_line, "caution": r.caution, "lead_min": _play_lead_min(r)})
             if kind == "spread" and isinstance(p.get("ats"), dict) and r.line is not None:
                 p["ats"] = dict(p["ats"], line=r.line, line_str=_fmt_spread(r.line),
                                 cover_prob=round(r.prob, 3))
@@ -11014,6 +11207,9 @@ def _maybe_void_ladder_leg(db, leg, now, stale_days):
     return False
 
 
+_LADDER_FIX = {"done": False, "notes": []}
+
+
 def _settle_ladder():
     """Grade finished ladder legs into the challenge state, using the SAME win/loss
     the pick record uses (PickResult).
@@ -11060,6 +11256,14 @@ def _settle_ladder():
                     if not ref:
                         if not _maybe_void_ladder_leg(db, leg, now, stale_days):
                             continue
+                    elif L._spread_parts(leg.pick):
+                        # a spread leg grades against its spread, not the winner
+                        g = L.grade_spread_leg(db, leg)
+                        if g is None:
+                            if not _maybe_void_ladder_leg(db, leg, now, stale_days):
+                                continue
+                        else:
+                            L.settle_leg(db, leg, g)
                     else:
                         pr = _pr(leg.sport, ref)
                         if not pr or pr.correct is None:
@@ -11070,6 +11274,20 @@ def _settle_ladder():
                 settled.append({"date": str(leg.pick_date)[:10], "rung": leg.rung,
                                 "pick": leg.pick, "result": leg.result})
             db.commit()
+            if not _LADDER_FIX["done"]:
+                _LADDER_FIX["done"] = True
+                try:
+                    _LADDER_FIX["notes"] = L.repair(db)
+                except Exception as _re:
+                    print(f"[ladder] repair failed: {_re}")
+            elif settled:
+                L.replay(db)
+            if settled or _LADDER_FIX["notes"]:
+                try:
+                    import promo_routes as _pr_mod
+                    _pr_mod._ladder_cache["data"] = None
+                except Exception:
+                    pass
             pending = (db.query(LadderLeg)
                          .filter(LadderLeg.settled == False).count())  # noqa: E712
         return {"settled": len(settled), "legs": settled, "still_pending": pending}

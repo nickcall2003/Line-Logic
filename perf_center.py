@@ -16,7 +16,7 @@ browser without mixing groups:
   X  player props      priced, graded prop projections (research only, never part
                        of any record)
 
-Row: [pop, sport, market, date, odds, stake, result, units, beat, clv, edge]
+Row: [pop, sport, market, date, odds, stake, result, units, beat, clv, edge, prob]
   market  sp | ml | pr
   result  W | L | P
   beat    1 / 0 / None   did the number beat the close
@@ -26,6 +26,8 @@ Row: [pop, sport, market, date, odds, stake, result, units, beat, clv, edge]
           sides' closing prices were captured
   edge    posted: model edge %; spreads: model-vs-opener gap in points;
           moneylines: calibrated edge %; props: projection minus line
+  prob    the win/cover probability the pick was made at (calibrated), for the
+          reliability chart; None where it wasn't stored
 """
 from __future__ import annotations
 
@@ -101,9 +103,28 @@ def build(db, posted_result, posted_clv, play_units, is_push):
         rows.append(["P", pp.sport, "sp" if pp.kind == "spread" else "ml", _d(pp.play_date),
                      int(pp.price), float(pp.stake_u), {"win": "W", "loss": "L"}.get(res, "P"),
                      round(u, 2), (None if beat is None else int(bool(beat))), clv,
-                     round(float(pp.edge_pct), 1) if pp.edge_pct is not None else None])
+                     round(float(pp.edge_pct), 1) if pp.edge_pct is not None else None,
+                     round(float(pp.prob), 3) if pp.prob is not None else None])
 
     # ---- S: model spreads (official spread record) -----------------------
+    try:
+        import main as _m
+        import math as _math
+        from models import ATSPlay
+        _cp_logged = {(p.sport, str(p.ref)): float(p.cover_prob) for p in db.query(ATSPlay).all()
+                      if p.cover_prob is not None}
+
+        def _cover_p(r, side, op):
+            k = (r.sport, str(r.ref))
+            if k in _cp_logged:
+                return _cp_logged[k]
+            sig = _m._ATS_SIGMA.get(r.sport, 12.0)
+            ph = 0.5 * (1 + _math.erf(((float(r.model_margin) + float(op)) / sig) / _math.sqrt(2)))
+            raw = ph if side == "home" else 1 - ph
+            return _m._ats_fav_damp(r.sport, side, op, _m._ats_cal(raw, r.sport))
+    except Exception:
+        def _cover_p(r, side, op):
+            return None
     for r, res, side, op in _ats._official_rows(db):
         s = snaps.get((r.sport, str(r.ref)))
         clv = beat = None
@@ -117,8 +138,13 @@ def build(db, posted_result, posted_clv, play_units, is_push):
         except Exception:
             pass
         rr = {"cover": "W", "no": "L"}.get(res, "P")
+        try:
+            cp = _cover_p(r, side, op)
+            cp = round(float(cp), 3) if cp is not None else None
+        except Exception:
+            cp = None
         rows.append(["S", r.sport, "sp", _d(r.settled_date), -110, 1.0, rr,
-                     ATS_WIN if rr == "W" else (-1.0 if rr == "L" else 0.0), beat, clv, gap])
+                     ATS_WIN if rr == "W" else (-1.0 if rr == "L" else 0.0), beat, clv, gap, cp])
 
     # ---- M: model moneylines (the homepage's +EV moneyline record) --------
     locked = {}
@@ -161,9 +187,14 @@ def build(db, posted_result, posted_clv, play_units, is_push):
         if (r.close_odds is not None and abs(r.close_odds) >= 100
                 and float(r.close_odds) != float(r.taken_odds)):
             beat = int(imp < _imp(r.close_odds))
+        cprob = None
+        try:
+            cprob = round(float(_cal(r.sport, prob)), 3) if prob is not None else None
+        except Exception:
+            pass
         ml.append(["M", r.sport, "ml", _d(r.settled_date), int(r.taken_odds), 1.0,
                    "W" if won else "L", round(u, 3), beat, clv,
-                   round(100 * edge, 1) if edge is not None else None])
+                   round(100 * edge, 1) if edge is not None else None, cprob])
     # a sport joins the moneyline record once it has 25 graded reads (as on the homepage)
     cnt = {}
     for x in ml:
@@ -191,7 +222,7 @@ def build(db, posted_result, posted_clv, play_units, is_push):
         except Exception:
             pass
         rows.append(["X", r.sport, "pr", _d(r.settled_date), int(r.odds), 1.0, res,
-                     round(u, 3), beat, clv, edge])
+                     round(u, 3), beat, clv, edge, None])
 
     rows.sort(key=lambda x: x[3] or "")
     return rows
@@ -205,7 +236,7 @@ def payload(db_factory, posted_result, posted_clv, play_units, is_push):
         rows = build(db, posted_result, posted_clv, play_units, is_push)
     data = {
         "generated": dt.datetime.utcnow().isoformat() + "Z",
-        "cols": ["pop", "sport", "market", "date", "odds", "stake", "result", "units", "beat", "clv", "edge"],
+        "cols": ["pop", "sport", "market", "date", "odds", "stake", "result", "units", "beat", "clv", "edge", "prob"],
         "pops": {"P": "Posted plays", "S": "Model spreads", "M": "Model moneylines", "X": "Player props (research)"},
         "rows": rows,
     }

@@ -122,7 +122,33 @@ def track_list(authorization: str | None = Header(None), x_ll_device: str | None
             return {"bets": [], "stats": stats([]), "owner": None}
         rows = (db.query(TrackedBet).filter(TrackedBet.owner == own)
                 .order_by(TrackedBet.created_at.desc()).limit(2000).all())
-        return {"bets": [bet_json(b) for b in rows], "stats": stats(rows),
+        out = [bet_json(b) for b in rows]
+        # Line Logic's own posted play on the same game and market, if there is
+        # one: the bettor sees their number against ours and against the close.
+        try:
+            from models import PostedPlay
+            refs = {(b.sport, str(b.ref)) for b in rows if b.market in ("spread", "moneyline")}
+            if refs:
+                pps = db.query(PostedPlay).filter(PostedPlay.ref.in_([r for _, r in refs])).all()
+                by = {(p.sport, str(p.ref), "spread" if p.kind == "spread" else "moneyline"): p for p in pps}
+                for x in out:
+                    pp = by.get((x["sport"], str(x["ref"]), x["market"]))
+                    if pp is None:
+                        continue
+                    same = pp.side == x["side"]
+                    x["ll"] = {"pick": pp.pick, "price": pp.price, "line": pp.line, "same_side": same,
+                               "stake_u": pp.stake_u}
+                    if same:
+                        if x["market"] == "spread" and pp.line is not None and x["line"] is not None:
+                            x["ll"]["vs_pts"] = round(float(x["line"]) - float(pp.line), 1)
+                        elif x["market"] == "moneyline":
+                            def imp(o):
+                                o = float(o)
+                                return 100 / (o + 100) if o > 0 else -o / (-o + 100)
+                            x["ll"]["vs_pct"] = round(100 * (imp(pp.price) - imp(x["odds"])), 1)
+        except Exception as e:
+            print(f"[track] posted overlay: {e}")
+        return {"bets": out, "stats": stats(rows),
                 "owner": "account" if own.startswith("u:") else "device"}
 
 
