@@ -527,7 +527,7 @@ font-family:var(--body);color:var(--fg)}
       <button type="button" onclick="openPicks('free')">Free Picks</button>
       <button type="button" onclick="openBets()">Bet Tracker</button>
       <button type="button" onclick="openRecord()">Track Record</button>
-      <button type="button" onclick="openHelp()">How it works</button>
+      <button type="button" onclick="openTransparency()">How it works</button>
     </nav>
     <div class="head-right">
       <div class="today-badge" id="today-badge" title="Model record settled today">
@@ -586,7 +586,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-view="atslog">&#127919; ATS Results</div>
           <div class="menu-item" data-view="results">&#128203; Recent Results</div>
           <div class="menu-item" data-view="verify">&#128274; Locked Record</div>
-          <div class="menu-item" data-view="transparency">&#128270; How the model works</div>
+          <div class="menu-item" data-view="transparency">&#128270; How it works</div>
           </div>
 
           <div class="menu-sec menu-gear" onclick="var s=document.getElementById('tools-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#129520; My tools</div>
@@ -6055,7 +6055,7 @@ function openTransparency(){view="transparency";if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
   document.getElementById("main").style.display="";toTop();
   document.getElementById("detail").style.display="none";
-  document.getElementById("sport-tag").textContent="How the model works";
+  document.getElementById("sport-tag").textContent="How it works";
   document.querySelectorAll(".menu-item").forEach(function(it){it.classList.toggle("active",it.dataset.view==="transparency");});
   var _ab=document.getElementById("acc-badge");if(_ab)_ab.style.display="none";
   var _tb=document.getElementById("today-badge");if(_tb)_tb.style.display="none";
@@ -6091,7 +6091,7 @@ function renderTransparency(){
         "<b>Locked before the game.</b> Each play is stamped with the time it was posted and graded at that exact price and stake (quarter-Kelly, 1 unit = 1% of bankroll).",
         "<b>Checked against the close.</b> Every play shows whether it beat the closing line \u2014 the fastest honest signal that an edge is real."]));
   h+=sec("How the probabilities are calibrated","<p>Each sport is tuned against its own graded history, not a guess:</p>"+
-    li(["<b>Spread cover %</b> is shrunk sport by sport by how much the model\u2019s disagreement with the opening line has actually predicted covers (1,000+ graded games). NBA earns the least trust right now, college football and NFL the most.",
+    li(["<b>Spread cover %</b> is shrunk sport by sport by how much the model\u2019s disagreement with the opening line has actually predicted covers (1,000+ graded games). NBA earns the least trust right now, college football and NFL the most. The steps: the model\u2019s projected margin against the posted line gives a raw cover chance (from how widely real margins scatter around the projection); that raw number is then mapped to how often past picks with the same raw number actually covered. Every writeup shows both, e.g. \u201craw 68% \u2192 calibrated 55%\u201d, and a play posts only when the calibrated number clears 52.4% at \u2212110 by the minimum edge.",
         "<b>Moneylines</b> blend toward the market where the market has proven sharper: NHL 60%; UFC keeps the market\u2019s full number and lets the fighter model move it by a weight fitted on 12 years of market prices.",
         "<b>Player props</b> start from the books\u2019 consensus no-vig price and let the projection tilt it \u2014 graded props showed the line itself is the strongest single predictor.",
         "<b>Soccer draws</b> are calibrated to real draw rates by how even a match is (9,215 matches, 7 leagues). The 3-way pick names the likeliest result, a draw included; in 9,215 matches no kind of match drew more than ~29% of the time, so a draw is rarely the single likeliest outcome and calling more draws lowered accuracy. A <b>draw risk</b> tag flags matches where it\u2019s 28%+.",
