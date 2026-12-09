@@ -1348,6 +1348,10 @@ async def lifespan(app: FastAPI):
                     _health_alert()                   # private 14-day CLV check (MODEL_HEALTH_WEBHOOK)
                 except Exception as e:
                     print(f"[health] {e}")
+                try:
+                    _writeups_prebuild()              # today's play writeups, built before tip
+                except Exception as e:
+                    print(f"[writeup] prebuild: {e}")
                 _splits_warm()                        # DK betting splits
                 _track_tick()                         # tracked bets: closing lines + grading
                 _trends_warm()                        # season finals + lines for team trends
@@ -7360,6 +7364,147 @@ def _health_alert():
         print(f"[health] alert failed: {e}")
 
 
+# ---- automated writeups for posted plays (writeups.py) ----------------------
+def _writeup_play(db, sport, ref):
+    from models import PostedPlay
+    pp = (db.query(PostedPlay).filter(PostedPlay.sport == sport, PostedPlay.ref == str(ref),
+                                      PostedPlay.kind != "draw")
+          .order_by(PostedPlay.posted_at.desc()).first())
+    if pp is None:
+        return None, None
+    d = {k: getattr(pp, k, None) for k in ("sport", "ref", "kind", "side", "pick", "match", "line", "price", "prob",
+                                           "edge_pct", "stake_u", "model_line", "buy_line", "buy_price", "caution")}
+    d["posted_at"] = pp.posted_at.isoformat() + "Z" if pp.posted_at else None
+    d["play_date"] = pp.play_date.date().isoformat() if pp.play_date else None
+    return pp, d
+
+
+def _writeup_ctx(sport, ref):
+    """Everything a writeup needs from our side: the posted play, the model's
+    game read, the line history and the reliability tables."""
+    import clv_board
+    from models import OddsSnapshot
+    with SessionLocal() as db:
+        _, play = _writeup_play(db, sport, ref)
+        sn = db.query(OddsSnapshot).filter_by(sport=sport, ref=str(ref)).first()
+        snap = ({k: getattr(sn, k, None) for k in ("open_spread", "last_spread", "ml_home_open", "ml_away_open",
+                                                     "ml_home_last", "ml_away_last")} if sn else None)
+    g = None
+    try:
+        g = team_game(sport, str(ref), date=(play or {}).get("play_date"))
+        if not isinstance(g, dict) or g.get("error"):
+            g = None
+    except Exception as e:
+        print(f"[writeup] model read {sport}/{ref}: {e}")
+    try:
+        rel = clv_board.reliability(SessionLocal)
+    except Exception:
+        rel = None
+    return play, g, snap, rel, SessionLocal
+
+
+def _writeup_result(sport, ref):
+    """Final score + grade line once the game is over (added on top of the
+    frozen writeup, never written into it)."""
+    import writeups as W
+    with SessionLocal() as db:
+        pp, play = _writeup_play(db, sport, ref)
+        if pp is None:
+            return None
+        res = _posted_result(db, pp)
+    if res not in ("win", "loss", "push"):
+        return None
+    try:
+        S = W.parse_summary(W.summary(sport, ref))
+        a, h = S["teams"]["away"], S["teams"]["home"]
+        fin = f"Final: {a['short']} {int(a['score'])}, {h['short']} {int(h['score'])}."
+    except Exception:
+        fin = "Final."
+    u = _play_units(pp, res)
+    return {"result": res, "label": {"win": "WIN", "loss": "LOSS", "push": "PUSH"}[res],
+            "text": f"{fin} {play['pick']} ({'+' if u >= 0 else ''}{u:.2f}u)."}
+
+
+def writeup_payload(sport, ref, refresh=False):
+    import writeups as W
+    d = W.get(sport, str(ref), _writeup_ctx, refresh=refresh)
+    if d is None:
+        return None
+    res = _writeup_result(sport, ref)
+    d = dict(d, result=res)
+    d["html"] = W.render(d, res)
+    return d
+
+
+@app.get("/api/writeup/{sport}/{ref}")
+def writeup_api(sport: str, ref: str, refresh: int = 0):
+    try:
+        d = writeup_payload(sport, ref, refresh=bool(refresh))
+    except Exception as e:
+        print(f"[writeup] {sport}/{ref}: {e}")
+        return JSONResponse({"error": "Couldn't build this writeup right now."}, status_code=200)
+    if d is None:
+        return JSONResponse({"error": "Writeups cover team-sport plays."}, status_code=200)
+    return JSONResponse(d, headers={"Cache-Control": "no-store"})
+
+
+def _writeups_today_rows(day=None):
+    import writeups as W
+    from models import PostedPlay
+    day = day or (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()
+    lo = dt.datetime.combine(day, dt.time())
+    with SessionLocal() as db:
+        pps = (db.query(PostedPlay).filter(PostedPlay.play_date >= lo, PostedPlay.play_date < lo + dt.timedelta(days=1),
+                                           PostedPlay.kind != "draw").order_by(PostedPlay.posted_at).all())
+        rows = [{"sport": pp.sport, "ref": pp.ref, "pick": pp.pick, "match": pp.match, "price": pp.price,
+                 "stake": pp.stake_u, "event_time": pp.event_time} for pp in pps if pp.sport in W.LEAGUE]
+    for r in rows:
+        st = W.load(r["sport"], r["ref"])
+        r["teaser"] = (st or {}).get("teaser")
+        r["start_ct"] = ((st or {}).get("head") or {}).get("start_ct")
+        r["ready"] = bool(st)
+    return rows
+
+
+@app.get("/api/writeups/today")
+def writeups_today(date: str | None = None):
+    day = dt.date.fromisoformat(date) if date else None
+    return JSONResponse({"date": (day or (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()).isoformat(),
+                         "writeups": _writeups_today_rows(day)}, headers={"Cache-Control": "no-store"})
+
+
+_WU_LAST = {"t": 0.0}
+
+
+def _writeups_prebuild():
+    """Every 10 minutes: build or refresh the writeup for each of today's posted
+    plays that hasn't started, so it's stored (and frozen) before tip."""
+    import writeups as W
+    if time.time() - _WU_LAST["t"] < 600:
+        return
+    _WU_LAST["t"] = time.time()
+    done = 0
+    for r in _writeups_today_rows():
+        st = W.load(r["sport"], r["ref"])
+        try:
+            if st:
+                start = dt.datetime.fromisoformat(str(st["head"]["start"]).replace("Z", "").split("+")[0])
+                if dt.datetime.utcnow() >= start:
+                    continue
+                age = time.time() - dt.datetime.fromisoformat(st["generated_at"].rstrip("Z")).replace(
+                    tzinfo=dt.timezone.utc).timestamp()
+                if age < 1500:
+                    continue
+            W.get(r["sport"], r["ref"], _writeup_ctx, refresh=True)
+            done += 1
+        except Exception as e:
+            print(f"[writeup] prebuild {r['sport']}/{r['ref']}: {e}")
+        if done >= 8:
+            break
+    if done:
+        print(f"[writeup] prebuilt {done}")
+
+
 @app.get("/api/perf/summary")
 def perf_summary():
     """Totals per group from the same rows as the Command Center, so the
@@ -7958,7 +8103,7 @@ def _team_writeup(g, sport):
     dog = A if favHome else H
     favp = round((g["prob_home"] if favHome else 1 - g["prob_home"]) * 100)
     margin = abs(g.get("exp_margin") or 0)
-    home_side = "at home" if favHome else "on the road"
+    home_side = "on a neutral site" if g.get("neutral") else ("at home" if favHome else "on the road")
     paras = []
 
     # P1 — the pick, the records, and the raw rating gap (the "spreadsheet")
@@ -8004,6 +8149,8 @@ def _team_writeup(g, sport):
     hc = g.get("home_edge_pts")
     if sport == "nhl":
         p3.append(f"Home ice is worth about {(hc if hc is not None else 0.15):.2f} goals to {H['name']} in the model.")
+    elif g.get("neutral") and (hc is None or abs(hc) < 0.05):
+        p3.append("It's a neutral site, so no home-court edge is applied.")
     else:
         hcpts = hc if hc is not None else _HC_DEFAULT.get(sport, 2.5)
         p3.append(f"{H['name']} get about {abs(hcpts):.1f} points of home-court edge baked in.")
@@ -8887,13 +9034,15 @@ def team_game(sport: str, game_id: str, date: str | None = None):
     if not g:
         return {"error": "not found"}
     g = dict(g)
-    g["analysis"] = _team_analysis(g, sport)
     try:
         from betting import team_lines
         g["lines"] = team_lines(g["prob_home"], g["exp_margin"], sport)
     except Exception as e:
         print(f"[{sport}] lines failed: {e}")
     g = _attach_odds_one(sport, g)
+    # the writeup reads the market line, so it's written after the odds attach
+    # (it used to say "no market spread is posted yet" on priced games)
+    g["analysis"] = _team_analysis(g, sport)
     _attach_depth(sport, g)
     return g
 

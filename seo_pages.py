@@ -31,6 +31,8 @@ DISCORD = "https://discord.gg/WmpF9GdWGE"
 # ---- page catalog -----------------------------------------------------------
 # slug -> config. Predictions + props pages share a builder; track-record is its own.
 import datetime as _dt
+import json
+import re
 
 _SPORTS = {
     "nfl": "NFL",
@@ -698,6 +700,105 @@ def _recap():
                         headers={"Cache-Control": "public, max-age=120"})
 
 
+# ---- game writeups: one public page per posted play -------------------------
+def _slug(x):
+    return re.sub(r"[^a-z0-9]+", "-", str(x or "").lower()).strip("-")
+
+
+def writeup_url(sport, ref, head=None):
+    tail = ""
+    if head:
+        try:
+            day = str(head.get("start") or "")[:10]
+            tail = "/" + _slug(f"{head['away']['short']} vs {head['home']['short']} prediction {day}")
+        except Exception:
+            tail = ""
+    return f"/picks/{sport}/{ref}{tail}"
+
+
+def _writeup_page(sport, ref):
+    import writeups as W
+    from main import writeup_payload
+    d = writeup_payload(sport, ref)
+    if not d:
+        return None
+    hd = d["head"]
+    a, h = hd["away"], hd["home"]
+    day = ""
+    try:
+        day = _dt.datetime.fromisoformat(str(hd["start"]).replace("Z", "+00:00")).astimezone(
+            _dt.timezone(_dt.timedelta(hours=-6))).strftime("%b %-d, %Y")
+    except Exception:
+        pass
+    pk = (d.get("pick") or {}).get("pick")
+    title = f"{a['short']} vs {h['short']} Prediction & Pick — {day} | Line Logic"
+    desc = ((f"Our pick: {pk}. " if pk else "") + (d.get("teaser") or ""))[:300].replace('"', "'")
+    canon = BASE + writeup_url(sport, ref, hd)
+    jsonld = json.dumps({"@context": "https://schema.org", "@type": "Article",
+                         "headline": f"{a['name']} vs {h['name']} prediction and pick, {day}",
+                         "datePublished": d.get("generated_at"), "dateModified": d.get("generated_at"),
+                         "author": {"@type": "Organization", "name": "Line Logic"},
+                         "publisher": {"@type": "Organization", "name": "Line Logic"},
+                         "mainEntityOfPage": canon})
+    body = ("<style>" + W.CSS + "</style>" +
+            '<p class="lede">An automated, data-driven breakdown of a play Line Logic posted before the game: '
+            'what the model sees, where it disagrees with the market, and the case for the other side.</p>' +
+            d["html"] +
+            '<div class="cta" style="margin-top:22px"><a class="btn p" href="/#plays">See today\u2019s plays \u2192</a>'
+            '<a class="btn s" href="/picks">More writeups</a>'
+            '<a class="btn s" href="' + DISCORD + '" rel="nofollow">Get plays in Discord</a></div>')
+    return _shell(title=title, desc=desc, canonical=canon,
+                  h1=f"{a['short']} vs {h['short']} prediction, {day}", body_html=body, jsonld=jsonld,
+                  data_sport=sport, data_scope="writeup")
+
+
+def _picks_index():
+    from main import _writeups_today_rows
+    rows = _writeups_today_rows()
+    items = "".join(
+        f'<li><a href="/picks/{r["sport"]}/{r["ref"]}"><b>{_e(r["match"] or r["pick"])}</b></a>'
+        f'<span> · {r["sport"].upper()} · {_e(r["pick"])}</span>'
+        + (f'<p>{_e(r["teaser"])}</p>' if r.get("teaser") else "") + "</li>"
+        for r in rows)
+    body = ('<p class="lede">Every play we post comes with a full, automated breakdown: team form, stats and '
+            'national ranks, where the model disagrees with the market, and the honest case for the other side.</p>'
+            + (f'<ul class="wu-index">{items}</ul>' if items else
+               '<p class="rempty">No plays posted yet today. They post through the morning, each with its writeup.</p>')
+            + '<style>.wu-index{list-style:none;padding:0;display:flex;flex-direction:column;gap:12px}'
+              '.wu-index li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}'
+              '.wu-index a{color:var(--ink);text-decoration:none}.wu-index span{color:var(--muted);font-size:13px}'
+              '.wu-index p{margin:6px 0 0;color:var(--muted);font-size:13.5px;line-height:1.5}</style>')
+    return _shell(title="Today's Picks & Game Writeups | Line Logic", desc="Automated, data-driven writeups for every play Line Logic posts today.",
+                  canonical=BASE + "/picks", h1="Today's picks, explained", body_html=body,
+                  jsonld=json.dumps({"@context": "https://schema.org", "@type": "CollectionPage", "name": "Today's picks"}),
+                  data_scope="writeups")
+
+
+def _e(x):
+    import html as _hh
+    return _hh.escape(str(x)) if x is not None else ""
+
+
+@router.get("/picks", include_in_schema=False)
+def _picks():
+    return HTMLResponse(content=_picks_index(), headers={"Cache-Control": "public, max-age=120"})
+
+
+@router.get("/picks/{sport}/{ref}", include_in_schema=False)
+@router.get("/picks/{sport}/{ref}/{slug}", include_in_schema=False)
+def _pick_page(sport: str, ref: str, slug: str = ""):
+    try:
+        page = _writeup_page(sport, ref)
+    except Exception as e:
+        print(f"[seo] writeup {sport}/{ref}: {e}")
+        page = None
+    if not page:
+        return HTMLResponse(content=_shell(title="Writeup not available | Line Logic", desc="", canonical=BASE + "/picks",
+                                           h1="This writeup isn't available", body_html='<p class="lede"><a href="/picks">See today\u2019s writeups</a></p>',
+                                           jsonld="{}"), status_code=404)
+    return HTMLResponse(content=page, headers={"Cache-Control": "public, max-age=300"})
+
+
 @router.get("/sitemap.xml", include_in_schema=False)
 def _sitemap():
     urls = [BASE + "/"]
@@ -705,6 +806,15 @@ def _sitemap():
     urls += [f"{BASE}/{s}-player-props" for s in _PROP_SPORTS]
     urls += [BASE + "/weekly-recap", BASE + "/model-track-record",
              BASE + "/how-it-works", BASE + "/portal"]
+    urls.append(BASE + "/picks")
+    try:
+        import writeups as _W
+        from main import _writeups_today_rows
+        for r in _writeups_today_rows():
+            st = _W.load(r["sport"], r["ref"])
+            urls.append(BASE + writeup_url(r["sport"], r["ref"], (st or {}).get("head")))
+    except Exception as e:
+        print(f"[seo] sitemap writeups: {e}")
     body = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
