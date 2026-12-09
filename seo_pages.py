@@ -594,17 +594,17 @@ _RECAP_JS = """<script>
     tu=Math.round(tu*100)/100;
     var sw=sum.w||0, sl=sum.l||0;
     var html='<div class="wsum">'+
-      '<div class="b"><div class="n '+(sw>sl?'pos':(sl>sw?'neg':''))+'">'+sw+'\\u2013'+sl+'</div><div class="k">Last 7 days</div></div>'+
-      '<div class="b"><div class="n '+(hasU?(tu>=0?'pos':'neg'):'')+'">'+(hasU?((tu>=0?'+':'')+tu+'u'):'\\u2014')+'</div><div class="k">Units (7d)</div></div>'+
+      '<div class="b"><div class="n '+(sw>sl?'pos':(sl>sw?'neg':''))+'">'+sw+'\\u2013'+sl+'</div><div class="k">Last 7 slates</div></div>'+
+      '<div class="b"><div class="n '+(hasU?(tu>=0?'pos':'neg'):'')+'">'+(hasU?((tu>=0?'+':'')+tu+'u'):'\\u2014')+'</div><div class="k">Units</div></div>'+
       '</div>';
     if(!days.length){box.innerHTML=html+'<p class="rempty">No graded picks in the last week yet \\u2014 fresh results post here as this week\\u2019s games settle.</p>';return;}
     days.forEach(function(dy){
       var picks=(dy.picks||[]);
       var items=picks.map(function(p){
-        var cls=p.won?'won':'lost', ic=p.won?'\\u2713':'\\u2717';
+        var cls=p.push?'push':(p.won?'won':'lost'), ic=p.push?'\\u2013':(p.won?'\\u2713':'\\u2717');
         var u=(p.units!=null)?(' <span class="pu '+(p.units>=0?'pos':'neg')+'">'+(p.units>=0?'+':'')+p.units+'u</span>'):'';
         var m=p.match?' <span class="pm">'+esc(p.match)+'</span>':'';
-        return '<li class="'+cls+'"><span class="pi">'+ic+'</span><span class="pk">'+esc(p.pick)+'</span>'+m+u+'</li>';
+        return '<li class="'+cls+'"><span class="pi">'+ic+'</span><span class="pk">'+esc(p.pick)+(p.odds!=null?' <span class="pm">'+(p.odds>0?'+':'')+p.odds+'</span>':'')+'</span>'+m+u+'</li>';
       }).join('');
       var du=(dy.units!=null)?((dy.units>=0?'+':'')+dy.units+'u'):'';
       html+='<div class="day"><div class="dh"><span class="dd">'+fmtDay(dy.date)+'</span>'+
@@ -619,16 +619,17 @@ _RECAP_JS = """<script>
 
 
 def _weekly_recap_page():
-    title = "This Week's Model Results — Record & Best Calls | Line Logic"
-    desc = ("Every graded pick from the last 7 days — daily record, units won and the "
-            "best calls, win or lose. Line Logic's honest weekly receipts, updated as "
-            "games settle.")
+    title = "This Week's Results — Every Posted Play, Win or Lose | Line Logic"
+    desc = ("Every play we posted in the last 7 slates, graded at the posted price and "
+            "stake — daily record and units, win or lose. Line Logic's weekly receipts, "
+            "updated as games settle.")
     canon = f"{BASE}/weekly-recap"
-    h1 = "This Week in the Model"
+    h1 = "This Week's Posted Plays"
     qas = [
-        ("How did the model do this week?",
-         "This page lists every graded pick from the last seven days with the daily "
-         "record and units, and it updates automatically as games settle."),
+        ("How did Line Logic do this week?",
+         "This page lists every play we posted over the last seven slates, graded at "
+         "the price and stake it was posted at, with the daily record and units. It "
+         "updates automatically as games settle."),
         ("Do you show the losses too?",
          "Yes — winners and losers are both here. A recap that only showed winners "
          "would be worthless, and honesty is the whole brand."),
@@ -636,8 +637,8 @@ def _weekly_recap_page():
     jsonld = _faq_jsonld(qas)
     body = (
         _RECAP_CSS +
-        '<p class="lede">The honest receipts from the last seven days — every graded pick, '
-        'the daily record and units won or lost. No hiding the misses.</p>'
+        '<p class="lede">The receipts from the last seven slates — every play we posted, graded '
+        'at the price and stake it was posted at, with the daily record and units. No hiding the misses.</p>'
         '<div class="cta">'
         '<a class="btn p" href="/">See today\u2019s board \u2192</a>'
         '<a class="btn s" href="' + DISCORD + '" rel="nofollow">Get picks in Discord</a>'

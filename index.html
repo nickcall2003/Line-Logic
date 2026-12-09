@@ -3934,7 +3934,7 @@ function winRateTrendHTML(res){
   var ordered=days.slice().reverse();        // API returns newest-first
   var cw=0,cl=0,pts=[];
   ordered.forEach(function(d){
-    (d.picks||[]).forEach(function(p){ p.won?cw++:cl++; });
+    (d.picks||[]).forEach(function(p){ if(p.push)return; p.won?cw++:cl++; });
     if(cw+cl>0)pts.push({date:d.date,pct:cw/(cw+cl)*100,n:cw+cl});
   });
   if(pts.length<3)return "";
@@ -3949,7 +3949,7 @@ function winRateTrendHTML(res){
   var y50=H-((50-lo)/(hi-lo))*H;
   var showRef=(y50>=0&&y50<=H);
   return '<div class="chart-card">'+
-    '<div class="chart-h">Free Picks \u00b7 win rate <span>cumulative, last '+pts.length+' days</span></div>'+
+    '<div class="chart-h">Posted plays \u00b7 win rate <span>cumulative, last '+pts.length+' slates</span></div>'+
     '<svg class="wr-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'+
       (showRef?'<line class="wr-ref" x1="0" y1="'+y50.toFixed(1)+'" x2="'+W+'" y2="'+y50.toFixed(1)+'"/>':'')+
       '<polyline class="wr-line" points="'+xy.join(" ")+'"/>'+
@@ -3981,14 +3981,14 @@ function unitsTrendHTML(res){
   var yZero=H-((0-lo)/(hi-lo))*H;                    // break-even line
   var end=pts[pts.length-1].u, up=end>=0;
   return '<div class="chart-card">'+
-    '<div class="chart-h">Units over time <span>cumulative, flat 1u risk</span></div>'+
+    '<div class="chart-h">Posted plays \u00b7 units over time <span>cumulative, at posted stakes</span></div>'+
     '<svg class="wr-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-hidden="true">'+
       '<line class="wr-ref" x1="0" y1="'+yZero.toFixed(1)+'" x2="'+W+'" y2="'+yZero.toFixed(1)+'"/>'+
       '<polyline class="wr-line '+(up?"up":"down")+'" points="'+xy.join(" ")+'"/>'+
     '</svg>'+
     '<div class="wr-meta"><span class="'+(up?"u-pos":"u-neg")+'">'+(up?"+":"")+end.toFixed(2)+'u over '+pts.length+' days</span>'+
       '<span class="wr-key">\u2014 break even</span></div>'+
-    '<div class="chart-foot">Counts only picks with a real taken line, one unit risked each. Tennis counts ATP/WTA/Challenger only \u2014 the same rule as the headline record.</div>'+
+    '<div class="chart-foot">Every posted play, graded at the price and stake it was posted at: the same record as Recent Results and the Discord results channel.</div>'+
     '</div>';
 }
 // CLV as a single honest number, not a daily line. Day-level CLV on a handful
@@ -4003,9 +4003,9 @@ function clvSummaryHTML(res){
   var pct=Math.round(1000*beat/tot)/10;
   var good=pct>=50;
   return '<div class="chart-card clv-card">'+
-    '<div class="chart-h">Free Picks \u00b7 closing line value <span>did we get a better number than the close?</span></div>'+
+    '<div class="chart-h">Posted plays \u00b7 closing line value <span>did we get a better number than the close?</span></div>'+
     '<div class="clv-big '+(good?"pos":"neg")+'">'+pct+'%</div>'+
-    '<div class="clv-sub">beat the closing line on '+beat+' of '+tot+' priced picks</div>'+
+    '<div class="clv-sub">beat the closing line on '+beat+' of '+tot+' posted plays</div>'+
     '<div class="chart-foot">CLV is the strongest evidence a model has real signal \u2014 it shows up in dozens of bets, where win/loss takes hundreds. Above 50% means we\u2019re consistently getting the better side of the number.</div>'+
     '</div>';
 }
@@ -8024,7 +8024,7 @@ function _llHit(path){try{if(navigator.webdriver)return;var b=JSON.stringify({p:
 
 
 </script>
-<script src="/ll-enhance.js?v=37"></script>
+<script src="/ll-enhance.js?v=38"></script>
 <script src="/ll-stocks.js?v=1"></script>
 
 <script id="tdeep-js">

@@ -224,81 +224,64 @@ VALUE_RULES_FROM = dt.datetime(2026, 12, 5)   # Free Picks / Best Bets became va
 
 @router.get("/api/results/recent")
 def recent_results(days: int = 5):
-    """Public: recent graded picks grouped by day \u2014 the honest receipts."""
-    from models import LockedPickSet, PickResult
-    import json
+    """Public: the official record, slate by slate. Every posted play, graded at
+    the line, price and stake it was posted at: the same numbers as Today's
+    Plays and Recent Results on the site.
+
+    The Discord graded channel, the morning results recap, the Track Record
+    charts and the weekly recap page all read this feed. It used to grade the
+    early locked Free Picks set by the straight-up result, so a spread pick
+    could post "Loss" in Discord while the site graded the posted spread a win.
+    Reading the posted plays themselves means none of them can disagree."""
+    from main import _posted_result, _posted_clv, _play_units
+    from models import PostedPlay
     import datetime as _dt
-    cutoff = _dt.datetime.now() - _dt.timedelta(days=days + 2)
+    days = max(1, min(int(days or 5), 90))
+    cutoff = _dt.datetime.now() - _dt.timedelta(days=days + 7)
     by_day = {}
     with SessionLocal() as db:
-        try:
-            rows = db.query(LockedPickSet).filter(
-                LockedPickSet.view == "free", LockedPickSet.pick_date >= cutoff).all()
-        except Exception:
-            rows = []
-        outcomes = {(r.sport, str(r.ref)): r for r in db.query(PickResult).all()}
-
-    def _pick_units(r):
-        """Profit in units for one settled pick, using the SAME rule as
-        /api/accuracy: a valid taken line only, flat 1u risk, and tennis counted
-        only on the three main tours. Keeping the rule identical is the point —
-        a chart drawn from a different rule would quietly contradict the
-        headline record on the same page."""
-        if r.taken_odds is None or abs(r.taken_odds) < 100:
-            return None
-        if r.sport == "tennis" and (r.subcat or "").upper() not in TENNIS_UNIT_TOURS:
-            return None
-        return round(_capped_profit(r.taken_odds, bool(r.correct)), 4)
-
-    def _pick_beat_close(r):
-        """True/False if we can compare the taken line to the close, else None.
-        Mirrors the CLV test in /api/edges/diag."""
-        if r.taken_odds is None or r.close_odds is None:
-            return None
-        if abs(r.taken_odds) < 100 or abs(r.close_odds) < 100:
-            return None
-        if float(r.taken_odds) == float(r.close_odds):
-            return None              # price never moved: no CLV evidence
-        def _imp(o):
-            o = float(o)
-            return (-o) / ((-o) + 100.0) if o < 0 else 100.0 / (o + 100.0)
-        return _imp(float(r.taken_odds)) < _imp(float(r.close_odds))
-
-    for row in rows:
-        try:
-            plist = json.loads(row.payload)
-        except Exception:
-            continue
-        day = str(row.pick_date)[:10]
-        for p in plist:
-            r = outcomes.get((p.get("sport"), str(p.get("id"))))
-            if r is None or r.correct is None:
+        for pp in db.query(PostedPlay).filter(PostedPlay.play_date >= cutoff).all():
+            if pp.kind == "draw":
                 continue
+            res = _posted_result(db, pp)
+            if res not in ("win", "loss", "push"):
+                continue
+            day = str(pp.play_date)[:10]
+            try:
+                _, beat = _posted_clv(db, pp)
+            except Exception:
+                beat = None
             by_day.setdefault(day, []).append({
-                "pick": (p.get("pick") or "").replace(" to win", ""),
-                "prob": round(float(p.get("prob", 0)) * 100),
-                "sport": p.get("sport"), "won": bool(r.correct), "match": p.get("match"),
-                # new: lets the site chart units and CLV over time without
-                # inventing numbers from aggregates
-                "odds": r.taken_odds,
-                "units": _pick_units(r),
-                "beat_close": _pick_beat_close(r)})
+                "key": f"{day}|{pp.sport}|{pp.ref}|{pp.kind}",
+                "pick": pp.pick, "kind": pp.kind, "sport": pp.sport, "match": pp.match,
+                "result": res, "won": res == "win", "push": res == "push",
+                "odds": pp.price, "line": pp.line, "stake": pp.stake_u,
+                "units": round(_play_units(pp, res), 2),
+                "prob": round(100 * pp.prob) if pp.prob is not None else None,
+                "beat_close": beat})
     out = []
     for day in sorted(by_day.keys(), reverse=True)[:days]:
-        picks = sorted(by_day[day], key=lambda x: x["prob"], reverse=True)
-        w = sum(1 for x in picks if x["won"])
-        priced = [x for x in picks if x["units"] is not None]
-        day_u = round(sum(x["units"] for x in priced), 2) if priced else None
+        picks = sorted(by_day[day], key=lambda x: (x["result"] != "win", -(x["units"] or 0)))
+        w = sum(1 for x in picks if x["result"] == "win")
+        l = sum(1 for x in picks if x["result"] == "loss")
+        pu = sum(1 for x in picks if x["result"] == "push")
+        risked = sum(x["stake"] for x in picks if x["result"] != "push")
+        day_u = round(sum(x["units"] for x in picks), 2)
         clv_rows = [x for x in picks if x["beat_close"] is not None]
-        day_clv = (round(100.0 * sum(1 for x in clv_rows if x["beat_close"]) / len(clv_rows), 1)
-                   if clv_rows else None)
-        out.append({"date": day, "w": w, "l": len(picks) - w,
-                    "record": f"{w}-{len(picks)-w}", "picks": picks,
-                    "units": day_u, "priced": len(priced),
-                    "clv_beat_pct": day_clv, "clv_n": len(clv_rows)})
+        out.append({"date": day, "w": w, "l": l, "p": pu,
+                    "record": f"{w}-{l}" + (f"-{pu}" if pu else ""), "picks": picks,
+                    "units": day_u, "priced": len(picks),
+                    "roi_pct": round(100 * day_u / risked, 1) if risked else None,
+                    "clv_beat_pct": (round(100.0 * sum(1 for x in clv_rows if x["beat_close"]) / len(clv_rows), 1)
+                                     if clv_rows else None),
+                    "clv_n": len(clv_rows)})
     tw = sum(d["w"] for d in out)
     tl = sum(d["l"] for d in out)
-    return {"days": out, "summary": {"w": tw, "l": tl, "record": f"{tw}-{tl}"}}
+    tp = sum(d["p"] for d in out)
+    tu = round(sum(d["units"] for d in out), 2)
+    return {"source": "posted_plays", "days": out,
+            "summary": {"w": tw, "l": tl, "p": tp, "record": f"{tw}-{tl}" + (f"-{tp}" if tp else ""),
+                        "units": tu}}
 
 
 @router.get("/api/calibration")

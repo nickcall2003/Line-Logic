@@ -442,7 +442,7 @@
       '<img class="hero-logo" src="/logo.PNG" alt="Line Logic" onerror="this.onerror=null;this.src=\'/icon-180.png\'">'+
       '<div class="hero-h">Model sports predictions.<br>Every pick tracked.</div>'+
       '<div class="hero-p">A calibrated model across MLB, NBA, NFL, NHL, tennis, soccer &amp; college. Graded in public, no deleted losers, no hype.</div>'+
-      (stat?'<div class="hero-stat">Model went <b>'+esc(stat)+'</b> the last 7 days</div>':"")+
+      (stat?'<div class="hero-stat">Posted plays went <b>'+esc(stat)+'</b> over the last 7 slates</div>':"")+
       '<div class="hero-btns"><button class="hero-btn" id="hero-results">See the track record</button>'+
       '<button class="hero-btn hero-alt" id="hero-go">Explore the board</button></div></div>';
     document.body.appendChild(ov);
