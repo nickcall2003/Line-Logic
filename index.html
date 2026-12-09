@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=83">
+<link rel="stylesheet" href="/app.css?v=84">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -1405,13 +1405,94 @@ _trap();
 let _wsRetry=0;
 function connectWS(){const proto=location.protocol==="https:"?"wss":"ws";let ws;
   try{ws=new WebSocket(proto+"://"+location.host+"/ws/live");}catch(e){return;}
-  ws.onopen=()=>{_wsRetry=0;};
-  ws.onclose=()=>{_wsRetry=Math.min(_wsRetry+1,6);setTimeout(connectWS,2000*_wsRetry);};
+  ws.onopen=()=>{_wsRetry=0;window._wsOpen=true;};
+  ws.onclose=()=>{window._wsOpen=false;_wsRetry=Math.min(_wsRetry+1,6);setTimeout(connectWS,2000*_wsRetry);};
   ws.onerror=()=>{try{ws.close();}catch(e){}};
-  ws.onmessage=ev=>{let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}if(msg.type!=="score")return;const m=byId[msg.match_id];if(!m)return;
+  ws.onmessage=ev=>{let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
+    if(msg.type==="tscore"){try{lvApply(msg.sport,msg.games);}catch(e){}return;}
+    if(msg.type!=="score")return;const m=byId[msg.match_id];if(!m)return;
     m.score=msg.score;m.status=msg.score.status;
     if(msg.score.status==="finished"&&m.predicted_winner&&(msg.score.winner==="a"||msg.score.winner==="b"))m.correct=(m.predicted_winner===msg.score.winner);
     if(!detailId&&sport==="tennis"&&view==="sport")keepScroll(render);};}
+// ===== LIVE SCORES (team sports) =====
+// The server watches every live game and pushes each change over the socket
+// ({type:"tscore"}); pages also poll /api/live/scores as a safety net. A score
+// change patches the numbers in place (board card, game page) with a ball that
+// drops onto the scoring side, so nothing waits on a full board reload.
+var _lv={},_lvLastPoll=0,_lvPollBusy=false,_lvReloadT=null;
+var LV_BALL={nba:"\u{1F3C0}",wnba:"\u{1F3C0}",ncaab:"\u{1F3C0}",wncaab:"\u{1F3C0}",nfl:"\u{1F3C8}",ncaaf:"\u{1F3C8}",mlb:"⚾",nhl:"\u{1F3D2}"};
+function lvKey(sp,g){return sp+":"+(g&&g.id!=null?g.id:g);}
+function lvAttr(kind,sp,g){return ' data-live-'+kind+'="'+lvKey(sp,g)+'"';}
+function lvScoreHTML(sp,g){var sa=g.score&&g.score.away!=null?g.score.away:"",sh=g.score&&g.score.home!=null?g.score.home:"";
+  return '<div class="rs lv-rs" data-live="'+lvKey(sp,g)+'"><span class="sc" data-side="away">'+sa+'</span><span class="lv-dash"> - </span><span class="sc" data-side="home">'+sh+'</span></div>';}
+function lvHotHTML(sp,id,max){var sn=_lv[sp+":"+id];var hs=(sn&&sn.hot)||[];if(!hs.length)return "";
+  return hs.slice(0,max||1).map(function(h){var col=(sn[h.side]&&sn[h.side].color)||"var(--clay)";
+    return '<div class="lv-hot" style="--tc:'+col+'">'+(h.headshot?'<img class="lv-hs" src="'+_attr(h.headshot)+'" alt="" loading="lazy" onerror="this.remove()">':'<span class="lv-hs lv-hs0">'+esc2(((h.short||h.player||"?").split(" ").pop()||"?").slice(0,2))+'</span>')+
+      '<div class="lv-hb"><div class="lv-ht"><span class="lv-fire" aria-hidden="true">\u{1F525}</span>'+esc2(h.text)+'</div>'+
+      ((h.ask||h.line_txt||h.extra)?'<div class="lv-ha">'+(h.ask?'<b>'+esc2(h.ask)+'</b>':'')+(h.line_txt?'<span class="lv-line">'+esc2(h.line_txt)+'</span>':'')+(h.extra?'<span>'+esc2(h.extra)+'</span>':'')+'</div>':'')+
+      '</div></div>';}).join("");}
+// the board's copy of a game, by id, or by team abbreviations (feeds with their own ids)
+function lvFind(sp,sn){var g=byId[sp+sn.id];if(g)return g;
+  if(typeof teamGames!=="undefined"&&sport===sp)for(var i=0;i<teamGames.length;i++){var t=teamGames[i];
+    if(t&&t.home&&t.away&&sn.home&&sn.away&&t.home.abbr===sn.home.abbr&&t.away.abbr===sn.away.abbr)return t;}
+  if(typeof teamGame!=="undefined"&&teamGame&&teamGame._sp===sp&&String(teamGame.id)===String(sn.id))return teamGame;
+  return null;}
+// newer live data wins over a board copy that was built a few seconds earlier
+function lvMerge(sp,games){(games||[]).forEach(function(g){var sn=_lv[sp+":"+g.id];if(!sn||!sn.home||!sn.away)return;
+  var bs=(g.score&&((g.score.home||0)+(g.score.away||0)))||0,ls=(sn.home.score||0)+(sn.away.score||0);
+  if(ls<bs)return;
+  g.score=g.score||{};g.score.home=sn.home.score;g.score.away=sn.away.score;if(sn.detail)g.score.detail=sn.detail;
+  if(sn.status==="live"||sn.status==="finished")g.status=sn.status;});}
+function lvBump(span,val,delta,sp,col,reduce){
+  if(reduce){span.textContent=val;span.classList.add("lv-flash");setTimeout(function(){span.classList.remove("lv-flash");},900);return;}
+  var b=document.createElement("i");b.className="lv-ball";b.textContent=LV_BALL[sp]||"⬤";span.appendChild(b);
+  var tag=document.createElement("i");tag.className="lv-plus";tag.textContent="+"+delta;if(col)tag.style.color=col;
+  setTimeout(function(){span.firstChild&&span.firstChild.nodeType===3?span.firstChild.nodeValue=val:span.insertBefore(document.createTextNode(val),span.firstChild);
+    span.classList.add("lv-pop");if(col)span.style.setProperty("--lv-c",col);span.appendChild(tag);},430);
+  setTimeout(function(){b.remove();span.classList.remove("lv-pop");},1300);
+  setTimeout(function(){tag.remove();},1900);}
+function lvApply(sp,games){if(!games||!games.length)return;
+  var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var needBoard=false,needDetail=false;
+  games.forEach(function(sn){
+    var g=lvFind(sp,sn),gid=g?g.id:sn.id,key=sp+":"+gid,prev=_lv[key];
+    _lv[key]=sn;if(String(gid)!==String(sn.id))_lv[sp+":"+sn.id]=sn;
+    if(g&&sn.home&&sn.away){var old=g.status;
+      g.score=g.score||{};
+      var gs=(g.score.home||0)+(g.score.away||0),ns=(sn.home.score||0)+(sn.away.score||0);
+      if(ns>=gs){g.score.home=sn.home.score;g.score.away=sn.away.score;if(sn.detail)g.score.detail=sn.detail;}
+      if((sn.status==="live"||sn.status==="finished")&&old!==sn.status){g.status=sn.status;
+        if(view==="sport"&&sport===sp&&!detailId)needBoard=true;
+        if(detailId&&teamGame&&String(teamGame.id)===String(gid))needDetail=true;}}
+    document.querySelectorAll('[data-live="'+key+'"]').forEach(function(el){
+      ["away","home"].forEach(function(side){var sp_=el.querySelector('.sc[data-side="'+side+'"]');if(!sp_||!sn[side]||sn[side].score==null)return;
+        var cur=parseInt(sp_.firstChild&&sp_.firstChild.nodeType===3?sp_.firstChild.nodeValue:sp_.textContent,10),nv=sn[side].score;
+        if(cur===nv)return;
+        if(prev&&!isNaN(cur)&&nv>cur&&nv-cur<=8)lvBump(sp_,nv,nv-cur,sp,sn[side].color,reduce);
+        else sp_.textContent=nv;});});
+    document.querySelectorAll('[data-live-clock="'+key+'"]').forEach(function(el){var t=sn.detail+(sn.down?" · "+sn.down:"");if(t&&el.textContent!==t)el.textContent=t;});
+    var scored=prev&&prev.home&&prev.away&&sn.last&&sn.last.text&&((sn.home.score||0)+(sn.away.score||0))>((prev.home.score||0)+(prev.away.score||0));
+    if(scored)document.querySelectorAll('[data-live-last="'+key+'"]').forEach(function(el){
+      el.textContent=sn.last.text;el.classList.remove("on");void el.offsetWidth;el.classList.add("on");
+      clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove("on");},7000);});
+    var sig=JSON.stringify((sn.hot||[]).map(function(h){return [h.player,h.value,h.kind];})),psig=prev?JSON.stringify((prev.hot||[]).map(function(h){return [h.player,h.value,h.kind];})):"";
+    if(sig!==psig)document.querySelectorAll('[data-live-hot="'+key+'"]').forEach(function(el){var mx=el.closest("#detail")?2:1;el.innerHTML=lvHotHTML(sp,gid,mx);});
+  });
+  if(needBoard){clearTimeout(_lvReloadT);_lvReloadT=setTimeout(function(){if(view==="sport"&&!detailId&&typeof silentReload==="function")silentReload();},600);}
+  if(needDetail&&teamGame)refreshTeamDetail(teamGame.id,teamGame._sp);}
+// which sport the page is showing live scores for right now
+function lvSportNow(){if(detailId&&typeof teamGame!=="undefined"&&teamGame&&teamGame._sp&&LV_BALL[teamGame._sp])return teamGame._sp;
+  if(detailId&&sport==="mlb")return "mlb";
+  if(view==="sport"&&LV_BALL[sport]&&ymd(selected)===ymd(startOfDay(new Date())))return sport;return null;}
+async function lvPoll(force){var sp=lvSportNow();if(!sp||document.hidden)return;
+  var gap=window._wsOpen?20000:8000;if(!force&&Date.now()-_lvLastPoll<gap)return;
+  if(_lvPollBusy)return;_lvPollBusy=true;_lvLastPoll=Date.now();
+  try{var d=await getJSON("/api/live/scores?sport="+sp);var gs=(d&&d.sports&&d.sports[sp])||{};
+    var arr=Object.keys(gs).map(function(k){return gs[k];});
+    lvApply(sp,arr);      // a game seen for the first time updates quietly; later changes animate
+  }catch(e){}finally{_lvPollBusy=false;}}
+setInterval(function(){lvPoll(false);},4000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)lvPoll(true);});
 // ===== SPORTS STATE =====
 let sport=prefGet("sport","mlb"),teamGames=[],mlbDetailTab="prediction",mlbMatchups=null,mlbInjuries=null,mlbProps=null,mlbBox=null,mlbGame=null,mlbPlays=null;
 let soccerGames=[],soccerLeague="all",soccerLeagues=[],soccerGame=null,soccerDetailTab="prediction",soccerBox=null,soccerProps=null,soccerDetailLeague="all";
@@ -1518,6 +1599,7 @@ async function loadTeam(sp){
     }
   }
   (teamGames||[]).forEach(function(g){calDisplay(sp,g);});
+  try{lvMerge(sp,teamGames);}catch(e){}
   window._lastTeamLoad={sport:sp,date:ymd(selected),count:(teamGames||[]).length};
   for(const k in byId)delete byId[k];
   (teamGames||[]).forEach(g=>byId[sp+g.id]=g);}
@@ -1907,8 +1989,8 @@ function _paintGameCard(el,g){el.classList.add("gcard");
 function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";const ph=Math.round(g.prob_home*100),pa=100-ph;
   const sa=g.score&&g.score.away!=null?g.score.away:"",sh=g.score&&g.score.home!=null?g.score.home:"";
   let mid;
-  if(fin)mid='<div class="mlb-vs"><div class="rs">'+sa+" - "+sh+'</div><div style="font-size:11px">Final</div></div>';
-  else if(live)mid='<div class="mlb-vs"><div class="rs">'+sa+" - "+sh+'</div><div class="inn">'+((g.score&&(g.score.detail||((g.score.state||"")+" "+(g.score.inning||""))))||"Live")+'</div></div>';
+  if(fin)mid='<div class="mlb-vs">'+lvScoreHTML(sport,g)+'<div style="font-size:11px">Final</div></div>';
+  else if(live)mid='<div class="mlb-vs">'+lvScoreHTML(sport,g)+'<div class="inn"'+lvAttr("clock",sport,g)+'>'+((g.score&&(g.score.detail||((g.score.state||"")+" "+(g.score.inning||""))))||"Live")+'</div><div class="lv-last"'+lvAttr("last",sport,g)+'></div></div>';
   else mid='<div class="mlb-vs">@<div style="font-size:11px;color:var(--muted)">'+(g.event_time||(g.score&&g.score.detail)||"TBD")+'</div></div>';
   const winHome=fin&&g.winner==="home",winAway=fin&&g.winner==="away";
   const lc=g.confidence==="low"?'<span class="lowconf">low-confidence</span>':"";
@@ -1935,7 +2017,7 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   else{var _fh=g.prob_home>=0.5,_mk=g.odds?(_fh?g.odds.ml_home:g.odds.ml_away):null,_pp=_fh?g.prob_home:1-g.prob_home,_e=mlPlayEdge(_pp,_mk);
     _chip=(!fin&&g.status!=="live"&&mlIsPlay(sport,_e,_mk))?stakeChipHTML({stake_u:kellyUnits(_pp,_mk)}):'';}   // a stake chip only on a real, postable edge
   return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+(g.neutral?' \u00b7 neutral'+(g.site_edge?' ('+esc2(g.site_edge.side==="home"?g.home.abbr:g.away.abbr)+' crowd +'+g.site_edge.pts+')':''):'')+'</span>'+lc+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
-    '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g)+
+    '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+(live?'<div class="lv-hot-slot"'+lvAttr("hot",sport,g)+'>'+lvHotHTML(sport,g.id,1)+'</div>':'')+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g)+
     '<div style="margin-top:11px">'+predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status)+'</div>'+
     shareRowHTML(gameCardUrl(g,sport),gameShareText(g,sport));}
 function renderTabsTeam(){const liveCount=teamGames.filter(g=>g.status==="live").length;const savedCount=teamGames.filter(g=>isWatched(g.id)).length;const el=document.getElementById("tabs");el.innerHTML="";
@@ -1977,6 +2059,7 @@ function renderTeam(){renderDatebar();renderTabsTeam();try{renderAccuracy();}cat
   // Contextual Discord CTA at the bottom of the board — catches visitors who
   // land straight on a sport (e.g. from /nfl-predictions -> /#nfl).
   try{var _dc=discordCtaHTML();if(_dc){var _dcw=document.createElement("div");_dcw.innerHTML=_dc;if(_dcw.firstChild)list.appendChild(_dcw.firstChild);}}catch(e){}
+  try{if(teamFiltered().some(function(g){return g.status==="live"||gameDue(g);}))lvPoll(true);}catch(e){}
 }
 async function openMLBDetail(id){detailId="mlb"+id;mlbDetailTab="prediction";mlbMatchups=null;mlbInjuries=null;mlbProps=null;mlbBox=null;mlbPlays=null;showView(true);
   document.getElementById("detail").innerHTML='<div class="skel-wrap"><div class="skel-card" style="height:130px"></div><div class="skel-card"></div><div class="skel-card"></div></div>';await refreshMLBDetail(id);
@@ -2170,7 +2253,7 @@ function renderMLBDetail(g){const fin=g.status==="finished",live=g.status==="liv
   const _awayC=(g.away&&g.away.color)||"#c8612f",_homeC=(g.home&&g.home.color)||"#e0a83c";
   const head='<div class="d-head" style="--awayC:'+_awayC+';--homeC:'+_homeC+'"><div class="d-meta"><span class="tier" style="background:#3f7fc4">MLB</span><span class="tourn">'+(g.venue||"")+'</span><span class="status" style="margin-left:auto">'+statTxt+'</span></div>'+
     '<div class="d-logos"><img src="'+(g.away.logo||"")+'" onerror="this.style.visibility=\'hidden\'">'+
-    '<div class="mlb-vs">'+((fin||live)?'<div class="rs">'+g.score.away+" - "+g.score.home+'</div>':"@")+(live?'<div class="inn">'+(g.score.state||"")+" "+(g.score.inning||"")+'</div>':"")+'</div>'+
+    '<div class="mlb-vs">'+((fin||live)?lvScoreHTML("mlb",g):"@")+(live?'<div class="inn"'+lvAttr("clock","mlb",g)+'>'+(g.score.state||"")+" "+(g.score.inning||"")+'</div><div class="lv-last"'+lvAttr("last","mlb",g)+'></div>':"")+'</div>'+
     '<img src="'+(g.home.logo||"")+'" onerror="this.style.visibility=\'hidden\'"></div>'+
     '<div class="proj-line"><span class="pr">'+g.away.abbr+' <b>'+g.exp_runs_away+'</b></span> projected runs <span class="pr"><b>'+g.exp_runs_home+'</b> '+g.home.abbr+'</span></div>'+
     (g.status==="live"?mlbLiveBarHTML(g):dPredBar(g.away.abbr,pa,g.home.abbr,ph))+(g.status==="live"?mlbSituationHTML(g):"")+'</div>';
@@ -2215,10 +2298,11 @@ async function openTeamDetail(id){detailId=sport+id;var _cg=byId[sport+id];teamD
   detailTimer=setInterval(()=>{
     if(detailId!==sp+id)return;
     // only poll while a game is actually live; scheduled/finished games are static
-    const cur=byId[sp+id];
-    if(cur&&cur.status==="live")refreshTeamDetail(id,sp);
+    const cur=byId[sp+id]||(teamGame&&String(teamGame.id)===String(id)?teamGame:null);
+    if(cur&&(cur.status==="live"||gameDue(cur)))refreshTeamDetail(id,sp);
   },10000);}
-async function refreshTeamDetail(id,sp){let g;try{g=await getJSON("/api/"+sp+"/game/"+id+"?date="+ymd(selected));}catch(e){return;}if(detailId!==sp+id||g.error)return;calDisplay(sp,g);teamGame=g;teamGame._sp=sp;
+async function refreshTeamDetail(id,sp){let g;try{g=await getJSON("/api/"+sp+"/game/"+id+"?date="+ymd(selected));}catch(e){return;}if(detailId!==sp+id||g.error)return;calDisplay(sp,g);try{lvMerge(sp,[g]);}catch(e){}teamGame=g;teamGame._sp=sp;
+  if(g.status==="live"||gameDue(g))setTimeout(function(){lvPoll(true);},50);
   // start the Stats and Trends tabs' data now, so they're ready when tapped
   try{if(STATS_SPORTS.indexOf(sp)>=0)loadStats(g,sp);if(TRENDS_SPORTS.indexOf(sp)>=0)loadTrends(g,sp);}catch(e){}
   keepScroll(function(){renderTeamDetail(g,sp);});if(teamDetailTab==="box"&&teamBox&&teamBox!=="loading")loadTeamBox(id,sp,true);if(teamDetailTab==="plays")loadTeamPlays(id,sp,true);}
@@ -2622,15 +2706,16 @@ function teamModelNote(sp){
   return m+tail+" Fair odds are the model\u2019s own; sportsbook prices are labeled with their book. Not betting advice.";}
 function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status==="live";const ph=Math.round(g.prob_home*100),pa=100-ph;
   const sa=g.score&&g.score.away!=null?g.score.away:"",sh=g.score&&g.score.home!=null?g.score.home:"";
-  let statTxt=live?'<span class="live-tag"><span class="pulse"></span>'+((g.score&&g.score.detail)||"Live")+'</span>':fin?"Final":(g.event_time||(g.score&&g.score.detail)||"Scheduled");
+  let statTxt=live?'<span class="live-tag"><span class="pulse"></span><span'+lvAttr("clock",sp,g)+'>'+((g.score&&g.score.detail)||"Live")+'</span></span>':fin?"Final":(g.event_time||(g.score&&g.score.detail)||"Scheduled");
   const _awayC=(g.away&&g.away.color)||"#c8612f",_homeC=(g.home&&g.home.color)||"#e0a83c";
   const head='<div class="d-head" style="--awayC:'+_awayC+';--homeC:'+_homeC+'"><div class="d-meta"><span class="tier" style="background:'+(TIER_COLOR[sp]||"#3f7fc4")+'">'+SPORT_LABEL[sp]+'</span><span class="tourn">'+(g.venue||"")+'</span><span class="status" style="margin-left:auto">'+statTxt+'</span></div>'+
     siteLineHTML(g)+
     '<div class="d-logos"><img src="'+(g.away.logo||"")+'" onerror="this.style.visibility=\'hidden\'">'+
-    '<div class="mlb-vs">'+((fin||live)?'<div class="rs">'+sa+" - "+sh+'</div>':"@")+'</div>'+
+    '<div class="mlb-vs">'+((fin||live)?lvScoreHTML(sp,g):"@")+(live?'<div class="lv-last"'+lvAttr("last",sp,g)+'></div>':'')+'</div>'+
     '<img src="'+(g.home.logo||"")+'" onerror="this.style.visibility=\'hidden\'"></div>'+
     '<div class="d-score"><span>'+g.away.name+(g.away.record?' &middot; '+g.away.record:"")+'</span></div>'+
     '<div class="d-score"><span>'+g.home.name+(g.home.record?' &middot; '+g.home.record:"")+'</span></div>'+
+    (live?'<div class="lv-hot-slot"'+lvAttr("hot",sp,g)+'>'+lvHotHTML(sp,g.id,2)+'</div>':'')+
     heroStatHTML(g,sp)+
     ((g.status==="live"&&sp==="ncaabb")?ncaabbLiveBarHTML(g):(g.status==="live"&&(sp==="nfl"||sp==="ncaaf"))?nflLiveBarHTML(g):(g.status==="live"&&sp==="nba")?nbaLiveBarHTML(g):(g.status==="live"&&sp==="nhl")?nhlLiveBarHTML(g):(g.status==="live"&&sp==="ncaab")?ncaabLiveBarHTML(g):(g.status==="live"&&sp==="wncaab")?wncaabLiveBarHTML(g):g.status==="live"?predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status):dPredBar(g.away.abbr,pa,g.home.abbr,ph))+((g.status==="live"&&(sp==="nfl"||sp==="ncaaf"))?nflFieldHTML(g):(g.status==="live"&&sp==="ncaabb")?mlbSituationHTML(g):"")+'</div>';
   const propsTab=(sp==="nba"||sp==="wnba"||sp==="nfl"||sp==="nhl")?'<button class="d-tab '+(teamDetailTab==="props"?"active":"")+'" onclick="setTeamTab(\'props\')">Props</button>':'';
@@ -8053,7 +8138,7 @@ else{fetch('/api/hit',{method:'POST',body:_bp,keepalive:true});}}}catch(e){}
 setInterval(()=>{
   if(detailId||view!=="sport")return;
   if(ymd(selected)!==ymd(startOfDay(new Date())))return;
-  const anyLive=(sport==="soccer"?soccerGames:isTeam(sport)?teamGames:current).some(g=>g.status==="live");
+  const anyLive=(sport==="soccer"?soccerGames:isTeam(sport)?teamGames:current).some(g=>g.status==="live"||gameDue(g));
   if(anyLive)silentReload();   // was reload(): the loader flash collapsed the page and threw you to the top
 },30000);
 setInterval(loadAccuracy,300000);

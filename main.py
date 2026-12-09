@@ -1430,10 +1430,20 @@ async def lifespan(app: FastAPI):
         build_today(provider)
 
     task = asyncio.create_task(live_engine.run()) if run_bg else None
+    team_task = None
+    if run_bg and os.environ.get("TEAM_LIVE", "1") != "0":
+        try:
+            import team_live
+            team_task = asyncio.create_task(team_live.run(manager.broadcast))
+            print("[team-live] started")
+        except Exception as e:
+            print(f"[team-live] not started: {e}")
     yield
     live_engine.running = False
     if task:
         task.cancel()
+    if team_task:
+        team_task.cancel()
 
 
 
@@ -10911,6 +10921,17 @@ def version():
             "has_debug_return": has_debug_return,
             "uses_JSONResponse": has_jsonresponse,
             "function_line_count": line_count}
+
+
+@app.get("/api/live/scores")
+def live_scores(sport: str = ""):
+    """Live score snapshots for the team sports (score, clock, last play, win
+    probability, players having a big night). Pages poll this when the live
+    socket isn't connected; the socket pushes the same objects as they change."""
+    import team_live
+    sp = sport if sport in team_live.PATHS else None
+    return JSONResponse({"t": time.time(), "sports": team_live.snapshot(sp)},
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/healthz")
