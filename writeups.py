@@ -691,7 +691,7 @@ def build(sport, ref, play, g, snap, rel, db_factory):
                 lead.append(f"On paper, {O['short']} {vb(O, 'is', 'are')} the better team{(', ' + _list(o_bits)) if o_bits else ''}, and the market prices "
                             f"{O['short']} as {_an(f'{abs(line):g}')} {abs(line):g}-point favorite {where}.")
             else:
-                why_fav = " mostly for home court" if (not S["neutral"] and side == "away") else ""
+                why_fav = ", mostly on home court" if (not S["neutral"] and side == "away") else ""
                 lead.append(f"The market makes {O['short']} {_an(f'{abs(line):g}')} {abs(line):g}-point favorite {where}{why_fav}"
                             + (f", though by adjusted efficiency {P['short']} {vb(P, 'is', 'are')} the better team (No. {tvp['net_rank']} to No. {tvo['net_rank']})"
                                if (tvo and tvp and tvp["net"] > tvo["net"]) else "") + ".")
