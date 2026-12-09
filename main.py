@@ -7458,6 +7458,7 @@ def writeup_payload(sport, ref, refresh=False):
     res = _writeup_result(sport, ref)
     d = dict(d, result=res)
     d["html"] = W.render(d, res)
+    d["css"] = W.CSS          # one stylesheet for the site view and the public page
     return d
 
 

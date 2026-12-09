@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=76">
+<link rel="stylesheet" href="/app.css?v=77">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -4330,6 +4330,7 @@ function openWriteup(sport,ref){var list=_wuShell("Writeup");
   list.innerHTML='<div class="wu-top"><a class="wu-back" onclick="openWriteups()">&lsaquo; All writeups</a></div>'+skeletonHTML(3);
   getJSON("/api/writeup/"+sport+"/"+ref).then(function(d){if(view!=="writeup")return;
     if(!d||d.error||!d.html){list.innerHTML='<div class="wu-top"><a class="wu-back" onclick="openWriteups()">&lsaquo; All writeups</a></div><div class="empty">'+esc2((d&&d.error)||"This writeup isn’t available.")+'</div>';return;}
+    if(d.css){var st=document.getElementById("wu-css");if(!st){st=document.createElement("style");st.id="wu-css";document.head.appendChild(st);}if(st.textContent!==d.css)st.textContent=d.css;}
     var share=location.origin+"/picks/"+sport+"/"+ref;
     list.innerHTML='<div class="wu-top"><a class="wu-back" onclick="openWriteups()">&lsaquo; All writeups</a>'+
       '<button class="wu-share" onclick="_wuCopy(\''+share+'\',this)">Copy link</button></div>'+d.html;})
