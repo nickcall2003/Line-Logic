@@ -7526,10 +7526,13 @@ function llaAuto(){
   if(st.later&&now-st.later<(env.mobile?5:14)*864e5)return;
   try{if(sessionStorage.getItem("lla_seen"))return;}catch(e){}
   if(navigator.webdriver)return;
-  setTimeout(function(){
-    if(document.hidden||document.getElementById("lla"))return;
-    if(document.querySelector(".modal.show,.ob-overlay.show,#onboard.show"))return;   // something else is open
-    openAppSheet("auto");},env.mobile?5000:15000);}
+  // never on top of the first-visit welcome card: wait until it's closed, then
+  // give the visitor a little time on the page before asking
+  function go(){if(document.hidden||document.getElementById("lla")||document.getElementById("ll-hero"))return;openAppSheet("auto");}
+  function fire(){
+    if(!document.getElementById("ll-hero"))return go();
+    (function w(){if(document.getElementById("ll-hero"))return setTimeout(w,1500);setTimeout(go,20000);})();}
+  setTimeout(fire,env.mobile?5000:15000);}
 window.addEventListener("appinstalled",function(){_llaSave({installed:Date.now()});_llHit("/e/app-installed");var o=document.getElementById("lla");if(o)renderAppSheet();});
 window.addEventListener("beforeinstallprompt",function(){setTimeout(function(){if(document.getElementById("lla"))renderAppSheet();},0);});
 
