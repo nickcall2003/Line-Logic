@@ -221,7 +221,9 @@ def get_games(date: dt.date, force_live=False):
     events = _fetch(date.strftime("%Y%m%d"))
     bouts = _bouts_from_events(events)
 
-    if not bouts and date >= dt.date.today():
+    # "today" in US time: the server runs on UTC, so from 6 PM Central the
+    # visitor's date is already "yesterday" here and the board went empty
+    if not bouts and date >= dt.date.today() - dt.timedelta(days=1):
         # look ahead ~60 days and surface the soonest card
         rng = f"{date.strftime('%Y%m%d')}-{(date + dt.timedelta(days=60)).strftime('%Y%m%d')}"
         future = _fetch(rng)

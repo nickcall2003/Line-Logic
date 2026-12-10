@@ -8088,7 +8088,7 @@ def og_preview(sport: str, ref: str):
     import writeups as W
     import share_cards
     from fastapi.responses import FileResponse, RedirectResponse
-    if sport not in W.LEAGUE or not re.match(r"^[0-9A-Za-z_-]{1,40}$", ref or ""):
+    if (sport not in W.LEAGUE and sport != "ufc") or not re.match(r"^[0-9A-Za-z_-]{1,40}$", ref or ""):
         return RedirectResponse("/og-image.png")
     st = W.load(sport, ref)
     if st is None:
