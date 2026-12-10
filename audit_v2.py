@@ -17,7 +17,7 @@ for u in ["/picks", "/how-it-works", "/nba-predictions", "/api/writeups/today", 
 ufc = c.get(S + "/api/ufc/games").json()["games"]
 print("ufc times:", sorted(set((g["event_time"], g["is_main"]) for g in ufc)))
 uref = [g for g in ufc if g["is_main"]][0]["id"]
-nhl = c.get(S + "/api/nhl/games").json()["games"]
+_n = c.get(S + "/api/nhl/games").json(); nhl = _n if isinstance(_n, list) else _n["games"]
 for g in nhl[:4]:
     w = c.get(S + f"/api/writeup/nhl/{g['id']}?refresh=1").json()
     print("nhl wu:", g["away"]["short"], "@", g["home"]["short"], "|", (w.get("head") or {}).get("headline"), "|", (w.get("pick") or {}).get("pick"))
