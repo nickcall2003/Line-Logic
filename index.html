@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=84">
+<link rel="stylesheet" href="/app.css?v=85">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -921,6 +921,7 @@ function _atsBox(k){var a=_atsData&&_atsData.by_sport&&_atsData.by_sport[k];
   var a30=(_ats30Data&&_ats30Data.by_sport&&_ats30Data.by_sport[k])||{covers:0,no_covers:0,graded:0};
   var acc=(_accData&&_accData.by_sport&&_accData.by_sport[k])||{};
   return {_ats:true,alltime_wins:a.covers||0,alltime_losses:a.no_covers||0,wins_30d:a30.covers||0,losses_30d:a30.no_covers||0,
+    alltime_pushes:a.pushes||0,pushes_30d:a30.pushes||0,
     units_at:atsUnits(a),units_30d:(a30.graded?atsUnits(a30):null),roi_at:atsRoi(a),roi_30d:(a30.graded?atsRoi(a30):null),
     clv_at_pct:null,today_wins:acc.today_wins,today_losses:acc.today_losses};}   // moneyline CLV says nothing about spread plays
 function boxStat(k){var acc=(_accData&&_accData.by_sport&&_accData.by_sport[k])||null;
@@ -949,35 +950,18 @@ function boxOverall(){var ov=_accData&&_accData.overall;if(!ov)return ov;
   o.roi_30d=(o.units_30d!=null&&p3>0)?Math.round(1000*o.units_30d/p3)/10:ov.roi_30d;
   return o;}
 function renderAccuracy(){
-  // The header box shows the POSTED record (the betting record) wherever it
-  // has one: overall, or the sport being viewed. A sport with no posted plays
-  // shows its labeled model record; a sport with neither falls back to the
-  // overall posted record (no empty box of dashes).
-  var pb=null;
-  if(view==="sport")pb=_postedBox(sport);
-  if(!pb&&!(view==="sport"&&_accData&&boxStat(sport)))pb=_postedBox(null);
-  if(pb){
-    var tb0=document.getElementById("tb-rec"),dy=window._plDay;
-    if(tb0){var tw0=dy?dy.w||0:0,tl0=dy?dy.l||0:0;tb0.textContent=(tw0||tl0)?(tw0+"–"+tl0):"—";tb0.className="tb-rec "+(tw0>tl0?"pos":(tl0>tw0?"neg":""));
-      var tbb=document.getElementById("today-badge");if(tbb)tbb.title="Today’s posted plays, graded so far"+(dy&&dy.pending?" ("+dy.pending+" still to play)":"");}
-    var sp0=document.getElementById("sb-sport");if(sp0)sp0.textContent=pb.lab;
-    var cl0=document.getElementById("sb-clv");
-    if(cl0){if(pb.clv!=null&&pb.clvn>=10){cl0.innerHTML='Beat close <b>'+pb.clv+'%</b>';cl0.title="Share of posted plays whose number beat the closing line";cl0.style.display="";}else cl0.style.display="none";}
-    var gr0=document.getElementById("sb-grid");
-    if(gr0)gr0.innerHTML='<span class="sb-colh first"></span><span class="sb-colh">All-time</span><span class="sb-colh">30d</span>'+
-      '<span class="sb-rowh">Record</span>'+_recCell(pb.aw,pb.al,pb.ap)+_recCell(pb.w30,pb.l30,pb.p30)+
-      '<span class="sb-rowh">Units</span>'+_uCell(pb.au)+_uCell(pb.u30)+
-      '<span class="sb-rowh">ROI</span>'+_rCell(pb.ar)+_rCell(pb.r30);
-    var bd0=document.getElementById("acc-badge");if(bd0){bd0.title=pb.lab+": every play we posted, graded at the posted price and stake. Tap for the full record.";bd0.onclick=function(){openPcc("P",view==="sport"&&pb.lab!=="Posted plays"?{sport:sport}:null);};bd0.style.cursor="pointer";}
-    return;}
+  // The header box shows the model's record: against the spread for the spread
+  // sports, on the moneyline for the rest (NHL, MLB, tennis, soccer, UFC), and
+  // the overall record off the sport pages.
   if(!_accData)return;
   var stat,sportLab;
-  if(view==="sport"){stat=boxStat(sport);sportLab=(SPORT_LABEL[sport]||sport.toUpperCase())+(isAtsSport(sport)&&stat&&stat._ats?" · model ATS":" · model");
+  if(view==="sport"){stat=boxStat(sport);sportLab=(SPORT_LABEL[sport]||sport.toUpperCase())+(isAtsSport(sport)&&stat&&stat._ats?" · ATS":" · ML");
+    if(!stat||!((stat.alltime_wins||0)+(stat.alltime_losses||0))){stat=null;}
     // spread sports: "Today" = today's spread results on this board, same as the Day ATS bubble
     if(stat&&stat._ats){var _c=0,_n=0;
       if(ymd(selected)===ymd(new Date()))(teamGames||[]).forEach(function(g){var r=atsGameResult(g);if(r==="cover"){_c++;_n++;}else if(r==="no")_n++;});
       stat=Object.assign({},stat,{today_wins:_c,today_losses:_n-_c});}}
-  else{stat=boxOverall();sportLab="Overall";}
+  if(!stat){stat=boxOverall();sportLab="Overall";}
   var tb=document.getElementById("tb-rec");
   if(tb){var tw=(stat&&stat.today_wins)||0,tl=(stat&&stat.today_losses)||0;tb.textContent=(tw||tl)?(tw+"–"+tl):"—";tb.className="tb-rec "+(tw>tl?"pos":(tl>tw?"neg":""));}
   var sp=document.getElementById("sb-sport");if(sp)sp.textContent=sportLab;
@@ -994,14 +978,15 @@ function renderAccuracy(){
       var l30=(stat.losses_30d!=null?stat.losses_30d:((stat.picks||0)-(stat.correct||0)));
       grid.innerHTML=
         '<span class="sb-colh first"></span><span class="sb-colh">All-time</span><span class="sb-colh">30d</span>'+
-        '<span class="sb-rowh">Record</span>'+_recCell(aw,al)+_recCell(w30,l30)+
+        '<span class="sb-rowh">Record</span>'+_recCell(aw,al,stat.alltime_pushes)+_recCell(w30,l30,stat.pushes_30d)+
         '<span class="sb-rowh">Units</span>'+_uCell(stat.units_at)+_uCell(stat.units_30d)+
         '<span class="sb-rowh">ROI</span>'+_rCell(stat.roi_at)+_rCell(stat.roi_30d);
     }
   }
   var badge=document.getElementById("acc-badge");
-  if(badge&&stat){badge.title=sportLab+": all-time "+(stat.alltime_wins||0)+"–"+(stat.alltime_losses||0)+", last 30d "+((stat.wins_30d||0))+"–"+((stat.losses_30d||0))+". A model record, not posted plays.";
-    badge.style.cursor="pointer";badge.onclick=function(){openPcc(isAtsSport(sport)?"S":"M",{sport:sport});};}}
+  if(badge&&stat){badge.title=sportLab+": all-time "+(stat.alltime_wins||0)+"–"+(stat.alltime_losses||0)+", last 30d "+((stat.wins_30d||0))+"–"+((stat.losses_30d||0))+". Tap for the full record.";
+    var _bsp=(view==="sport"&&sportLab!=="Overall")?sport:null;
+    badge.style.cursor="pointer";badge.onclick=function(){if(_bsp)openPcc(isAtsSport(_bsp)?"S":"M",{sport:_bsp});else openRecord();};}}
 function filteredMatches(){return current.filter(m=>{
   if(tFilter!==null&&(m.tournament_key||m.tournament)!==tFilter)return false;
   if(tabMode==="live"&&m.status!=="live")return false;return true;});}
@@ -7034,8 +7019,8 @@ function renderHome(){
     // graded on); the rest show straight-up winner picks, labeled as such.
     var a3=isAtsSport(t[0])&&_ats30Data&&_ats30Data.by_sport&&_ats30Data.by_sport[t[0]],am="";
     if(a3&&(a3.covers+a3.no_covers)>0){var ap=Math.round(100*a3.covers/(a3.covers+a3.no_covers));
-      am='<div class="acc-mini" title="Model against the spread, last 30 days (flat 1u at \u2212110 vs the opening line)">'+ap+'%<span>ATS 30d \u00b7 '+a3.covers+'\u2013'+a3.no_covers+(a3.pushes?'\u2013'+a3.pushes:'')+'</span></div>';}
-    else if(a&&a.accuracy!=null)am='<div class="acc-mini" title="Straight-up winner picks on every game, last 30 days. Not a betting record.">'+a.accuracy+'%<span>SU picks 30d'+(a.picks?' \u00b7 '+(a.correct||0)+'\u2013'+(a.picks-(a.correct||0)):'')+'</span></div>';
+      am='<div class="acc-mini" title="Model against the spread, last 30 days (flat 1u at \u2212110 vs the opening line)">'+ap+'%<span>ATS 30d</span><span>'+a3.covers+'\u2013'+a3.no_covers+(a3.pushes?'\u2013'+a3.pushes:'')+'</span></div>';}
+    else if(a&&a.accuracy!=null)am='<div class="acc-mini" title="Model winner picks on every game, last 30 days">'+a.accuracy+'%<span>ML 30d</span>'+(a.picks?'<span>'+(a.correct||0)+'\u2013'+(a.picks-(a.correct||0))+'</span>':'')+'</div>';
     return '<div class="sport-tile" onclick="setSport(\''+t[0]+'\')">'+am+'<span class="emoji">'+t[1]+'</span><div class="nm">'+t[2]+'</div><div class="sub">'+t[3]+'</div></div>';}).join("");
   const ov=_accData&&_accData.overall;
   document.getElementById("home").innerHTML=

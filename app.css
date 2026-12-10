@@ -3042,3 +3042,7 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .lv-line{font-family:"Space Mono",monospace;font-size:11px;color:var(--win)}
 #detail .lv-hot{margin:12px 0 4px}
 @media(prefers-reduced-motion:reduce){.lv-ball,.lv-plus,.lv-fire,.lv-hot{animation:none}.lv-pop{animation:none}}
+/* sport tiles: the 30-day badge sits in its own corner, label and record on separate lines, never over the icon */
+.sport-tile .acc-mini{top:14px;right:14px;max-width:calc(100% - 76px);text-align:right;line-height:1.15}
+.sport-tile .acc-mini span{display:block;white-space:nowrap;font-size:9px;color:var(--muted);letter-spacing:.04em;margin-top:2px}
+.sport-tile .acc-mini span+span{margin-top:1px;color:var(--silver)}
