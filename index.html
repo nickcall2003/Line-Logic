@@ -1500,7 +1500,7 @@ function lvSportNow(){if(detailId&&typeof teamGame!=="undefined"&&teamGame&&team
   if(detailId&&sport==="mlb")return "mlb";
   if(view==="sport"&&LV_BALL[sport]&&ymd(selected)===ymd(startOfDay(new Date())))return sport;return null;}
 function lvSportsNow(){var set={},a=lvSportNow();if(a)set[a]=1;
-  document.querySelectorAll("[data-live-sweat]").forEach(function(el){var pe=el.parentElement;if(el.offsetParent===null&&!(pe&&pe.offsetParent))return;   // an empty slot is display:none until it has something; judge by its cardvar k=(el.getAttribute("data-live-sweat")||"").split(":")[0];if(LV_BALL[k])set[k]=1;});
+  document.querySelectorAll("[data-live-sweat]").forEach(function(el){var pe=el.parentElement;if(el.offsetParent===null&&!(pe&&pe.offsetParent))return;/* an empty slot is display:none until it has something: judge by its card */var k=(el.getAttribute("data-live-sweat")||"").split(":")[0];if(LV_BALL[k])set[k]=1;});
   return Object.keys(set);}
 async function lvPoll(force){var sps=lvSportsNow();if(!sps.length||document.hidden)return;
   var gap=window._wsOpen?20000:8000;if(!force&&Date.now()-_lvLastPoll<gap)return;
