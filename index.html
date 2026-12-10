@@ -1292,8 +1292,11 @@ function applySportsMeta(){
     // A remembered sport can go out of season between visits — someone who last
     // used NFL in January shouldn't return in July to an empty board. If the
     // saved sport is inactive, quietly fall back to the flagship.
-    if(Object.prototype.hasOwnProperty.call(act,sport)&&!act[sport]){
-      var fallback=(act.mlb!==false)?"mlb":(SPORTS_META.find(function(s){return s.active!==false;})||{}).key;
+    // Only for the remembered sport, never one the visitor just opened (a deep link
+    // to /#mlb in December was switched to tennis mid-load and left a dead board).
+    if(!window._sportChosen&&Object.prototype.hasOwnProperty.call(act,sport)&&!act[sport]){
+      var pref=["nba","ncaab","nfl","nhl","ncaaf","mlb","soccer","wncaab","tennis","ufc"];
+      var fallback=pref.find(function(k){return act[k];})||(SPORTS_META.find(function(s){return s.active!==false;})||{}).key;
       if(fallback&&fallback!==sport){sport=fallback;prefSet("sport",fallback);}
     }
     var offBody=document.getElementById("offseason-body"),offTog=document.getElementById("offseason-toggle"),anyOff=false;
@@ -1306,9 +1309,6 @@ function applySportsMeta(){
     if(offTog)offTog.style.display=anyOff?"":"none";
   }catch(e){}
 }
-// apply the defaults now: a deep link (/#ncaab, /#wncaab) opens before /api/sports returns,
-// and without this the board was labeled "Tennis" and Women's CBB rendered as tennis
-try{applySportsMeta();}catch(e){}
 function isTeam(s){return TEAM_SPORTS.indexOf(s)>=0;}
 function officialsHostHTML(sport,gameId){
   return '<div class="officials-block" data-osport="'+sport+'" data-ogid="'+gameId+'"></div>';}
@@ -1556,7 +1556,7 @@ function selectMenu(el){
   else if(el.dataset.view){openPicks(el.dataset.view);}
 }
 let loadToken=0;
-function setSport(s){view="sport";if(typeof _clearViewHash==="function")_clearViewHash();if(s===sport&&document.getElementById("main").style.display!=="none"){toggleMenu(false);return;}
+function setSport(s){view="sport";window._sportChosen=true;if(typeof _clearViewHash==="function")_clearViewHash();if(s===sport&&document.getElementById("main").style.display!=="none"){toggleMenu(false);return;}
   sport=s;prefSet("sport",s);tFilter=null;tabMode="all";if(detailId)closeDetail();
   selected=startOfDay(new Date());   // reset date on tab switch
   document.getElementById("home").classList.remove("show");
@@ -1674,6 +1674,10 @@ function teamDayStats(list){let p=0,c=0;
   if(isAtsSport(sport)){list.forEach(function(g){var r=atsGameResult(g);if(r==="cover"||r==="no"){p++;if(r==="cover")c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0,ats:true};}
   list.forEach(g=>{if(g.winner){p++;const pick=g.prob_home>=0.5?"home":"away";if(pick===g.winner)c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0};}
 const TIER_COLOR={mlb:"#3f7fc4",nba:"#c8612f",nfl:"#4f9d6a",ncaabb:"#7b9e3a",nhl:"#5a6b8c",soccer:"#2f9e6f"};
+// apply the default sports registry now (needs TIER_COLOR and sport above): a deep
+// link (/#ncaab, /#wncaab) opens before /api/sports returns, and without this the
+// board was labeled "Tennis" and Women's CBB rendered as tennis
+try{applySportsMeta();}catch(e){console.warn("[sports] defaults",e);}
 function teamColHTML(side,win){const sp=side.starter||{};
   let sub="";
   if(sport==="mlb")sub='<div class="sp"><b>'+(sp.name||"TBD")+'</b><br>'+(sp.era!=null?sp.era.toFixed(2)+" ERA":"")+'</div>';
