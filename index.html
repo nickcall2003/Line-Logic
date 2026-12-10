@@ -926,7 +926,14 @@ function _atsBox(k){var a=_atsData&&_atsData.by_sport&&_atsData.by_sport[k];
     clv_at_pct:null,today_wins:acc.today_wins,today_losses:acc.today_losses};}   // moneyline CLV says nothing about spread plays
 function boxStat(k){var acc=(_accData&&_accData.by_sport&&_accData.by_sport[k])||null;
   if(isAtsSport(k)){var b=_atsBox(k);if(b)return b;}
-  return acc;}
+  if(acc)return acc;
+  // moneyline sports the 30-day feed doesn't cover (tennis has its own roll-up;
+  // MLB in the off-season): their all-time moneyline record
+  if(k==="tennis"&&_toursData&&_toursData.total_excl_itf){var t=_toursData.total_excl_itf;
+    return {alltime_wins:t.wins||0,alltime_losses:t.losses||0,units_at:t.units,roi_at:t.roi_pct,_no30:true,clv_at_pct:t.clv_beat_pct};}
+  var w=_wagData&&_wagData.by_sport&&_wagData.by_sport[k];
+  if(w&&(w.wins+w.losses)>0)return {alltime_wins:w.wins,alltime_losses:w.losses,units_at:w.units,roi_at:w.roi_pct,_no30:true,clv_at_pct:w.clv_beat_pct};
+  return null;}
 function boxOverall(){var ov=_accData&&_accData.overall;if(!ov)return ov;
   // Start from the server's overall (it covers off-season sports too) and swap
   // each team sport's straight-up figures for its ATS figures.
@@ -974,8 +981,8 @@ function renderAccuracy(){
     if(!stat){grid.innerHTML='<span class="sb-colh first"></span><span class="sb-colh">All-time</span><span class="sb-colh">30d</span><span class="sb-rowh">Record</span><span class="sb-dash">—</span><span class="sb-dash">—</span>';}
     else{
       var aw=stat.alltime_wins||0,al=stat.alltime_losses||0;
-      var w30=(stat.wins_30d!=null?stat.wins_30d:(stat.correct||0));
-      var l30=(stat.losses_30d!=null?stat.losses_30d:((stat.picks||0)-(stat.correct||0)));
+      var w30=stat._no30?null:(stat.wins_30d!=null?stat.wins_30d:(stat.correct||0));
+      var l30=stat._no30?null:(stat.losses_30d!=null?stat.losses_30d:((stat.picks||0)-(stat.correct||0)));
       grid.innerHTML=
         '<span class="sb-colh first"></span><span class="sb-colh">All-time</span><span class="sb-colh">30d</span>'+
         '<span class="sb-rowh">Record</span>'+_recCell(aw,al,stat.alltime_pushes)+_recCell(w30,l30,stat.pushes_30d)+
