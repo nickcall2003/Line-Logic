@@ -1527,7 +1527,7 @@ let teamProps=null,teamBox=null,teamDetailTab="prediction",teamGame=null,teamPla
 var PBP_SPORTS=["nba","wnba","ncaab","wncaab","nfl","ncaaf","nhl"];
 let view="sport";  // "sport" | "free" | "best"
 function selectMenu(el){
-  if(el.dataset.sport){view="sport";setSport(el.dataset.sport);}
+  if(el.dataset.sport){setSport(el.dataset.sport);}
   else if(el.dataset.view==="home"){openHome();}
   else if(el.dataset.view==="getapp"){openAppSheet("menu");return;}
   else if(el.dataset.view==="plays"){openPlays();}
