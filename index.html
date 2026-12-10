@@ -1556,7 +1556,10 @@ function selectMenu(el){
   else if(el.dataset.view){openPicks(el.dataset.view);}
 }
 let loadToken=0;
-function setSport(s){view="sport";window._sportChosen=true;if(typeof _clearViewHash==="function")_clearViewHash();if(s===sport&&document.getElementById("main").style.display!=="none"){toggleMenu(false);return;}
+function setSport(s){var _wasBoard=(view==="sport"&&!detailId);view="sport";window._sportChosen=true;if(typeof _clearViewHash==="function")_clearViewHash();
+  // already on this board: just close the menu. (Before, this also swallowed a tap on the
+  // same sport from Today's Plays, Results or any other page that shares the main panel.)
+  if(_wasBoard&&s===sport&&document.getElementById("main").style.display!=="none"){toggleMenu(false);return;}
   sport=s;prefSet("sport",s);tFilter=null;tabMode="all";if(detailId)closeDetail();
   selected=startOfDay(new Date());   // reset date on tab switch
   document.getElementById("home").classList.remove("show");
@@ -8315,10 +8318,12 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     getJSON("/api/sports").then(function(_sm){if(Array.isArray(_sm)&&_sm.length){SPORTS_META=_sm.map(function(s){return {key:s.key,emoji:s.emoji,label:s.label,blurb:(s.blurb||s.source||""),color:s.color,team:!!s.team,has_props:!!s.has_props,active:(s.active!==false)};});applySportsMeta();if(document.getElementById("home").classList.contains("show"))renderHome();}}).catch(function(){});
     const h=location.hash||"";
     var _SPH={mlb:1,tennis:1,nba:1,golf:1,nfl:1,ncaabb:1,nhl:1,ncaaf:1,ncaab:1,wncaab:1,soccer:1,ufc:1,wnba:1};
-    if(h.length>1&&_SPH[h.slice(1)]){setSport(h.slice(1));}       // first: #mlb, #golf, #tennis used to be caught by #m / #g / #t below
+    // first: #mlb, #golf, #tennis used to be caught by #m / #g / #t below. sport="" so
+    // setSport doesn't skip a deep link to the default sport (MLB) as "already open"
+    if(h.length>1&&_SPH[h.slice(1)]){sport="";setSport(h.slice(1));}
     else if(/^#m\d+$/.test(h)){view="sport";sport="tennis";document.getElementById("home").classList.remove("show");document.getElementById("main").style.display="";toTop();await reload();openDetail(parseInt(h.slice(2)));}
-    else if(/^#game-[a-z]+-[0-9A-Za-z_]+(-[a-z]+)?$/.test(h)){var _gp=h.slice(6).split("-");window._wuWantTab=_gp[2]||null;setSport(_gp[0]);openGameFromPlay(_gp[0],_gp[1]);}
-    else if(/^#g\d+$/.test(h)){setSport("mlb");openMLBDetail(h.slice(2));}
+    else if(/^#game-[a-z]+-[0-9A-Za-z_]+(-[a-z]+)?$/.test(h)){var _gp=h.slice(6).split("-");window._wuWantTab=_gp[2]||null;sport="";setSport(_gp[0]);openGameFromPlay(_gp[0],_gp[1]);}
+    else if(/^#g\d+$/.test(h)){sport="";setSport("mlb");openMLBDetail(h.slice(2));}
     else if(h==="#tracker"){openBets();}
     else if(h.indexOf("#t")===0){openHome();}
     else if(h==="#plays"){openPlays();}
