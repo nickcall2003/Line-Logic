@@ -3046,3 +3046,24 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .sport-tile .acc-mini{top:14px;right:14px;max-width:calc(100% - 76px);text-align:right;line-height:1.15}
 .sport-tile .acc-mini span{display:block;white-space:nowrap;font-size:9px;color:var(--muted);letter-spacing:.04em;margin-top:2px}
 .sport-tile .acc-mini span+span{margin-top:1px;color:var(--silver)}
+
+/* ===== Live play tracker (our posted plays, scored against the live margin) ===== */
+.lv-sw-slot:empty{display:none}
+.lv-sw{margin:10px 0 4px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);display:flex;flex-direction:column;gap:5px}
+.lv-sw.ok{border-color:rgba(95,207,134,.5);background:linear-gradient(100deg,rgba(95,207,134,.12),transparent 70%)}
+.lv-sw.no{border-color:rgba(238,106,84,.45);background:linear-gradient(100deg,rgba(238,106,84,.1),transparent 70%)}
+.lv-sw-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.lv-sw-k{display:inline-flex;align-items:center;gap:5px;font-family:"Space Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.lv-sw-dot{width:7px;height:7px;border-radius:50%;background:var(--loss);animation:lvPulse 1.4s ease-in-out infinite}
+@keyframes lvPulse{0%,100%{opacity:1}50%{opacity:.35}}
+.lv-sw-top b{font-size:14px;color:var(--ink)}
+.lv-sw-mid{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.lv-sw-st{font-family:"Archivo",sans-serif;font-weight:800;font-size:17px;color:var(--ink)}
+.lv-sw.ok .lv-sw-st{color:var(--win)}.lv-sw.no .lv-sw-st{color:var(--loss)}
+.lv-sw-p{font-family:"Space Mono",monospace;font-size:12.5px;font-weight:700;color:var(--silver);white-space:nowrap}
+.lv-sw-bar{height:6px;border-radius:3px;background:var(--panel-3);overflow:hidden}
+.lv-sw-bar i{display:block;height:100%;border-radius:3px;background:var(--clay);transition:width .8s ease}
+.lv-sw.ok .lv-sw-bar i{background:var(--win)}.lv-sw.no .lv-sw-bar i{background:var(--loss)}
+.lv-sw-sc{font-family:"Space Mono",monospace;font-size:11px;color:var(--muted)}
+.mlb-card+.lv-sw-slot .lv-sw-sc{display:none}
+@media(prefers-reduced-motion:reduce){.lv-sw-dot{animation:none}.lv-sw-bar i{transition:none}}

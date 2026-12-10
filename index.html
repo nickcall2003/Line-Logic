@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=85">
+<link rel="stylesheet" href="/app.css?v=86">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -1423,6 +1423,21 @@ function lvHotHTML(sp,id,max){var sn=_lv[sp+":"+id];var hs=(sn&&sn.hot)||[];if(!
       '<div class="lv-hb"><div class="lv-ht"><span class="lv-fire" aria-hidden="true">\u{1F525}</span>'+esc2(h.text)+'</div>'+
       ((h.ask||h.line_txt||h.extra)?'<div class="lv-ha">'+(h.ask?'<b>'+esc2(h.ask)+'</b>':'')+(h.line_txt?'<span class="lv-line">'+esc2(h.line_txt)+'</span>':'')+(h.extra?'<span>'+esc2(h.extra)+'</span>':'')+'</div>':'')+
       '</div></div>';}).join("");}
+// Our posted plays on a live game, scored against the live margin by the server.
+function lvSweatHTML(sp,id,kind,side){var sn=_lv[sp+":"+id];var ps=(sn&&sn.plays)||[];
+  if(kind)ps=ps.filter(function(q){return q.kind===kind&&(!side||q.side===side);});
+  if(!ps.length)return "";
+  var ab=function(sd){return (sn[sd]&&sn[sd].abbr)||sd.toUpperCase();};
+  var score='<span class="lv-sw-sc">'+esc2(ab("away"))+' '+(sn.away?sn.away.score:"")+' \u00b7 '+esc2(ab("home"))+' '+(sn.home?sn.home.score:"")+(sn.state==="in"&&sn.detail?' \u00b7 '+esc2(sn.detail):'')+'</span>';
+  return ps.map(function(q){var sp_=q.kind==="spread",by=q.by%1?q.by.toFixed(1):String(q.by);
+    var txt={covering:"Covering by "+by,behind:"Needs "+by+" more",even:"On the number",leading:"Leading by "+by,trailing:"Trailing by "+by,tied:"Tied",
+      covered:"Covered by "+by,lost:sp_?"Missed by "+by:"Lost by "+by,push:"Push: stake back",won:"Won by "+by}[q.state]||"";
+    var good=["covering","leading","covered","won"].indexOf(q.state)>=0,bad=["behind","trailing","lost"].indexOf(q.state)>=0;
+    var pc=Math.round(q.p*100);
+    return '<div class="lv-sw '+(good?"ok":bad?"no":"even")+(q.final?" fin":"")+'">'+
+      '<div class="lv-sw-top"><span class="lv-sw-k">'+(q.final?"Final \u00b7 our play":'<i class="lv-sw-dot"></i>Live \u00b7 our play')+'</span><b>'+esc2(q.pick)+'</b></div>'+
+      '<div class="lv-sw-mid"><span class="lv-sw-st">'+txt+'</span>'+(q.final?'':'<span class="lv-sw-p">'+pc+'% to '+(sp_?"cover":"win")+'</span>')+'</div>'+
+      (q.final?'':'<div class="lv-sw-bar"><i style="width:'+pc+'%"></i></div>')+score+'</div>';}).join("");}
 // the board's copy of a game, by id, or by team abbreviations (feeds with their own ids)
 function lvFind(sp,sn){var g=byId[sp+sn.id];if(g)return g;
   if(typeof teamGames!=="undefined"&&sport===sp)for(var i=0;i<teamGames.length;i++){var t=teamGames[i];
@@ -1467,6 +1482,9 @@ function lvApply(sp,games){if(!games||!games.length)return;
     if(scored)document.querySelectorAll('[data-live-last="'+key+'"]').forEach(function(el){
       el.textContent=sn.last.text;el.classList.remove("on");void el.offsetWidth;el.classList.add("on");
       clearTimeout(el._t);el._t=setTimeout(function(){el.classList.remove("on");},7000);});
+    var swg=JSON.stringify([sn.plays||[],sn.home&&sn.home.score,sn.away&&sn.away.score,sn.detail]),pswg=prev?JSON.stringify([prev.plays||[],prev.home&&prev.home.score,prev.away&&prev.away.score,prev.detail]):"";
+    if(swg!==pswg||!prev)document.querySelectorAll('[data-live-sweat="'+key+'"],[data-live-sweat="'+sp+':'+sn.id+'"]').forEach(function(el){
+      el.innerHTML=lvSweatHTML(sp,sn.id,el.getAttribute("data-sw-kind"),el.getAttribute("data-sw-side"));});
     var sig=JSON.stringify((sn.hot||[]).map(function(h){return [h.player,h.value,h.kind];})),psig=prev?JSON.stringify((prev.hot||[]).map(function(h){return [h.player,h.value,h.kind];})):"";
     if(sig!==psig)document.querySelectorAll('[data-live-hot="'+key+'"]').forEach(function(el){var mx=el.closest("#detail")?2:1;el.innerHTML=lvHotHTML(sp,gid,mx);});
   });
@@ -1476,12 +1494,15 @@ function lvApply(sp,games){if(!games||!games.length)return;
 function lvSportNow(){if(detailId&&typeof teamGame!=="undefined"&&teamGame&&teamGame._sp&&LV_BALL[teamGame._sp])return teamGame._sp;
   if(detailId&&sport==="mlb")return "mlb";
   if(view==="sport"&&LV_BALL[sport]&&ymd(selected)===ymd(startOfDay(new Date())))return sport;return null;}
-async function lvPoll(force){var sp=lvSportNow();if(!sp||document.hidden)return;
+function lvSportsNow(){var set={},a=lvSportNow();if(a)set[a]=1;
+  document.querySelectorAll("[data-live-sweat]").forEach(function(el){if(el.offsetParent===null)return;var k=(el.getAttribute("data-live-sweat")||"").split(":")[0];if(LV_BALL[k])set[k]=1;});
+  return Object.keys(set);}
+async function lvPoll(force){var sps=lvSportsNow();if(!sps.length||document.hidden)return;
   var gap=window._wsOpen?20000:8000;if(!force&&Date.now()-_lvLastPoll<gap)return;
   if(_lvPollBusy)return;_lvPollBusy=true;_lvLastPoll=Date.now();
-  try{var d=await getJSON("/api/live/scores?sport="+sp);var gs=(d&&d.sports&&d.sports[sp])||{};
-    var arr=Object.keys(gs).map(function(k){return gs[k];});
-    lvApply(sp,arr);      // a game seen for the first time updates quietly; later changes animate
+  try{var d=await getJSON("/api/live/scores"+(sps.length===1?"?sport="+sps[0]:""));
+    sps.forEach(function(sp){var gs=(d&&d.sports&&d.sports[sp])||{};
+      lvApply(sp,Object.keys(gs).map(function(k){return gs[k];}));});   // first sighting updates quietly; later changes animate
   }catch(e){}finally{_lvPollBusy=false;}}
 setInterval(function(){lvPoll(false);},4000);
 document.addEventListener("visibilitychange",function(){if(!document.hidden)lvPoll(true);});
@@ -2009,7 +2030,9 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   else{var _fh=g.prob_home>=0.5,_mk=g.odds?(_fh?g.odds.ml_home:g.odds.ml_away):null,_pp=_fh?g.prob_home:1-g.prob_home,_e=mlPlayEdge(_pp,_mk);
     _chip=(!fin&&g.status!=="live"&&mlIsPlay(sport,_e,_mk))?stakeChipHTML({stake_u:kellyUnits(_pp,_mk)}):'';}   // a stake chip only on a real, postable edge
   return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+(g.neutral?' \u00b7 neutral'+(g.site_edge?' ('+esc2(g.site_edge.side==="home"?g.home.abbr:g.away.abbr)+' crowd +'+g.site_edge.pts+')':''):'')+'</span>'+lc+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
-    '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+(live?'<div class="lv-hot-slot"'+lvAttr("hot",sport,g)+'>'+lvHotHTML(sport,g.id,1)+'</div>':'')+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g)+
+    '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+
+    ((live||fin)?'<div class="lv-sw-slot"'+lvAttr("sweat",sport,g)+'>'+lvSweatHTML(sport,g.id)+'</div>':'')+
+    (live?'<div class="lv-hot-slot"'+lvAttr("hot",sport,g)+'>'+lvHotHTML(sport,g.id,1)+'</div>':'')+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g)+
     '<div style="margin-top:11px">'+predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status)+'</div>'+
     shareRowHTML(gameCardUrl(g,sport),gameShareText(g,sport));}
 function renderTabsTeam(){const liveCount=teamGames.filter(g=>g.status==="live").length;const savedCount=teamGames.filter(g=>isWatched(g.id)).length;const el=document.getElementById("tabs");el.innerHTML="";
@@ -2707,6 +2730,7 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
     '<img src="'+(g.home.logo||"")+'" onerror="this.style.visibility=\'hidden\'"></div>'+
     '<div class="d-score"><span>'+g.away.name+(g.away.record?' &middot; '+g.away.record:"")+'</span></div>'+
     '<div class="d-score"><span>'+g.home.name+(g.home.record?' &middot; '+g.home.record:"")+'</span></div>'+
+    ((live||fin)?'<div class="lv-sw-slot"'+lvAttr("sweat",sp,g)+'>'+lvSweatHTML(sp,g.id)+'</div>':'')+
     (live?'<div class="lv-hot-slot"'+lvAttr("hot",sp,g)+'>'+lvHotHTML(sp,g.id,2)+'</div>':'')+
     heroStatHTML(g,sp)+
     ((g.status==="live"&&sp==="ncaabb")?ncaabbLiveBarHTML(g):(g.status==="live"&&(sp==="nfl"||sp==="ncaaf"))?nflLiveBarHTML(g):(g.status==="live"&&sp==="nba")?nbaLiveBarHTML(g):(g.status==="live"&&sp==="nhl")?nhlLiveBarHTML(g):(g.status==="live"&&sp==="ncaab")?ncaabLiveBarHTML(g):(g.status==="live"&&sp==="wncaab")?wncaabLiveBarHTML(g):g.status==="live"?predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status):dPredBar(g.away.abbr,pa,g.home.abbr,ph))+((g.status==="live"&&(sp==="nfl"||sp==="ncaaf"))?nflFieldHTML(g):(g.status==="live"&&sp==="ncaabb")?mlbSituationHTML(g):"")+'</div>';
@@ -6014,6 +6038,7 @@ function _plCard(p,bank){
       '<span class="pl-badge '+cls+'">'+badge+(units?' '+units:'')+'</span></div>'+
     '<div class="pl-pick">'+esc2(p.pick)+' <span class="pl-price">'+fmtOdds(p.price)+'</span></div>'+
     '<a class="pl-match pl-go" onclick="openGameFromPlay(\''+_attr(p.sport)+'\',\''+_attr(p.ref)+'\')">'+esc2(p.match||"")+(p.event_time?' \u00b7 '+esc2(p.event_time):'')+' <span>Game page &rsaquo;</span></a>'+
+    ((LV_BALL[p.sport]&&p.kind!=="draw")?'<div class="lv-sw-slot" data-live-sweat="'+_attr(p.sport)+':'+_attr(p.ref)+'" data-sw-kind="'+_attr(p.kind)+'" data-sw-side="'+_attr(p.side||"")+'">'+lvSweatHTML(p.sport,p.ref,p.kind,p.side)+'</div>':'')+
     '<div class="pl-nums">'+
       '<span title="Model probability minus the price\u2019s implied probability, in percentage points"><em>Edge</em> +'+p.edge_pct+' pts</span>'+
       '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':p.kind==="draw"?' draw':'')+'</span>'+
@@ -7825,6 +7850,7 @@ function pickCardHTML(p,isFree){
     '<div class="pick-name">'+kindChip+p.pick+'</div>'+
     '<div class="pick-match">'+p.match+(p.tournament?" \u00b7 "+p.tournament:"")+(p.event_time?" \u00b7 "+p.event_time:"")+'</div>'+
     mlNote+oddsLine+
+    ((p.posted_at&&LV_BALL[p.sport]&&p.id&&p.kind!=="draw")?'<div class="lv-sw-slot" data-live-sweat="'+_attr(p.sport)+':'+_attr(p.id)+'" data-sw-kind="'+_attr(p.kind==="spread"?"spread":"moneyline")+'">'+lvSweatHTML(p.sport,p.id,p.kind==="spread"?"spread":"moneyline")+'</div>':'')+
     ((p.posted_at&&!p.result&&(p.buy_line!=null||p.buy_price!=null))?'<div class="pick-buy">'+llIcon("target")+'<span>Playable to <b>'+(p.kind==="spread"&&p.buy_line!=null?_lineTxt(p.buy_line)+' (\u2212110)':(Math.abs(p.buy_price)===100?'EVEN':fmtOdds(p.buy_price)))+'</b>'+
       (p.kind==="spread"&&p.model_line!=null?' \u00b7 model line '+_lineTxt(p.model_line):'')+'<em>Past this number the edge is gone: pass.</em></span></div>':'')+
     '<div class="pick-reason">'+(p.reason||"")+'</div>'+lineMoveHTML(p)+premiumBlock+

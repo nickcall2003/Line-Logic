@@ -340,6 +340,103 @@ def _props_for(sport, gid):
     return out
 
 
+# ---- live play tracker: how each posted play stands right now ----------------
+_POSTED: dict = {}         # sport -> (ts, {ref: [play dicts]})
+SIGMA = {"nba": 12.0, "wnba": 11.0, "ncaab": 11.0, "wncaab": 11.0, "nfl": 13.5, "ncaaf": 16.0, "nhl": 2.3, "mlb": 4.4}
+
+
+def _posted_for(sport):
+    hit = _POSTED.get(sport)
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    out = {}
+    try:
+        from db import SessionLocal
+        from models import PostedPlay
+        d0 = dt.datetime.combine(_ct_today() - dt.timedelta(days=1), dt.time.min)
+        with SessionLocal() as db:
+            for pp in db.query(PostedPlay).filter(PostedPlay.sport == sport, PostedPlay.play_date >= d0).all():
+                if pp.kind not in ("spread", "moneyline") or pp.side not in ("home", "away"):
+                    continue
+                out.setdefault(str(pp.ref), []).append({
+                    "id": pp.id, "pick": pp.pick, "side": pp.side, "kind": pp.kind, "line": pp.line, "price": pp.price,
+                    "prob": pp.prob, "model_line": pp.model_line, "stake": pp.stake_u})
+    except Exception as e:
+        print(f"[team-live] posted lookup {sport}: {e}")
+    _POSTED[sport] = (time.time(), out)
+    return out
+
+
+def _phi(x):
+    import math
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def _phi_inv(p):
+    # Acklam-free bisection: plenty for 0.01..0.99
+    lo, hi = -6.0, 6.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if _phi(mid) < p:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def _remaining(sport, snap):
+    """Share of regulation still to play (0..1)."""
+    if sport == "mlb":
+        inn = int(snap.get("period") or 1)
+        det = str(snap.get("detail") or "").lower()
+        half = 0.5 if det.startswith("bot") or det.startswith("mid") else (1.0 if det.startswith("end") else 0.0)
+        return max(0.0, (9 - (inn - 1) - half) / 9)
+    pr = _progress(sport, snap.get("period"), snap.get("clock"))
+    return 0.0 if pr is None else max(0.0, 1 - pr)
+
+
+def _sweat(sport, snap, plays):
+    """Each posted play on this game, scored against the live margin: covering /
+    leading or not, by how much, and the chance it cashes from here (a normal
+    model of the remaining margin, centred on the model's pregame margin scaled
+    to the time left)."""
+    out = []
+    h, a = (snap.get("home") or {}).get("score"), (snap.get("away") or {}).get("score")
+    if h is None or a is None:
+        return out
+    final = snap.get("state") == "post"
+    for p in plays:
+        m = (h - a) if p["side"] == "home" else (a - h)
+        sig = SIGMA.get(sport, 12.0)
+        if p["kind"] == "spread" and p.get("model_line") is not None:
+            exp_full = -float(p["model_line"])
+        else:
+            try:
+                q = float(p.get("prob") or 0.5)
+                exp_full = sig * _phi_inv(min(0.99, max(0.01, q))) - (float(p["line"]) if (p["kind"] == "spread" and p.get("line") is not None) else 0.0)
+            except Exception:
+                exp_full = 0.0
+        need = float(p["line"]) if (p["kind"] == "spread" and p.get("line") is not None) else 0.0
+        cur = m + need                      # > 0 covering / winning
+        r = 0.0 if final else _remaining(sport, snap)
+        if final or r <= 0.001:
+            pr = 1.0 if cur > 0 else (0.5 if cur == 0 else 0.0)
+        else:
+            pr = _phi((cur + exp_full * r) / (sig * (r ** 0.5)))
+            if p["kind"] != "spread" and snap.get("wp") is not None and sport in ("nba", "ncaab", "wnba", "wncaab", "nfl", "ncaaf"):
+                w = float(snap["wp"])
+                pr = w if p["side"] == "home" else 1 - w          # ESPN's live win probability for straight-up plays
+        sp_ = p["kind"] == "spread"
+        if final:
+            st = ("covered" if cur > 0 else "push" if cur == 0 else "lost") if sp_ else ("won" if cur > 0 else "lost")
+        else:
+            st = ("covering" if cur > 0 else "even" if cur == 0 else "behind") if sp_ else ("leading" if m > 0 else "tied" if m == 0 else "trailing")
+        out.append({"id": p["id"], "pick": p["pick"], "kind": p["kind"], "side": p["side"], "line": p.get("line"),
+                    "price": p.get("price"), "stake": p.get("stake"), "state": st, "by": round(abs(cur), 1), "lead": m,
+                    "p": round(pr, 3), "final": final})
+    return out
+
+
 def public(snap):
     return {k: v for k, v in snap.items() if not k.startswith("_")}
 
@@ -369,8 +466,13 @@ async def _tick(client, sport, broadcast):
         if sn["state"] == "in":
             props = await loop.run_in_executor(None, _props_for, sport, gid)
         sn["hot"] = _heat(sport, sn, sn.get("_lead") or {}, props)
+        if sn["state"] in ("in", "post"):
+            mine = (await loop.run_in_executor(None, _posted_for, sport)).get(gid)
+            if mine:
+                sn["plays"] = _sweat(sport, sn, mine)
         key = lambda x: (x.get("state"), (x.get("home") or {}).get("score"), (x.get("away") or {}).get("score"),
-                         x.get("detail"), x.get("down"), str(x.get("mlb")), tuple((h["player"], h["value"]) for h in x.get("hot") or []))
+                         x.get("detail"), x.get("down"), str(x.get("mlb")), tuple((h["player"], h["value"]) for h in x.get("hot") or []),
+                         tuple((q["state"], q["by"], round(q["p"], 2)) for q in x.get("plays") or []))
         if old is None or key(old) != key(sn):
             _VER[0] += 1
             sn["v"] = _VER[0]
