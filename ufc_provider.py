@@ -167,7 +167,9 @@ def _build_bout(comp, event, idx, total):
         "weight_class": _weight_class(comp),
         "is_main": _is_main(comp, idx, total, event, (h.get("name"), a.get("name"))),
         "status": status,
-        "event_time": E._ct_time(event.get("date", "")),
+        # this bout's segment start (prelims ~4 PM CT, main card ~8 PM CT on a
+        # Saturday card), not the card's first bout: the board showed every fight at 4 PM
+        "event_time": E._ct_time(comp.get("date") or event.get("date", "")),
         "kickoff_iso": event.get("date", ""),     # card start: the posting cutoff for every bout
         "bout_iso": comp.get("date") or event.get("date", ""),   # this bout's segment (prelims / main card)
         "home": h, "away": a,

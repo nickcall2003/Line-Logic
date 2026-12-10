@@ -63,6 +63,10 @@
     var pf={};try{pf=await j("/api/stocks/portfolio");}catch(e){}
     var eqUp=(pf.return_pct||0)>=0,vs=(pf.vs_spy_pct!=null)?pf.vs_spy_pct:null;
     var eqSeries=(pf.equity||[]).map(function(e){return e.value;});
+    // one-tick glitches (a quote missing for one snapshot) drew spikes to the floor:
+    // drop any point more than 1% off both of its neighbours
+    eqSeries=eqSeries.filter(function(v,i,a){if(!(v>0))return false;if(i===0||i===a.length-1)return true;
+      var p=a[i-1],n=a[i+1];return !(p>0&&n>0&&Math.abs(v-p)/p>0.01&&Math.abs(v-n)/n>0.01);});
     var h='<div class="sk-pf"><div class="sk-pf-k">Paper portfolio \u00b7 model (not real money)</div>'+
       '<div class="sk-pf-v">'+money(pf.value||100000)+'</div>'+
       '<div class="sk-pf-sub"><span class="'+(eqUp?"up":"dn")+'">'+pct(pf.return_pct)+'</span>'+(vs!=null?' <span class="sk-vs '+(vs>=0?"up":"dn")+'">'+pct(vs)+' vs SPY</span>':"")+'</div>'+

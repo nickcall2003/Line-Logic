@@ -1306,6 +1306,9 @@ function applySportsMeta(){
     if(offTog)offTog.style.display=anyOff?"":"none";
   }catch(e){}
 }
+// apply the defaults now: a deep link (/#ncaab, /#wncaab) opens before /api/sports returns,
+// and without this the board was labeled "Tennis" and Women's CBB rendered as tennis
+try{applySportsMeta();}catch(e){}
 function isTeam(s){return TEAM_SPORTS.indexOf(s)>=0;}
 function officialsHostHTML(sport,gameId){
   return '<div class="officials-block" data-osport="'+sport+'" data-ogid="'+gameId+'"></div>';}
@@ -3255,7 +3258,9 @@ function renderUFCDetail(g){
       '<div class="tale-head"><span class="th-a">'+(F[0].name||"")+'</span><span></span><span class="th-h">'+(F[1].name||"")+'</span></div>'+body+bars+why+'</div>';
   }
   setDetailHTML('<button class="back" onclick="goBack()">\u2039 Back to card</button>'+
-    '<div class="detail-wrap">'+head+fighters+heroStatHTML(g,'ufc')+ufcBarHTML(g)+verdictBadgeHTML(g,'ufc')+edge+'<div id="bc-mount">'+betCenterHTML(g,"ufc")+'</div>'+reason+tale+rest+'</div>');
+    '<div class="detail-wrap">'+head+fighters+heroStatHTML(g,'ufc')+ufcBarHTML(g)+verdictBadgeHTML(g,'ufc')+
+    (g.status!=="final"?'<button class="pl-wu" style="margin-top:12px" onclick="openWriteup(\'ufc\',\''+g.id+'\')"><span class="pl-wu-lg">'+llIcon("news")+'</span><span class="pl-wu-t"><em>The fight writeup</em><b>Tale of the tape, what the model weighs, the price and the risks</b></span><span class="pl-wu-go">&rsaquo;</span></button>':'')+
+    edge+'<div id="bc-mount">'+betCenterHTML(g,"ufc")+'</div>'+reason+tale+rest+'</div>');
   setTimeout(function(){try{loadBetCenter(g,"ufc");}catch(e){}},40);
 }
 async function loadSoccer(){
@@ -4618,7 +4623,9 @@ var STAT_SPORTS=[
 ];
 var _phSport="nba",_phData={};
 // ===== Writeups: automated, data-driven breakdowns of each posted play =====
-var WU_SPORTS={ncaab:1,wncaab:1,nba:1,wnba:1,nfl:1,ncaaf:1,nhl:1};
+var WU_SPORTS={ncaab:1,wncaab:1,nba:1,wnba:1,nfl:1,ncaaf:1,nhl:1,ufc:1};
+function _wuClip(t,n){t=String(t||"");if(t.length<=n)return t;var c=t.slice(0,n);var k=Math.max(c.lastIndexOf(". "),c.lastIndexOf("; "));
+  if(k>n*0.55)return c.slice(0,k+1);return c.replace(/\s+\S*$/,"")+"\u2026";}
 function _wuShell(tag){view="writeup";if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
   document.getElementById("main").style.display="";toTop();
@@ -4645,7 +4652,8 @@ function wuGo(sp,ref,tab){try{if(detailId&&teamGame&&String(teamGame.id)===Strin
   window._wuWantTab=tab;openGameFromPlay(sp,ref);}catch(e){}return false;}
 function wuJump(id){var el=document.getElementById(id);if(el)el.scrollIntoView({behavior:"smooth",block:"start"});return false;}
 function openGameFromPlay(sp,ref){if(!sp||!ref)return;sport=sp;
-  if(sp==="mlb")openMLBDetail(ref);else if(sp==="soccer")openSoccerDetail(ref);else if(sp==="tennis")openDetail(parseInt(ref));else openTeamDetail(ref);}
+  if(sp==="mlb")openMLBDetail(ref);else if(sp==="soccer")openSoccerDetail(ref);else if(sp==="tennis")openDetail(parseInt(ref));
+  else if(sp==="ufc"){window._wuWantTab=null;openUFCDetail(ref);}else openTeamDetail(ref);}
 function openWriteup(sport,ref){var list=_wuShell("Writeup");
   try{history.replaceState(null,"","#w-"+sport+"-"+ref);}catch(e){}
   if(typeof _llHit==="function")_llHit("/v/writeup");
@@ -4668,7 +4676,7 @@ function openWriteups(){var list=_wuShell("Writeups");
     var plays=ws.length?ws.map(function(w){return '<a class="wu-item" onclick="openWriteup(\''+_attr(w.sport)+'\',\''+_attr(w.ref)+'\')">'+
       '<div class="wu-item-h"><b>'+esc2(w.pick)+'</b> <span>'+esc2(fmtOdds(w.price))+' · '+esc2(String(w.sport).toUpperCase())+'</span></div>'+
       '<div class="wu-item-m">'+esc2(w.match||"")+(w.start_ct?' · '+esc2(w.start_ct):'')+'</div>'+
-      (w.teaser?'<div class="wu-item-t">'+esc2(w.teaser)+'</div>':'<div class="wu-item-t">Building the writeup… open it to build it now.</div>')+'</a>';}).join(""):
+      (w.teaser?'<div class="wu-item-t">'+esc2(_wuClip(w.teaser,240))+'</div>':'<div class="wu-item-t">Building the writeup… open it to build it now.</div>')+'</a>';}).join(""):
       '<div class="empty">No plays posted yet today. Writeups appear as plays post.</div>';
     var TG={lean:["Model lean","t-lean"],pass:["Model passes","t-pass"]};
     var rest="";
@@ -7387,6 +7395,9 @@ async function installApp(){
   const e=window._deferredInstall;if(!e)return;
   try{e.prompt();await e.userChoice;}catch(_){}
   window._deferredInstall=null;if(document.getElementById("home").classList.contains("show"))renderHome();}
+// run fn once window[name] exists (scripts that load after the router); give up after 6 s
+function _llWhenFn(name,fn,fallback){if(typeof window[name]==="function")return fn();var n=0;
+  var t=setInterval(function(){if(typeof window[name]==="function"){clearInterval(t);fn();}else if(++n>60){clearInterval(t);if(fallback)fallback();}},100);}
 /* ===== Get the app: install guide + alerts, per device and browser ===== */
 // Most people don't know a website can live on their home screen, and every
 // browser hides it somewhere else. This sheet works out the device and browser,
@@ -8299,21 +8310,22 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     loadAccuracy();      // no longer blocks the first screen: each feed paints when it lands
     getJSON("/api/sports").then(function(_sm){if(Array.isArray(_sm)&&_sm.length){SPORTS_META=_sm.map(function(s){return {key:s.key,emoji:s.emoji,label:s.label,blurb:(s.blurb||s.source||""),color:s.color,team:!!s.team,has_props:!!s.has_props,active:(s.active!==false)};});applySportsMeta();if(document.getElementById("home").classList.contains("show"))renderHome();}}).catch(function(){});
     const h=location.hash||"";
-    if(h.indexOf("#m")===0){view="sport";sport="tennis";document.getElementById("home").classList.remove("show");document.getElementById("main").style.display="";toTop();await reload();openDetail(parseInt(h.slice(2)));}
+    var _SPH={mlb:1,tennis:1,nba:1,golf:1,nfl:1,ncaabb:1,nhl:1,ncaaf:1,ncaab:1,wncaab:1,soccer:1,ufc:1,wnba:1};
+    if(h.length>1&&_SPH[h.slice(1)]){setSport(h.slice(1));}       // first: #mlb, #golf, #tennis used to be caught by #m / #g / #t below
+    else if(/^#m\d+$/.test(h)){view="sport";sport="tennis";document.getElementById("home").classList.remove("show");document.getElementById("main").style.display="";toTop();await reload();openDetail(parseInt(h.slice(2)));}
     else if(/^#game-[a-z]+-[0-9A-Za-z_]+(-[a-z]+)?$/.test(h)){var _gp=h.slice(6).split("-");window._wuWantTab=_gp[2]||null;setSport(_gp[0]);openGameFromPlay(_gp[0],_gp[1]);}
-    else if(h.indexOf("#g")===0){setSport("mlb");openMLBDetail(h.slice(2));}
+    else if(/^#g\d+$/.test(h)){setSport("mlb");openMLBDetail(h.slice(2));}
     else if(h==="#tracker"){openBets();}
     else if(h.indexOf("#t")===0){openHome();}
     else if(h==="#plays"){openPlays();}
     else if(h==="#app"){openHome();setTimeout(function(){openAppSheet("link");},400);}
     else if(h==="#verify"){openVerify();}
     else if(h==="#record"){_pccFromUrl();openRecord(true);}
-    else if(h==="#results"){openResults();}
+    else if(h==="#results"){_llWhenFn("openResults",function(){openResults();},openHome);}   // defined in ll-enhance.js, which loads after this runs
     else if(h==="#writeups"){openWriteups();}
     else if(/^#w-[a-z]+-[0-9A-Za-z_-]+$/.test(h)){var _wp=h.slice(3).split("-");openWriteup(_wp[0],_wp.slice(1).join("-"));}
     else if(h==="#props"&&typeof openPropsHub==="function"){openPropsHub();}
     else if(h==="#free"||h==="#best"){openPicks(h.slice(1));}
-    else if(h.length>1&&{mlb:1,tennis:1,nba:1,golf:1,nfl:1,ncaabb:1,nhl:1,ncaaf:1,ncaab:1,wncaab:1,soccer:1,ufc:1}[h.slice(1)]){setSport(h.slice(1));}
     else{openHome();}
   }catch(e){
     console.error("init failed",e);
@@ -8615,7 +8627,7 @@ function _llHit(path){try{if(navigator.webdriver)return;var b=JSON.stringify({p:
 
 </script>
 <script src="/ll-enhance.js?v=39"></script>
-<script src="/ll-stocks.js?v=1"></script>
+<script src="/ll-stocks.js?v=2"></script>
 
 <script id="tdeep-js">
 var _deepCache={};

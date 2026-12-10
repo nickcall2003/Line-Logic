@@ -6704,6 +6704,26 @@ def _parlay_spread_leg(db, L):
                            predicted=side)
 
 
+_PSB = {"t": 0.0, "busy": False}
+
+
+def _settle_parlays_bg():
+    """Settling (props, stale tennis, the ladder, then slips) took ~6 s and ran
+    inside every Parlays page load. Run it off the request, at most every 2 min."""
+    if _PSB["busy"] or time.time() - _PSB["t"] < 120:
+        return
+    _PSB["busy"], _PSB["t"] = True, time.time()
+
+    def _go():
+        try:
+            _settle_parlays()
+        except Exception as e:
+            print(f"[parlays] background settle: {e}")
+        finally:
+            _PSB["busy"] = False
+    threading.Thread(target=_go, daemon=True).start()
+
+
 def _settle_parlays():
     """Grade pending slips once every leg has a settled game result. Soccer legs
     are graded on demand here (other sports settle via their own boards)."""
@@ -6837,7 +6857,7 @@ def parlays(date: str | None = None):
     """Locked daily parlays — frozen on first view so they don't drift through
     the day — each with its stake (units), settled result, and unit P&L."""
     target = dt.date.fromisoformat(date) if date else dt.date.today()
-    _settle_parlays()
+    _settle_parlays_bg()
     stored = _load_slips(target)
     if stored:
         return {"parlays": stored, "date": target.isoformat(), "locked": True}
@@ -6885,7 +6905,7 @@ def parlays_rebuild(confirm: str = "", date: str | None = None):
 @app.get("/api/parlays/record")
 def parlays_record(days: int = 30):
     """Rolling W/L and unit P&L across the locked parlays."""
-    _settle_parlays()
+    _settle_parlays_bg()
     _ensure_parlay_table()
     from models import ParlaySlip
     since = dt.datetime.now() - dt.timedelta(days=days)
@@ -7959,6 +7979,29 @@ def _writeups_today_rows(day=None):
     return rows
 
 
+_TTLC = {}
+_TTLC_LOCK = threading.Lock()
+
+
+def _ttl_get(key, ttl, fn):
+    """Small in-process cache for slow, shared reads (news, preview lists).
+    A stale value is served while one caller refreshes it."""
+    now = time.time()
+    hit = _TTLC.get(key)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    if hit and not _TTLC_LOCK.acquire(blocking=False):
+        return hit[1]                     # someone is already refreshing: serve the old copy
+    elif not hit:
+        _TTLC_LOCK.acquire()
+    try:
+        val = fn()
+        _TTLC[key] = (time.time(), val)
+        return val
+    finally:
+        _TTLC_LOCK.release()
+
+
 @app.get("/api/writeups/today")
 def writeups_today(date: str | None = None):
     day = dt.date.fromisoformat(date) if date else None
@@ -7966,7 +8009,7 @@ def writeups_today(date: str | None = None):
     if day is None:
         try:
             import seo_pages as _seo
-            others = [r for r in _seo._previews() if r["kind"] != "play"]
+            others = _ttl_get("wu_others", 120, lambda: [r for r in _seo._previews() if r["kind"] != "play"])
         except Exception as e:
             print(f"[writeups] previews: {e}")
     return JSONResponse({"date": (day or (dt.datetime.utcnow() - dt.timedelta(hours=6)).date()).isoformat(),
@@ -8131,6 +8174,11 @@ def _gamepage_warmer():
             _gamepage_warm_once()
         except Exception as e:
             print(f"[gamepage] warm failed: {e}")
+        try:
+            import seo_pages as _seo
+            _seo.warm_pages()
+        except Exception as e:
+            print(f"[seo] warm failed: {e}")
         try:
             import seo_pages as _seo
             n = _seo.indexnow_ping(_seo.preview_urls())
@@ -10715,6 +10763,10 @@ def sport_news(sport: str, date: str | None = None):
     if sport not in ("nba", "wnba", "nfl", "mlb"):
         return {"news": [], "injuries": [], "headlines": []}
     target = dt.date.fromisoformat(date) if date else dt.date.today()
+    return _ttl_get(f"news:{sport}:{target}", 300, lambda: _sport_news(sport, target))
+
+
+def _sport_news(sport, target):
     news = injuries = headlines = []
     try:
         from espn_provider import get_news, get_injuries

@@ -19,7 +19,7 @@ Register in main.py:  from seo_pages import router as seo_router; app.include_ro
 """
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 
 router = APIRouter()
@@ -685,10 +685,36 @@ def _html(s):
     return HTMLResponse(content=s, headers=_CACHE)
 
 
+_PG = {}
+
+
+def _pg(key, fn, ttl=120):
+    """Serve a built page for `ttl` seconds: these read several sports' boards
+    and took ~2 s cold. The warmer in main rebuilds them every 10 minutes."""
+    import time as _t
+    hit = _PG.get(key)
+    if hit and _t.time() - hit[0] < ttl:
+        return hit[1]
+    html = fn()
+    _PG[key] = (_t.time(), html)
+    return html
+
+
+def warm_pages():
+    """Called by main's warmer: rebuild the hub pages so visitors never wait."""
+    for key, fn in ([("picks", lambda: _picks_index()), ("how", _how_it_works_page)]
+                    + [(f"picks:{sp}", (lambda sp=sp: _picks_index(sp))) for sp in _WU_LIST]
+                    + [(f"pred:{sp}", (lambda sp=sp: _predictions_page(sp))) for sp in _PRED_SLUG]):
+        try:
+            _PG[key] = (__import__("time").time(), fn())
+        except Exception as e:
+            print(f"[seo] warm {key}: {e}")
+
+
 for _s in _SPORTS:
     def _mk_pred(s=_s):
         def _r():
-            return _html(_predictions_page(s))
+            return _html(_pg(f"pred:{s}", lambda: _predictions_page(s)))
         return _r
     router.add_api_route(f"/{_PRED_SLUG[_s]}", _mk_pred(), methods=["GET"], include_in_schema=False)
 
@@ -707,7 +733,17 @@ def _track():
 
 @router.get("/how-it-works", include_in_schema=False)
 def _how():
-    return _html(_how_it_works_page())
+    return _html(_pg("how", _how_it_works_page))
+
+
+@router.get("/how-the-model-works", include_in_schema=False)
+@router.get("/track-record", include_in_schema=False)
+@router.get("/methodology", include_in_schema=False)
+def _seo_aliases(request: Request):
+    """Addresses people (and older links) guess at, sent to the real page."""
+    from fastapi.responses import RedirectResponse
+    dest = "/model-track-record" if request.url.path == "/track-record" else "/how-it-works"
+    return RedirectResponse(dest, status_code=301)
 
 
 @router.get("/weekly-recap", include_in_schema=False)
@@ -955,14 +991,14 @@ def _e(x):
 
 @router.get("/picks", include_in_schema=False)
 def _picks():
-    return HTMLResponse(content=_picks_index(), headers={"Cache-Control": "public, max-age=120"})
+    return HTMLResponse(content=_pg("picks", lambda: _picks_index()), headers={"Cache-Control": "public, max-age=120"})
 
 
 @router.get("/picks/{sport}", include_in_schema=False)
 def _picks_sport(sport: str):
     if sport not in _WU_LIST:
         return HTMLResponse(content=_picks_index(), status_code=404)
-    return HTMLResponse(content=_picks_index(sport), headers={"Cache-Control": "public, max-age=120"})
+    return HTMLResponse(content=_pg(f"picks:{sport}", lambda: _picks_index(sport)), headers={"Cache-Control": "public, max-age=120"})
 
 
 # ---- IndexNow: tell Bing (and the engines that share it) about new pages ------

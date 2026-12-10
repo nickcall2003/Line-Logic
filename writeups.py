@@ -1349,6 +1349,24 @@ def build(sport, ref, play, g, snap, rel, db_factory):
             "start_ct": _ct(S.get("date")), "tv": S.get("tv") or [], "sport": sport,
             "venue_img": S.get("venue_img"), "notes": S.get("notes") or []}
     hl, dek = headline(ref, P, O, play, S, kind)
+    if not hl:
+        # no play, no lean: still give the preview a real headline (NHL games with
+        # no edge either way had a bare hero with no title)
+        try:
+            ph = float(g.get("prob_home")) if g and g.get("prob_home") is not None else None
+        except Exception:
+            ph = None
+        a_, h_ = A.get("short") or A.get("name"), H.get("short") or H.get("name")
+        sep = "vs" if S.get("neutral") else "at"
+        if ph is not None and a_ and h_:
+            fav, fp = (h_, ph) if ph >= 0.5 else (a_, 1 - ph)
+            hl = _v(ref, 1, f"{a_} {sep} {h_}: the model makes {fav} {round(100 * fp)}%",
+                    f"{a_} {sep} {h_} preview: {fav} {round(100 * fp)}% to win",
+                    f"{a_} {sep} {h_}: what the model sees")
+            dek = ("No play on this one: the market already prices about what the model sees. "
+                   "Here's what both teams have done and where the numbers lean.")
+        elif a_ and h_:
+            hl, dek = f"{a_} {sep} {h_}: the preview", "What both teams have done, and what the model sees."
     head["headline"], head["dek"] = hl, dek
     if S.get("news"):
         sections.append({"id": "news", "title": "Around the game", "links": S["news"]})
