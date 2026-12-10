@@ -129,7 +129,7 @@ def _shell(*, title, desc, canonical, h1, body_html, jsonld, data_sport="", data
 <title>{title}</title>
 <meta name="description" content="{desc}">
 <link rel="canonical" href="{canonical}">
-<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="robots" content="index,follow,max-image-preview:large">{gsv_meta()}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Line Logic">
 <meta property="og:title" content="{title}">
@@ -743,8 +743,8 @@ def writeup_url(sport, ref, head=None):
 
 
 # sports whose games all get a preview page (the boards the warmer keeps built)
-_WU_LIST = ("ncaab", "nba", "nfl", "ncaaf", "nhl")
-_WU_LAB = {"ncaab": "College Basketball", "nba": "NBA", "nfl": "NFL", "ncaaf": "College Football", "nhl": "NHL"}
+_WU_LIST = ("ncaab", "nba", "nfl", "ncaaf", "nhl", "ufc")
+_WU_LAB = {"ncaab": "College Basketball", "nba": "NBA", "nfl": "NFL", "ncaaf": "College Football", "nhl": "NHL", "ufc": "UFC"}
 
 
 def _pick_kind(d, posted=None):
@@ -771,7 +771,13 @@ def _previews(sport=None, day=None):
     out = []
     for sp in ([sport] if sport else _WU_LIST):
         try:
-            gs = _m.team_games(sp, day)
+            if sp == "ufc":
+                gs = [dict(x, start_ts=x.get("kickoff_iso"), neutral=True) for x in (_m.ufc_games(date=day).get("games") or [])]
+                k0 = _dt.datetime.fromisoformat(str(gs[0]["start_ts"]).replace("Z", "+00:00")) if gs and gs[0].get("start_ts") else None
+                if k0 is None or (k0 - _dt.datetime.now(_dt.timezone.utc)).days > 6:
+                    gs = []            # the next card, once it's within a week
+            else:
+                gs = _m.team_games(sp, day)
         except Exception:
             gs = []
         for g in (gs if isinstance(gs, list) else []):
@@ -851,6 +857,9 @@ def _writeup_page(sport, ref):
         lede = ("Our model's full read on this game: form, efficiency and the market. "
                 + ("The raw projection leans one way, but the calibrated edge doesn't clear the bar at this price, so the model passes."
                    if kind == "pass" else ""))
+    if sport == "ufc":
+        lede = lede.replace("before the game", "before the fight").replace("this game", "this fight").replace(
+            "form, efficiency, the market", "striking, grappling, the market").replace("form, efficiency and the market", "striking, grappling and the market")
     desc = (lead_desc + (d.get("teaser") or ""))[:300].replace('"', "'")
     canon = BASE + writeup_url(sport, ref, hd)
     ver = re.sub(r"\W", "", str(d.get("generated_at") or ""))[:14]
@@ -962,13 +971,33 @@ _IN_SENT = ("/data/indexnow_sent.json" if __import__("os").path.isdir("/data")
             else __import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), ".indexnow_sent.json"))
 
 
+def _gsv_parts():
+    v = __import__("os").environ.get("GOOGLE_SITE_VERIFICATION", "")
+    return [x.strip() for x in v.split(",") if x.strip()]
+
+
+def gsv_meta():
+    """Search Console's "HTML tag" method: any GOOGLE_SITE_VERIFICATION value
+    that isn't a file name (the whole <meta ...> tag Google shows, or just its
+    content) becomes a verification meta tag on the home page and SEO pages."""
+    import re as _re, html as _h
+    out = []
+    for part in _gsv_parts():
+        m = _re.search(r'content="([^"]+)"', part)
+        tok = m.group(1) if m else (None if part.endswith(".html") or "<" in part else part)
+        if tok:
+            out.append(f'<meta name="google-site-verification" content="{_h.escape(tok)}">')
+    return "".join(out)
+
+
 @router.get("/google{code}.html", include_in_schema=False)
 def _google_verify(code: str):
-    """Google Search Console's HTML-file check. Set GOOGLE_SITE_VERIFICATION (the
-    file name Google gives, e.g. google1a2b3c4d5e6f.html) on the web service."""
-    want = __import__("os").environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
-    if want and want == f"google{code}.html":
-        return Response(content=f"google-site-verification: {want}", media_type="text/html")
+    """Search Console's "HTML file" method. Set GOOGLE_SITE_VERIFICATION to the
+    file name Google gives (e.g. google1a2b3c4d5e6f.html); several values can be
+    comma-separated (one per property)."""
+    name = f"google{code}.html"
+    if name in _gsv_parts():
+        return Response(content=f"google-site-verification: {name}", media_type="text/html")
     return Response(status_code=404)
 
 

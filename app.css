@@ -3075,7 +3075,7 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
   max-height:88vh;overflow:auto;-webkit-overflow-scrolling:touch}
 .lla.m .lla-in{left:0;right:0;bottom:0;border-radius:20px 20px 0 0;border-bottom:0;
   padding:10px max(18px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));transform:translateY(100%)}
-.lla.d .lla-in{right:24px;bottom:24px;width:400px;max-width:calc(100vw - 32px);border-radius:16px;padding:16px 18px 14px;transform:translateY(18px)}
+.lla.d .lla-in{right:24px;bottom:92px;width:400px;max-width:calc(100vw - 32px);border-radius:16px;padding:16px 18px 14px;transform:translateY(18px)}
 .lla.d .lla-bg{background:transparent}
 .lla.show{pointer-events:auto}
 .lla.d.show{pointer-events:none}.lla.d.show .lla-in{pointer-events:auto}

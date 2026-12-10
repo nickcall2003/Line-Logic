@@ -29,7 +29,7 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Header, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, HTMLResponse
 from sqlalchemy import func
 
 from db import SessionLocal
@@ -7825,7 +7825,8 @@ def _writeup_ctx(sport, ref):
                                                      "ml_home_last", "ml_away_last")} if sn else None)
     g = None
     try:
-        g = team_game(sport, str(ref), date=(play or {}).get("play_date"))
+        g = (ufc_game(str(ref), date=(play or {}).get("play_date")) if sport == "ufc"
+             else team_game(sport, str(ref), date=(play or {}).get("play_date")))
         if not isinstance(g, dict) or g.get("error"):
             g = None
     except Exception as e:
@@ -7949,7 +7950,7 @@ def _writeups_today_rows(day=None):
         pps = (db.query(PostedPlay).filter(PostedPlay.play_date >= lo, PostedPlay.play_date < lo + dt.timedelta(days=1),
                                            PostedPlay.kind != "draw").order_by(PostedPlay.posted_at).all())
         rows = [{"sport": pp.sport, "ref": pp.ref, "pick": pp.pick, "match": pp.match, "price": pp.price,
-                 "stake": pp.stake_u, "event_time": _event_time_fixed(pp)} for pp in pps if pp.sport in W.LEAGUE]
+                 "stake": pp.stake_u, "event_time": _event_time_fixed(pp)} for pp in pps if pp.sport in W.LEAGUE or pp.sport == "ufc"]
     for r in rows:
         st = W.load(r["sport"], r["ref"])
         r["teaser"] = (st or {}).get("teaser")
@@ -8053,6 +8054,25 @@ def _gamepage_warm_once(max_builds=30):
                         time.sleep(1.5)
                 except Exception as e:
                     print(f"[gamepage] writeup {sp}/{g.get('id')}: {e}")
+    # the next UFC card, from four days out
+    try:
+        fights = [g for g in (ufc_games(date=day).get("games") or []) if g.get("status") == "scheduled"]
+        k0 = _parse_iso_utc(fights[0].get("kickoff_iso")) if fights else None
+        if k0 is not None and (k0 - dt.datetime.utcnow()).days <= 4:
+            for g in fights:
+                if built >= max_builds + 15:
+                    break
+                st = W.load("ufc", str(g.get("id")))
+                age = None
+                if st and st.get("generated_at"):
+                    age = time.time() - dt.datetime.fromisoformat(st["generated_at"].rstrip("Z")).replace(
+                        tzinfo=dt.timezone.utc).timestamp()
+                if st is None or age is None or age > 5400:
+                    W.get("ufc", str(g.get("id")), _writeup_ctx, refresh=bool(st), is_posted=_writeup_is_posted)
+                    built += 1
+                    time.sleep(1.0)
+    except Exception as e:
+        print(f"[gamepage] ufc writeups: {e}")
     if built:
         print(f"[gamepage] built {built} writeups")
     return built
@@ -11569,9 +11589,16 @@ def index():
     # No-cache so every deploy reaches the browser immediately. index.html is
     # small; the cost is negligible and it prevents stale-frontend confusion.
     # HEAD is accepted too so platform health checks don't get a 405.
-    return FileResponse("index.html", headers={
-        "Cache-Control": "no-cache, no-store, must-revalidate",
-        "Pragma": "no-cache", "Expires": "0"})
+    _h = {"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"}
+    try:
+        import seo_pages
+        meta = seo_pages.gsv_meta()             # Search Console "HTML tag" verification, if set
+        if meta:
+            with open("index.html", encoding="utf-8") as f:
+                return HTMLResponse(f.read().replace("<head>", "<head>" + meta, 1), headers=_h)
+    except Exception:
+        pass
+    return FileResponse("index.html", headers=_h)
 
 
 def _maybe_void_ladder_leg(db, leg, now, stale_days):

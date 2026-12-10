@@ -40,7 +40,7 @@ LEAGUE = {
     "ncaaf": "football/college-football",
     "nhl": "hockey/nhl",
 }
-SPORT_NAME = {"ncaab": "college basketball", "wncaab": "women's college basketball", "nba": "NBA",
+SPORT_NAME = {"ufc": "UFC", "ncaab": "college basketball", "wncaab": "women's college basketball", "nba": "NBA",
               "wnba": "WNBA", "nfl": "NFL", "ncaaf": "college football", "nhl": "NHL"}
 BASKETBALL = {"ncaab", "wncaab", "nba", "wnba"}
 COLLEGE = {"ncaab", "wncaab", "ncaaf"}
@@ -1462,7 +1462,7 @@ def save(d):
 def get(sport, ref, ctx, refresh=False, max_age=1200, is_posted=None):
     """Serve a writeup: the stored pregame version once the game has started
     (frozen), otherwise a fresh build at most `max_age` seconds old."""
-    if sport not in LEAGUE:
+    if sport not in LEAGUE and sport != "ufc":
         return None
     st = load(sport, ref)
     if st and not refresh:
@@ -1478,7 +1478,13 @@ def get(sport, ref, ctx, refresh=False, max_age=1200, is_posted=None):
             st["frozen"] = bool(started and st.get("pregame"))
             return st
     play, g, snap, rel, dbf = ctx(sport, ref)
-    d = build(sport, ref, play, g, snap, rel, dbf)
+    if sport == "ufc":
+        if not g:
+            return st
+        import writeups_fight
+        d = writeups_fight.build_ufc(ref, play, g, snap, rel)
+    else:
+        d = build(sport, ref, play, g, snap, rel, dbf)
     if d.get("pregame") or not st or not st.get("pregame"):
         save(d)                      # pregame builds, and post-game rebuilds of post-game builds
     else:
@@ -1579,16 +1585,18 @@ def render(d, result=None, embed=False):
         prob = pk.get("prob")
         bar = ""
         if prob:
+            be = pk.get("be") or 0.524
+            bel = (f"Break-even at {_e(pk.get('price') or '')} is {100 * be:.1f}%" if pk.get("be") else "Break-even at −110 is 52.4%")
             bar = (f"<div class='wu-cov'><div class='wu-cov-k'><span>{'Cover' if pk.get('kind') == 'spread' else 'Win'} chance</span>"
                    f"<b>{round(100 * prob)}%</b></div><div class='wu-cov-bar'><i style='width:{min(100, 100 * prob):.1f}%;background:{pc}'></i>"
-                   f"<u style='left:52.4%' title='Break-even at −110'></u></div><div class='wu-cov-s'>Break-even at −110 is 52.4%</div></div>")
+                   f"<u style='left:{100 * be:.1f}%' title='Break-even'></u></div><div class='wu-cov-s'>{bel}</div></div>")
         cf = pk.get("conf")
         conf = ""
         if cf and not pk.get("pass"):
             conf = ("<div class='wu-conf' title='Calibrated edge over break-even: " + f"{cf['edge']:+.1f}" + " points'>"
                     "<span class='wu-conf-k'>Confidence</span><span class='wu-pips'>"
                     + "".join(f"<i class='{'on' if i < cf['score'] else ''}'></i>" for i in range(5))
-                    + f"</span><b>{_e(cf['label'])}</b><em>{cf['score']}/5 · {cf['edge']:+.1f} pts over break-even</em></div>")
+                    + f"</span><b>{_e(cf['label'])}</b><em>{cf['score']}/5 · {cf['edge']:+.1f} {_e(cf.get('unit') or 'pts over break-even')}</em></div>")
         when = ""
         if pk.get("price_at"):
             when = f"<span class='wu-when'>Price locked {_e(_ct(pk['price_at']))}</span>"
@@ -1622,7 +1630,8 @@ def render(d, result=None, embed=False):
     sp_, rf_ = _e(d.get("sport") or ""), _e(d.get("ref") or "")
     if sp_ and rf_:
         go = lambda tab, lab: (f"<a href='/#game-{sp_}-{rf_}-{tab}' onclick=\"return window.wuGo?wuGo('{sp_}','{rf_}','{tab}'):true\">{lab} ›</a>")
-        out.append("<div class='wu-go'>" + go("stats", "Full season stats") + go("trends", "ATS &amp; results") + go("lines", "Lines &amp; money") + "</div>")
+        links = d.get("go") or [("stats", "Full season stats"), ("trends", "ATS &amp; results"), ("lines", "Lines &amp; money")]
+        out.append("<div class='wu-go'>" + "".join(go(t, l) for t, l in links) + "</div>")
     for s in d.get("sections") or []:
         style = f" style='--tc:{s['color']}'" if s.get("color") else ""
         cls = " wu-team" if s.get("color") else ""
@@ -1657,6 +1666,13 @@ def render(d, result=None, embed=False):
                            + side(r.get("home"), r.get("home_rank"), cH, r.get("better") == "home").replace("wu-tb'", "wu-tb r'") + "</div>")
             out.append("</div><div class='wu-note'>Bars show national rank (longer is better). "
                        "Ranks from ESPN; efficiency from Torvik. Bold: the better number.</div>")
+        if s.get("tale"):
+            ta, th = (s.get("teams") or ["Away", "Home"])
+            out.append(f"<div class='wu-tale'><div class='wu-tale-r h'><span style='color:{ca}'>{_e(ta)}</span><span></span><span style='color:{ch}'>{_e(th)}</span></div>"
+                       + "".join(f"<div class='wu-tale-r'><span class='{'b' if r.get('better') == 'away' else ''}'>{_e(r['away'])}</span>"
+                                 f"<em>{_e(r['label'])}</em><span class='{'b' if r.get('better') == 'home' else ''}'>{_e(r['home'])}</span></div>"
+                                 for r in s["tale"])
+                       + "</div><div class='wu-note'>UFC fights only, from UFC Stats. Bold: the edge on that line.</div>")
         if s.get("form"):
             out.append("<div class='wu-form'><span class='wu-form-k'>Last 5</span>" + "".join(
                 f"<span class='wu-g {'w' if f['r'] == 'W' else 'l'}'><b>{f['r']}</b> {_e(f['s'])} <em>{_e(f['o'])}</em></span>"
@@ -1673,13 +1689,22 @@ def render(d, result=None, embed=False):
     gen = d.get("generated_at") or ""
     out.append("<footer class='wu-ft'>Written automatically from the data, " +
                ("locked at the start of the game" if d.get("frozen") else "refreshed until the game starts") +
-               f". Last built {_e(_ct(gen))}. Sources: {_e('; '.join(d.get('sources') or []))}. Team names and logos belong to their schools and leagues.</footer>")
+               f". Last built {_e(_ct(gen))}. Sources: {_e('; '.join(d.get('sources') or []))}."
+               + (" Flags show each fighter's country." if d.get("sport") == "ufc" else " Team names and logos belong to their schools and leagues.") + "</footer>")
     out.append("</article>")
     return "".join(out)
 
 
 CSS = """
 .wu{display:flex;flex-direction:column;gap:14px;max-width:780px;margin:0 auto}
+.wu-tale{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:6px}
+.wu-tale-r{display:grid;grid-template-columns:1fr minmax(120px,1.2fr) 1fr;align-items:center;padding:7px 12px;font-family:"Space Mono",monospace;font-size:13px;border-top:1px solid var(--line)}
+.wu-tale-r:first-child{border-top:0}
+.wu-tale-r.h{font-family:"Archivo",sans-serif;font-weight:800;font-size:13.5px;background:var(--panel-2,#1e1f1d)}
+.wu-tale-r>span:first-child{text-align:left}.wu-tale-r>span:last-child{text-align:right}
+.wu-tale-r em{font-style:normal;text-align:center;color:var(--muted);font-family:"Hanken Grotesque",sans-serif;font-size:12px}
+.wu-tale-r span.b{color:var(--ink);font-weight:700}.wu-tale-r span:not(.b){color:var(--muted)}
+.wu-tale-r.h span{color:inherit}
 .wu-hero{border-radius:18px;overflow:hidden;border:1px solid var(--line);background-size:cover;background-position:center;position:relative}
 .wu-hero-in{padding:20px 18px 16px;background:linear-gradient(180deg,rgba(10,12,16,.15),rgba(10,12,16,.55))}
 .wu-kicker{font-family:"Space Mono",monospace;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.78)}

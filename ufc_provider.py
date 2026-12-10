@@ -112,11 +112,20 @@ def _weight_class(comp):
             or (comp.get("note") or "") or "")
 
 
-def _is_main(comp, idx, total):
+def _is_main(comp, idx, total, event=None, names=()):
     for n in comp.get("notes") or []:
         if "main event" in (n.get("headline") or "").lower():
             return True
-    return idx == 0           # ESPN lists the main event first on the card
+    # The event is named for its main event ("UFC 335: Oliveira vs. Lopes").
+    nm = str((event or {}).get("name") or "")
+    if ":" in nm and " vs" in nm.lower() and names:
+        tail = nm.split(":", 1)[1].lower()
+        lasts = [str(x or "").split()[-1].lower() for x in names if str(x or "").split()]
+        if lasts:
+            return all(l in tail for l in lasts)
+    # ESPN lists the card in running order, first prelim to main event (checked
+    # on UFC 335, Dec 2026: the main and co-main are the last two, 5 rounds each)
+    return idx == total - 1
 
 
 def _method(comp):
@@ -156,7 +165,7 @@ def _build_bout(comp, event, idx, total):
         "event_label": event.get("shortName") or event.get("name") or "UFC",
         "event_id": str(event.get("id") or ""),
         "weight_class": _weight_class(comp),
-        "is_main": _is_main(comp, idx, total),
+        "is_main": _is_main(comp, idx, total, event, (h.get("name"), a.get("name"))),
         "status": status,
         "event_time": E._ct_time(event.get("date", "")),
         "kickoff_iso": event.get("date", ""),
@@ -168,8 +177,8 @@ def _build_bout(comp, event, idx, total):
         "winner": win,
         "score": {"detail": (((comp.get("status") or {}).get("type") or {})
                              .get("shortDetail", ""))},
-        "prominence": (2.0 if _is_main(comp, idx, total) else 1.0)
-                      + (total - idx) * 0.01,
+        "prominence": (2.0 if _is_main(comp, idx, total, event, (h.get("name"), a.get("name"))) else 1.0)
+                      + idx * 0.01,          # later on the card = bigger fight
     }
 
 

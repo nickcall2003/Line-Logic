@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=87">
+<link rel="stylesheet" href="/app.css?v=88">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -7496,7 +7496,7 @@ async function renderAppSheet(){var o=document.getElementById("lla");if(!o)retur
   o.querySelector(".lla-in").innerHTML=
     '<div class="lla-grab"></div><button class="lla-x" aria-label="Close" onclick="closeAppSheet(true)">×</button>'+
     '<div class="lla-hd"><img src="/icon-192.png" alt="" width="52" height="52"><div><div class="lla-h">'+(inst?"You’re in the app":"Put Line Logic on your "+(env.mobile?"home screen":"computer"))+'</div>'+
-      '<div class="lla-s">'+(inst?"Turn on alerts and you’ll hear about plays the moment they post.":"One tap to open, full screen, with live scores and play alerts. Free, no app store.")+'</div></div></div>'+
+      '<div class="lla-s">'+(inst?"Turn on alerts and you’ll hear about plays the moment they post.":env.mobile?"One tap to open, full screen, with live scores and play alerts. Free, no app store.":"Opens in its own window from your taskbar or dock, with live scores and play alerts. Free.")+'</div></div></div>'+
     (inst?'':'<div class="lla-lead">'+g.lead+'</div>'+g.body)+
     '<div id="lla-al"></div>'+
     '<div class="lla-ft"><button class="lla-link" onclick="closeAppSheet(true)">Not now</button>'+(inst?'':'<button class="lla-link" onclick="_llaSave({never:Date.now()});closeAppSheet()">Don’t show this again</button>')+'</div>';
