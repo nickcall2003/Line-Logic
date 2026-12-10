@@ -20,7 +20,7 @@ uref = [g for g in ufc if g["is_main"]][0]["id"]
 _n = c.get(S + "/api/nhl/games").json(); nhl = _n if isinstance(_n, list) else _n["games"]
 for g in nhl[:4]:
     w = c.get(S + f"/api/writeup/nhl/{g['id']}?refresh=1").json()
-    print("nhl wu:", g["away"]["short"], "@", g["home"]["short"], "|", (w.get("head") or {}).get("headline"), "|", (w.get("pick") or {}).get("pick"))
+    print("nhl wu:", g["away"].get("abbr"), "@", g["home"].get("abbr"), "|", (w.get("head") or {}).get("headline"), "|", (w.get("pick") or {}).get("pick"))
 async def main():
     os.makedirs("shots", exist_ok=True)
     async with async_playwright() as pw:
