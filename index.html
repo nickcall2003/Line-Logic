@@ -1444,11 +1444,16 @@ function lvFind(sp,sn){var g=byId[sp+sn.id];if(g)return g;
     if(t&&t.home&&t.away&&sn.home&&sn.away&&t.home.abbr===sn.home.abbr&&t.away.abbr===sn.away.abbr)return t;}
   if(typeof teamGame!=="undefined"&&teamGame&&teamGame._sp===sp&&String(teamGame.id)===String(sn.id))return teamGame;
   return null;}
+// true when the live feed lists the teams the other way round from our board
+// (neutral sites, relisted games): scores then go to the matching team, not the side
+function lvFlip(g,sn){try{var gh=g.home&&g.home.abbr,ga=g.away&&g.away.abbr,sh=sn.home&&sn.home.abbr,sa=sn.away&&sn.away.abbr;
+  return !!(gh&&ga&&sh&&sa&&gh!==sh&&gh===sa&&ga===sh);}catch(e){return false;}}
+function lvScoreOf(g,sn,side){var f=g&&lvFlip(g,sn);var sd=f?(side==="home"?"away":"home"):side;return sn[sd]||{};}
 // newer live data wins over a board copy that was built a few seconds earlier
 function lvMerge(sp,games){(games||[]).forEach(function(g){var sn=_lv[sp+":"+g.id];if(!sn||!sn.home||!sn.away)return;
   var bs=(g.score&&((g.score.home||0)+(g.score.away||0)))||0,ls=(sn.home.score||0)+(sn.away.score||0);
   if(ls<bs)return;
-  g.score=g.score||{};g.score.home=sn.home.score;g.score.away=sn.away.score;if(sn.detail)g.score.detail=sn.detail;
+  g.score=g.score||{};g.score.home=lvScoreOf(g,sn,"home").score;g.score.away=lvScoreOf(g,sn,"away").score;if(sn.detail)g.score.detail=sn.detail;
   if(sn.status==="live"||sn.status==="finished")g.status=sn.status;});}
 function lvBump(span,val,delta,sp,col,reduce){
   if(reduce){span.textContent=val;span.classList.add("lv-flash");setTimeout(function(){span.classList.remove("lv-flash");},900);return;}
@@ -1467,15 +1472,15 @@ function lvApply(sp,games){if(!games||!games.length)return;
     if(g&&sn.home&&sn.away){var old=g.status;
       g.score=g.score||{};
       var gs=(g.score.home||0)+(g.score.away||0),ns=(sn.home.score||0)+(sn.away.score||0);
-      if(ns>=gs){g.score.home=sn.home.score;g.score.away=sn.away.score;if(sn.detail)g.score.detail=sn.detail;}
+      if(ns>=gs){g.score.home=lvScoreOf(g,sn,"home").score;g.score.away=lvScoreOf(g,sn,"away").score;if(sn.detail)g.score.detail=sn.detail;}
       if((sn.status==="live"||sn.status==="finished")&&old!==sn.status){g.status=sn.status;
         if(view==="sport"&&sport===sp&&!detailId)needBoard=true;
         if(detailId&&teamGame&&String(teamGame.id)===String(gid))needDetail=true;}}
     document.querySelectorAll('[data-live="'+key+'"]').forEach(function(el){
-      ["away","home"].forEach(function(side){var sp_=el.querySelector('.sc[data-side="'+side+'"]');if(!sp_||!sn[side]||sn[side].score==null)return;
-        var cur=parseInt(sp_.firstChild&&sp_.firstChild.nodeType===3?sp_.firstChild.nodeValue:sp_.textContent,10),nv=sn[side].score;
+      ["away","home"].forEach(function(side){var sp_=el.querySelector('.sc[data-side="'+side+'"]');var t=lvScoreOf(g,sn,side);if(!sp_||t.score==null)return;
+        var cur=parseInt(sp_.firstChild&&sp_.firstChild.nodeType===3?sp_.firstChild.nodeValue:sp_.textContent,10),nv=t.score;
         if(cur===nv)return;
-        if(prev&&!isNaN(cur)&&nv>cur&&nv-cur<=8)lvBump(sp_,nv,nv-cur,sp,sn[side].color,reduce);
+        if(prev&&!isNaN(cur)&&nv>cur&&nv-cur<=8)lvBump(sp_,nv,nv-cur,sp,t.color,reduce);
         else sp_.textContent=nv;});});
     document.querySelectorAll('[data-live-clock="'+key+'"]').forEach(function(el){var t=sn.detail+(sn.down?" · "+sn.down:"");if(t&&el.textContent!==t)el.textContent=t;});
     var scored=prev&&prev.home&&prev.away&&sn.last&&sn.last.text&&((sn.home.score||0)+(sn.away.score||0))>((prev.home.score||0)+(prev.away.score||0));

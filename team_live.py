@@ -278,7 +278,8 @@ def _parse(sport, ev):
             sc = None
         tm = t.get("team") or {}
         snap[side] = {"score": sc, "abbr": tm.get("abbreviation"), "tid": str(tm.get("id") or ""),
-                      "color": ("#" + tm["color"]) if tm.get("color") else None}
+                      "color": ("#" + tm["color"]) if tm.get("color") else None,
+                      "name": tm.get("displayName"), "loc": tm.get("location"), "short": tm.get("shortDisplayName")}
     sit = comp.get("situation") or {}
     lp = sit.get("lastPlay") or {}
     if lp:
@@ -406,7 +407,20 @@ def _sweat(sport, snap, plays):
         return out
     final = snap.get("state") == "post"
     for p in plays:
-        m = (h - a) if p["side"] == "home" else (a - h)
+        # which team the play is on, by name: the live feed and our board can
+        # disagree on who's home (neutral sites, relisted games)
+        side = p["side"]
+        pk = _norm(re.sub(r"\s+([+-]\d+(\.\d+)?|PK|ML|to win.*)$", "", str(p.get("pick") or ""), flags=re.I))
+        best = (0, None)
+        for sd in ("home", "away"):
+            t = snap.get(sd) or {}
+            for nm in (t.get("name"), t.get("short"), t.get("loc")):
+                n = _norm(nm)
+                if n and (pk.startswith(n) or n.startswith(pk)) and len(n) > best[0]:
+                    best = (len(n), sd)
+        if best[1]:
+            side = best[1]
+        m = (h - a) if side == "home" else (a - h)
         sig = SIGMA.get(sport, 12.0)
         if p["kind"] == "spread" and p.get("model_line") is not None:
             exp_full = -float(p["model_line"])
@@ -425,13 +439,13 @@ def _sweat(sport, snap, plays):
             pr = _phi((cur + exp_full * r) / (sig * (r ** 0.5)))
             if p["kind"] != "spread" and snap.get("wp") is not None and sport in ("nba", "ncaab", "wnba", "wncaab", "nfl", "ncaaf"):
                 w = float(snap["wp"])
-                pr = w if p["side"] == "home" else 1 - w          # ESPN's live win probability for straight-up plays
+                pr = w if side == "home" else 1 - w               # ESPN's live win probability for straight-up plays
         sp_ = p["kind"] == "spread"
         if final:
             st = ("covered" if cur > 0 else "push" if cur == 0 else "lost") if sp_ else ("won" if cur > 0 else "lost")
         else:
             st = ("covering" if cur > 0 else "even" if cur == 0 else "behind") if sp_ else ("leading" if m > 0 else "tied" if m == 0 else "trailing")
-        out.append({"id": p["id"], "pick": p["pick"], "kind": p["kind"], "side": p["side"], "line": p.get("line"),
+        out.append({"id": p["id"], "pick": p["pick"], "kind": p["kind"], "side": p["side"], "live_side": side, "line": p.get("line"),
                     "price": p.get("price"), "stake": p.get("stake"), "state": st, "by": round(abs(cur), 1), "lead": m,
                     "p": round(pr, 3), "final": final})
     return out
