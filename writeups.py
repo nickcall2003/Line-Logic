@@ -884,6 +884,19 @@ def headline(ref, P, O, play, S, kind):
         return h, dek
     nick = P.get("nick") or P["short"]
     on = O.get("nick") or O["short"]
+    if play.get("lean"):
+        # a lean carries no stake: no "we're backing" / "why we're taking" headlines
+        sep = "vs" if S.get("neutral") else "at"
+        a_, h_ = (O["short"], P["short"]) if play.get("side") == "home" else (P["short"], O["short"])
+        h = _v(ref, 1, f"{a_} {sep} {h_}: the model leans {P['short']}",
+               f"{pk}: the model's lean, not a play",
+               f"{a_} {sep} {h_}: where the model leans, and why it isn't a play")
+        if kind == "spread" and ml is not None and line is not None:
+            dek = (f"The model makes it {_ln(float(ml))} for {P['short']}; the market says {_ln(float(line))}. "
+                   "A lean, not a posted play: here's the data on both sides.")
+        else:
+            dek = "The model leans this way, but it isn't a posted play: here's what it sees and the case for the other side."
+        return h, dek
     if kind != "spread":
         h = pick([f"{pk}: the price is the story", f"Why we're backing {P['short']} at {_odds(play.get('price'))}",
                   f"{P['short']} to win, and why the market's number is off", f"The {nick} at {_odds(play.get('price'))}: the case",

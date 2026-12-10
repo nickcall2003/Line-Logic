@@ -27,7 +27,7 @@ async def main():
         b = await pw.chromium.launch()
         for name, path in (("results", "/#results"), ("mlb", "/#mlb"), ("golf", "/#golf"), ("tennis", "/#tennis"), ("ncaab", "/#ncaab"),
                            ("wncaab", "/#wncaab"), ("ncaaf", "/#ncaaf"), ("ufcgame", f"/#game-ufc-{uref}"), ("writeups", "/#writeups"), ("parlays", None)):
-            ctx = await b.new_context(**pw.devices["iPhone 13"], timezone_id="America/Chicago", device_scale_factor=1)
+            ctx = await b.new_context(**dict(pw.devices["iPhone 13"], device_scale_factor=1), timezone_id="America/Chicago")
             await ctx.add_init_script("try{localStorage.setItem('ll_seen_intro','1');localStorage.setItem('ll_cta_hide','1');}catch(e){}")
             p = await ctx.new_page(); errs = []; bad = []
             p.on("pageerror", lambda e: errs.append(str(e)[:200]))
