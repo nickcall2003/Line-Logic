@@ -168,7 +168,8 @@ def _build_bout(comp, event, idx, total):
         "is_main": _is_main(comp, idx, total, event, (h.get("name"), a.get("name"))),
         "status": status,
         "event_time": E._ct_time(event.get("date", "")),
-        "kickoff_iso": event.get("date", ""),
+        "kickoff_iso": event.get("date", ""),     # card start: the posting cutoff for every bout
+        "bout_iso": comp.get("date") or event.get("date", ""),   # this bout's segment (prelims / main card)
         "home": h, "away": a,
         "prob_home": round(ph, 4), "prob_away": round(pa, 4),
         "confidence": conf,

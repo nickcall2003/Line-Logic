@@ -191,7 +191,7 @@ def build_ufc(ref, play, g, snap, rel):
     fav_side = "home" if (ph or 0.5) >= 0.5 else "away"
     fav_n, dog_n = (hl, al) if fav_side == "home" else (al, hl)
     fav_p = ph if fav_side == "home" else pa
-    start = g.get("kickoff_iso") or ""
+    start = g.get("bout_iso") or g.get("kickoff_iso") or ""
     start_ct = ""
     try:
         start_ct = W._ct(start)

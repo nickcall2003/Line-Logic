@@ -1573,7 +1573,7 @@ def render(d, result=None, embed=False):
                f"<div class='wu-meta'>{_e(hd.get('start_ct'))}"
                + (f" · {_e(hd['venue'])}" if hd.get("venue") else "")
                + (f", {_e(hd['city'])}" if hd.get("city") else "")
-               + (" · neutral site" if hd.get("neutral") else "")
+               + (" · neutral site" if hd.get("neutral") and hd.get("sport") != "ufc" else "")
                + (f" · {_e(' / '.join(hd['tv']))}" if hd.get("tv") else "") + "</div>"))
                + "</div></header>")
     if result:
