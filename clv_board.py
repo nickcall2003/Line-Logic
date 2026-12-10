@@ -374,14 +374,26 @@ def caution(db_factory, sport, market, edge, gap_pts=None):
                 what = "spread" if mk == "spread" else "moneyline"
                 return (f"{name} {what} reads with a {lab.replace(' pts', ' pt')} edge have moved against the model by game time "
                         f"({b['toward']} of {b['moved']} moved our way)")
-        s = row.get("strict")
-        if s and (s.get("moved") or 0) >= MIN_N and _wilson_hi(s["toward"], s["moved"]) < 0.5:
-            return (f"{name} {'spread' if mk == 'spread' else 'moneyline'} reads have lost to the closing line "
-                    f"on the strict test ({s['toward']} of {s['moved']})")
+    s = (row or {}).get("strict")
+    if s and (s.get("moved") or 0) >= MIN_N and _wilson_hi(s["toward"], s["moved"]) < 0.5:
+        return (f"{name} {'spread' if mk == 'spread' else 'moneyline'} reads have lost to the closing line "
+                f"on the strict test ({s['toward']} of {s['moved']})")
     if mk == "spread":
         held, why = trust_hold(db_factory, sport, gap_pts)
         if held:
             return why
+        return None
+    # Moneylines (Dec 2026 closing-line review): the raw read is biased AGAINST
+    # the model (books' margins shrink toward game time), so it can't prove a
+    # market, and the strict no-vig test is new. Until a sport's moneyline reads
+    # have MIN_N strict reads, they post at half stake, unless even the biased
+    # raw read beats the close comfortably (55%+ on 100+ reads that moved).
+    sm = (s or {}).get("moved") or 0
+    if sm < MIN_N:
+        raw_ok = bool(row) and (row.get("moved") or 0) >= 100 and (row.get("beat_pct") or 0) >= 55
+        if not raw_ok:
+            return (f"{name} moneyline reads haven't yet been tested against the closing price with the juice "
+                    f"removed ({sm} of {MIN_N} so far)")
     return None
 
 

@@ -147,6 +147,7 @@ def init_db() -> None:
         ("odds_snapshot", "away_key", "TEXT"),
         ("pregame_locks", "home_key", "TEXT"),
         ("pregame_locks", "away_key", "TEXT"),
+        ("push_subs", "prefs", "TEXT"),
     )
     try:
         from sqlalchemy import text

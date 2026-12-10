@@ -120,6 +120,100 @@ def build_payload(plays):
             "tag": "plays-" + _ct_now().strftime("%Y%m%d")}
 
 
+def prefs_of(sub):
+    """{'plays': bool, 'results': bool} for a subscription row."""
+    try:
+        d = json.loads(sub.prefs) if getattr(sub, "prefs", None) else None
+    except Exception:
+        d = None
+    if not isinstance(d, dict):
+        return {"plays": True, "results": False}
+    return {"plays": bool(d.get("plays", True)), "results": bool(d.get("results", False))}
+
+
+def clean_prefs(d):
+    d = d if isinstance(d, dict) else {}
+    return {"plays": bool(d.get("plays", True)), "results": bool(d.get("results", True))}
+
+
+def send_to(session_factory, payload, want):
+    """Send one payload to every subscriber whose prefs include `want`."""
+    sent = gone = failed = 0
+    try:
+        from models import PushSub
+        with session_factory() as db:
+            for s in db.query(PushSub).all():
+                if not prefs_of(s).get(want):
+                    continue
+                r = send_one(s, payload)
+                if r == "ok":
+                    sent += 1
+                    s.fails = 0
+                    s.last_sent = dt.datetime.utcnow()
+                elif r == "gone":
+                    gone += 1
+                    db.delete(s)
+                else:
+                    failed += 1
+                    s.fails = (s.fails or 0) + 1
+                    if s.fails >= 5:
+                        db.delete(s)
+            db.commit()
+    except Exception as e:
+        print(f"[push] send {want} failed: {e}")
+    return {"sent": sent, "dropped": gone, "failed": failed}
+
+
+_RES_SENT = os.path.join(_DIR, "push_results_sent.json")
+
+
+def _res_sent():
+    try:
+        with open(_RES_SENT) as f:
+            return set(json.load(f) or [])
+    except Exception:
+        return set()
+
+
+def results_payload(day, rows):
+    """rows: [{pick, sport, result, units}] for one slate, all graded."""
+    w = sum(1 for r in rows if r["result"] == "win")
+    l = sum(1 for r in rows if r["result"] == "loss")
+    p = sum(1 for r in rows if r["result"] == "push")
+    u = sum(float(r.get("units") or 0) for r in rows)
+    today = _ct_now().date()
+    when = "Tonight's" if day == today else ("Last night's" if (today - day).days == 1 else day.strftime("%b %-d"))
+    rec = f"{w}–{l}" + (f"–{p}" if p else "")
+    title = f"{when} plays: {rec} ({u:+.2f}u)"
+    mark = {"win": "✓", "loss": "✗", "push": "•"}
+    lines = [f"{mark.get(r['result'], '')} {str(r.get('sport') or '').upper()} {r.get('pick', '')}" for r in rows[:4]]
+    body = "\n".join(lines) + (f"\n+{len(rows) - 4} more" if len(rows) > 4 else "")
+    return {"title": title, "body": body, "url": "/#results", "tag": "results-" + day.isoformat()}
+
+
+def results_digest(session_factory, day, rows):
+    """Send a slate's results once, when every play on it is graded. Held in
+    quiet hours (sent at 8 AM). Returns True once it has been sent."""
+    if not enabled() or not rows:
+        return False
+    key = day.isoformat()
+    with _lock:
+        done = _res_sent()
+        if key in done:
+            return True
+        if quiet_now():
+            return False
+        done.add(key)
+        try:
+            with open(_RES_SENT, "w") as f:
+                json.dump(sorted(done)[-60:], f)
+        except Exception:
+            pass
+    r = send_to(session_factory, results_payload(day, rows), "results")
+    print(f"[push] results {key}: {r}")
+    return True
+
+
 def notify(session_factory, plays):
     """Queue or send a batch of newly posted plays. Never raises."""
     if not enabled() or not plays:
@@ -144,27 +238,6 @@ def flush(session_factory):
             return {"sent": 0, "queued": 0}
         _save_queue([])
     payload = build_payload(q)
-    sent = gone = failed = 0
-    try:
-        from models import PushSub
-        with session_factory() as db:
-            subs = db.query(PushSub).all()
-            for s in subs:
-                r = send_one(s, payload)
-                if r == "ok":
-                    sent += 1
-                    s.fails = 0
-                    s.last_sent = dt.datetime.utcnow()
-                elif r == "gone":
-                    gone += 1
-                    db.delete(s)
-                else:
-                    failed += 1
-                    s.fails = (s.fails or 0) + 1
-                    if s.fails >= 5:
-                        db.delete(s)
-            db.commit()
-    except Exception as e:
-        print(f"[push] flush failed: {e}")
-    print(f"[push] {len(q)} plays -> sent {sent}, dropped {gone}, failed {failed}")
-    return {"sent": sent, "dropped": gone, "failed": failed, "plays": len(q)}
+    r = send_to(session_factory, payload, "plays")
+    print(f"[push] {len(q)} plays -> sent {r['sent']}, dropped {r['dropped']}, failed {r['failed']}")
+    return dict(r, plays=len(q))

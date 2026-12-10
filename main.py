@@ -1343,6 +1343,7 @@ async def lifespan(app: FastAPI):
                         push.flush(SessionLocal)      # overnight plays -> morning digest
                 except Exception as e:
                     print(f"[push] flush failed: {e}")
+                _push_results_check()                 # a slate's results, once it's all graded
                 _morning_tasks()                      # daily receipts + ledger anchor
                 try:
                     _health_alert()                   # private 14-day CLV check (MODEL_HEALTH_WEBHOOK)
@@ -2738,16 +2739,71 @@ async def push_subscribe(request: Request):
         ep, keys = str(sub.get("endpoint") or ""), sub.get("keys") or {}
         if not ep.startswith("https://") or len(ep) > 800 or not keys.get("p256dh") or not keys.get("auth"):
             return JSONResponse({"ok": False, "error": "bad subscription"}, status_code=400)
+        import push
         with SessionLocal() as db:
             row = db.query(PushSub).filter_by(endpoint=ep).first()
             if row is None:
                 row = PushSub(endpoint=ep, created_at=dt.datetime.utcnow(), fails=0)
                 db.add(row)
             row.p256dh, row.auth = str(keys["p256dh"])[:200], str(keys["auth"])[:100]
+            if isinstance(body.get("prefs"), dict):
+                row.prefs = json.dumps(push.clean_prefs(body["prefs"]))
             db.commit()
-        return JSONResponse({"ok": True})
+            pr = push.prefs_of(row)
+        return JSONResponse({"ok": True, "prefs": pr})
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}"}, status_code=400)
+
+
+@app.post("/api/push/prefs")
+async def push_prefs(request: Request):
+    """Read (no prefs in the body) or change one subscription's alert choices:
+    {"endpoint", "prefs": {"plays": bool, "results": bool}}."""
+    from models import PushSub
+    import push
+    try:
+        body = await request.json()
+        ep = str(body.get("endpoint") or "")
+        with SessionLocal() as db:
+            row = db.query(PushSub).filter_by(endpoint=ep).first()
+            if row is None:
+                return JSONResponse({"ok": False, "error": "not subscribed"}, status_code=404)
+            if isinstance(body.get("prefs"), dict):
+                row.prefs = json.dumps(push.clean_prefs(body["prefs"]))
+                db.commit()
+            return JSONResponse({"ok": True, "prefs": push.prefs_of(row)})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}"}, status_code=400)
+
+
+def _push_results_check():
+    """Once every posted play on a slate (today or yesterday, Central) is graded,
+    send the slate's results to subscribers who chose results alerts."""
+    try:
+        import push
+        from models import PostedPlay
+        from espn_provider import to_ct
+        today = to_ct(dt.datetime.utcnow()).date()
+        with SessionLocal() as db:
+            for day in (today - dt.timedelta(days=1), today):
+                d0 = dt.datetime.combine(day, dt.time.min)
+                pps = (db.query(PostedPlay).filter(PostedPlay.play_date >= d0,
+                                                   PostedPlay.play_date < d0 + dt.timedelta(days=1))
+                       .order_by(PostedPlay.posted_at).all())
+                pps = [x for x in pps if x.kind != "draw"]
+                if not pps:
+                    continue
+                rows = []
+                for pp in pps:
+                    res = _posted_result(db, pp)
+                    if res is None:
+                        rows = None
+                        break
+                    rows.append({"pick": pp.pick, "sport": pp.sport, "result": res, "units": _play_units(pp, res)})
+                if rows:
+                    push.results_digest(SessionLocal, day, rows)
+    except Exception as e:
+        print(f"[push] results check failed: {e}")
 
 
 @app.post("/api/push/unsubscribe")
@@ -2776,8 +2832,11 @@ async def push_test(request: Request):
             row = db.query(PushSub).filter_by(endpoint=ep).first()
             if row is None:
                 return JSONResponse({"ok": False, "error": "not subscribed"}, status_code=404)
-            r = push.send_one(row, {"title": "Play alerts are on",
-                                    "body": "You'll get one alert when new plays post (never overnight).",
+            pr = push.prefs_of(row)
+            what = " and ".join(x for x, on in (("when new plays post", pr["plays"]),
+                                                ("when the night's results are in", pr["results"])) if on)
+            r = push.send_one(row, {"title": "Line Logic alerts are on",
+                                    "body": f"You'll hear from us {what or 'when new plays post'}. Never overnight.",
                                     "url": "/#plays", "tag": "ll-test"})
         return JSONResponse({"ok": r == "ok", "result": r})
     except Exception as e:
@@ -5115,7 +5174,7 @@ def _alert_new_plays(target, plays):
             lines.append(f"• {str(p.get('sport','')).upper()} — **{p.get('pick')}** {price}"
                          f"{f' · {stake:g}u' if stake else ''} · edge +{p.get('edge_pct')}%"
                          f"{f' · playable to **{bt}**' if bt else ''} · {p.get('match','')}"
-                         f"{' · ⚠️ half stake: line has moved against reads like this' if p.get('_caution') else ''}")
+                         f"{(' · ⚠️ half stake: ' + str(p.get('_caution'))[:140]) if p.get('_caution') else ''}")
         if len(ps) > 12:
             lines.append(f"…and {len(ps) - 12} more")
         lines.append("Past the playable-to number, the edge is gone: pass. Every play is locked and graded at "

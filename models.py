@@ -699,6 +699,9 @@ class PushSub(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
     last_sent: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     fails: Mapped[int] = mapped_column(Integer, default=0)
+    # JSON {"plays": bool, "results": bool}. None = subscribed before choices
+    # existed: new plays only.
+    prefs: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class TennisLine(Base):

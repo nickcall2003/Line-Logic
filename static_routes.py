@@ -112,11 +112,19 @@ def _manifest():
     """PWA manifest so Line Logic installs to the home screen and launches
     full-screen like a native app."""
     return JSONResponse({
-        "name": "Line Logic", "short_name": "Line Logic",
-        "description": "Multi-sport prediction & betting analytics.",
+        "id": "/", "name": "Line Logic", "short_name": "Line Logic",
+        "description": "Model picks, live scores and a public, locked betting record across every major sport.",
         "start_url": "/", "scope": "/", "display": "standalone",
         "background_color": "#111211", "theme_color": "#111211",
-        "orientation": "portrait",
+        "orientation": "any", "categories": ["sports", "news"],
+        "shortcuts": [
+            {"name": "Today's Plays", "short_name": "Plays", "url": "/#plays",
+             "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
+            {"name": "Recent Results", "short_name": "Results", "url": "/#results",
+             "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
+            {"name": "Track Record", "short_name": "Record", "url": "/#record",
+             "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
+        ],
         "icons": [
             {"src": "/icon-180.png", "sizes": "180x180", "type": "image/png"},
             {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png",
@@ -139,7 +147,7 @@ def _service_worker():
     so every client fetches the new shell once and the redesign finally appears.
     """
     js = """
-const CACHE = "ll-shell-v213";   // bumped: ATS-led team sports (spread picks, verdict, record)
+const CACHE = "ll-shell-v214";   // bumped: ATS-led team sports (spread picks, verdict, record)
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["/"])).catch(()=>{}));

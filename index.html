@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=86">
+<link rel="stylesheet" href="/app.css?v=87">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -545,6 +545,7 @@ font-family:var(--body);color:var(--fg)}
         <button class="menu-btn" id="menu-btn" aria-label="Switch sport">&#9776;</button>
         <div class="menu" id="menu">
           <div class="menu-item" data-view="home">&#127968; Home &middot; Today&rsquo;s Board</div>
+          <div class="menu-item menu-getapp" data-view="getapp">&#128242; Get the app &middot; alerts</div>
 
           <div class="menu-sec menu-gear open" onclick="var s=document.getElementById('predictions-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#127919; Today</div>
           <div id="predictions-body">
@@ -1525,6 +1526,7 @@ let view="sport";  // "sport" | "free" | "best"
 function selectMenu(el){
   if(el.dataset.sport){view="sport";setSport(el.dataset.sport);}
   else if(el.dataset.view==="home"){openHome();}
+  else if(el.dataset.view==="getapp"){openAppSheet("menu");return;}
   else if(el.dataset.view==="plays"){openPlays();}
   else if(el.dataset.view==="news"){openNews();}
   else if(el.dataset.view==="record"){openRecord();}
@@ -6131,23 +6133,34 @@ function _isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent||"");}
 function _isApp(){try{return (window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;}catch(e){return false;}}
 async function plAlertRender(){var el=document.getElementById("pl-alert");if(!el)return;
   if(!_pushOK()){
-    if(_isIOS()&&!_isApp())el.innerHTML='<span class="pl-alert-note">\ud83d\udd14 Want an alert when plays post? On iPhone tap Share \u2192 <b>Add to Home Screen</b>, open Line Logic from the icon, then turn alerts on here.</span>';
+    if(_isIOS()&&!_isApp())el.innerHTML='<span class="pl-alert-note">\ud83d\udd14 Want an alert when plays post? On iPhone, alerts work from the home-screen app.</span><button class="pl-alert-btn ghost" onclick="openAppSheet(\'plays\')">Show me how</button>';
     else el.style.display="none";
     return;}
   if(Notification.permission==="denied"){el.innerHTML='<span class="pl-alert-note">\ud83d\udd15 Notifications are blocked for this site in your browser settings.</span>';return;}
   var sub=null;try{var reg=await navigator.serviceWorker.ready;sub=await reg.pushManager.getSubscription();}catch(e){}
-  if(sub)el.innerHTML='<span class="pl-alert-on">\ud83d\udd14 Play alerts are on</span><button class="pl-alert-btn ghost" onclick="plAlertTest()">Send a test</button><button class="pl-alert-btn ghost" onclick="plAlertOff()">Turn off</button>';
-  else el.innerHTML='<button class="pl-alert-btn" onclick="plAlertOn(this)">\ud83d\udd14 Alert me when plays post</button><span class="pl-alert-note">Free \u00b7 one alert per batch of new plays \u00b7 never overnight</span>';}
-async function plAlertOn(btn){
+  if(sub){var pr={plays:true,results:false};
+    try{var r=await fetch("/api/push/prefs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint})});var j=await r.json();if(j&&j.prefs)pr=j.prefs;}catch(e){}
+    el.innerHTML='<span class="pl-alert-on">\ud83d\udd14 Alerts are on</span>'+
+      '<label class="pl-alert-opt"><input type="checkbox" '+(pr.plays?"checked":"")+' onchange="plAlertPrefs()" id="pa-plays"> New plays</label>'+
+      '<label class="pl-alert-opt"><input type="checkbox" '+(pr.results?"checked":"")+' onchange="plAlertPrefs()" id="pa-res"> Nightly results</label>'+
+      '<button class="pl-alert-btn ghost" onclick="plAlertTest()">Send a test</button><button class="pl-alert-btn ghost" onclick="plAlertOff()">Turn off</button>';}
+  else el.innerHTML='<button class="pl-alert-btn" onclick="plAlertOn(this)">\ud83d\udd14 Alert me when plays post</button><span class="pl-alert-note">Free \u00b7 one alert per batch of new plays, plus the night\u2019s results \u00b7 never overnight</span>';}
+async function plAlertOn(btn,prefs){
   try{btn.disabled=true;btn.textContent="Turning on\u2026";
     var perm=await Notification.requestPermission();
     if(perm==="granted"){
       var reg=await navigator.serviceWorker.ready;var k=await getJSON("/api/push/key");
       var sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:_b64ToU8(k.key)});
-      await fetch("/api/push/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subscription:sub.toJSON()})});
+      await fetch("/api/push/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({subscription:sub.toJSON(),prefs:prefs||{plays:true,results:true}})});
     }
   }catch(e){console.warn("[alerts]",e);}
   plAlertRender();}
+async function plAlertPrefs(){
+  try{var reg=await navigator.serviceWorker.ready;var sub=await reg.pushManager.getSubscription();if(!sub)return;
+    var pr={plays:!!document.getElementById("pa-plays").checked,results:!!document.getElementById("pa-res").checked};
+    if(!pr.plays&&!pr.results){plAlertOff();return;}
+    await fetch("/api/push/prefs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint,prefs:pr})});
+  }catch(e){}}
 async function plAlertOff(){
   try{var reg=await navigator.serviceWorker.ready;var sub=await reg.pushManager.getSubscription();
     if(sub){await fetch("/api/push/unsubscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe();}
@@ -7364,14 +7377,158 @@ function discordCtaHTML(){
 function isStandalone(){return (window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||window.navigator.standalone===true;}
 function installHintHTML(){
   if(isStandalone())return "";
-  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.MSStream;
-  if(ios)return '<div class="install-hint">\u{1F4F2} <b>Install Line Logic</b> \u2014 tap the <b>Share</b> button below, then <b>Add to Home Screen</b> to run it full-screen like an app.</div>';
-  if(window._deferredInstall)return '<button class="install-btn" onclick="installApp()">\u2B07\uFE0F Install the Line Logic app</button>';
-  return "";}
+  var m=/iphone|ipad|ipod|android/i.test(navigator.userAgent);
+  return '<button class="install-btn" onclick="openAppSheet(\'home\')">\u{1F4F2} Get the app'+(m?' on your home screen':'')+' \u00b7 play alerts</button>';}
 async function installApp(){
   const e=window._deferredInstall;if(!e)return;
   try{e.prompt();await e.userChoice;}catch(_){}
   window._deferredInstall=null;if(document.getElementById("home").classList.contains("show"))renderHome();}
+/* ===== Get the app: install guide + alerts, per device and browser ===== */
+// Most people don't know a website can live on their home screen, and every
+// browser hides it somewhere else. This sheet works out the device and browser,
+// shows the exact taps (or a one-tap install where the browser allows it), and
+// offers play alerts. It opens by itself once per visit (5 s in on phones, 15 s
+// on computers) until it's installed or put off; "Get the app" in the menu and
+// on Home opens it any time, and thelinelogic.com/#app links straight to it.
+var LLA_KEY="ll_app_sheet";
+function _llaSt(){try{return JSON.parse(localStorage.getItem(LLA_KEY)||"{}")||{};}catch(e){return {};}}
+function _llaSave(o){try{localStorage.setItem(LLA_KEY,JSON.stringify(Object.assign(_llaSt(),o)));}catch(e){}}
+function llaEnv(){var ua=navigator.userAgent||"";
+  var ios=/iphone|ipad|ipod/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+  var android=/android/i.test(ua);
+  var inapp=(ua.match(/(FBAN|FBAV|Instagram|Snapchat|TikTok|musical_ly|Twitter|LinkedInApp|Pinterest|GSA\/|Line\/|Discord|wv\))/i)||[])[1]||"";
+  var appName={FBAN:"Facebook",FBAV:"Facebook",Instagram:"Instagram",Snapchat:"Snapchat",TikTok:"TikTok",musical_ly:"TikTok",Twitter:"X",LinkedInApp:"LinkedIn",Pinterest:"Pinterest","GSA/":"the Google app","Line/":"LINE",Discord:"Discord","wv)":"this app"}[inapp]||(inapp?"this app":"");
+  var edge=/Edg(e|A|iOS)?\//.test(ua),samsung=/SamsungBrowser/.test(ua),ff=/Firefox|FxiOS/.test(ua),opera=/OPR\/|OPiOS/.test(ua);
+  var crios=/CriOS/.test(ua);
+  var chromium=/Chrome\//.test(ua)&&!samsung;
+  var mac=/Macintosh/.test(ua)&&!ios,safari=/Safari\//.test(ua)&&!/Chrome|Chromium|CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+  var kind;
+  if(ios){kind=inapp?"ios-inapp":(safari?"ios-safari":(crios?"ios-chrome":"ios-other"));}
+  else if(android){kind=inapp&&inapp!=="GSA/"?"and-inapp":samsung?"and-samsung":ff?"and-firefox":"and-chrome";}
+  else if(mac&&safari)kind="mac-safari";
+  else if(ff)kind="desk-firefox";
+  else if(chromium)kind=edge?"desk-edge":"desk-chrome";
+  else kind="other";
+  return {kind:kind,ios:ios,android:android,mobile:ios||android,app:appName,edge:edge,opera:opera};}
+var LLA_G={
+  dots:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>',
+  kebab:'<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>',
+  share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  install:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 7v6M9.5 10.5L12 13l2.5-2.5M8 20h8"/></svg>',
+  menu:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'};
+function _llaK(g,t){return '<span class="lla-k">'+(g?'<i>'+LLA_G[g]+'</i>':'')+(t?'<b>'+t+'</b>':'')+'</span>';}
+function _llaSteps(arr){return '<ol class="lla-steps">'+arr.map(function(s,i){return '<li><span class="lla-n">'+(i+1)+'</span><span class="lla-t">'+s+'</span></li>';}).join("")+'</ol>';}
+function llaGuide(env){var k=env.kind,one=!!window._deferredInstall;
+  if(one&&(k.indexOf("and-")===0||k.indexOf("desk-")===0))
+    return {lead:"Your browser can install it in one tap.",
+      body:'<button class="lla-go" onclick="llaInstall()">'+LLA_G.install+' Install Line Logic</button>'+
+           '<div class="lla-fine">Free. No app store, no account. It opens in its own window and you can remove it like any app.</div>'};
+  if(k==="ios-safari")return {lead:"Three taps in Safari:",body:_llaSteps([
+      'Tap '+_llaK("dots")+' next to the address bar.<span class="lla-sub">On older iPhones, skip this: '+_llaK("share")+' Share is right in the toolbar.</span>',
+      'Tap '+_llaK("share","Share")+', then scroll down and tap '+_llaK("plus","Add to Home Screen")+'.',
+      'Leave <b>Open as Web App</b> on and tap <b>Add</b>. Then open Line Logic from your home screen.'])};
+  if(k==="ios-chrome")return {lead:"In Chrome on iPhone:",body:_llaSteps([
+      'Tap '+_llaK("share")+' Share at the right end of the address bar.',
+      'Scroll down and tap '+_llaK("plus","Add to Home Screen")+', then <b>Add</b>.',
+      'Open Line Logic from your home screen.'])+'<div class="lla-fine">Play alerts on iPhone need iOS 16.4 or later and work once it’s on your home screen.</div>'};
+  if(k==="ios-other")return {lead:"On iPhone:",body:_llaSteps([
+      'Open the browser menu ('+_llaK("dots")+' or '+_llaK("menu")+') and tap '+_llaK("share","Share")+'.',
+      'Tap '+_llaK("plus","Add to Home Screen")+', then <b>Add</b>.',
+      'Open Line Logic from your home screen.'])+'<div class="lla-fine">If you don’t see Add to Home Screen, open thelinelogic.com in Safari and do it there.</div>'};
+  if(k==="ios-inapp"||k==="and-inapp")return {lead:"You’re inside "+(env.app||"an app")+"’s built-in browser, which can’t add apps.",body:_llaSteps([
+      'Tap '+_llaK("dots")+' (or the compass/share icon) and choose <b>Open in '+(env.ios?"Safari":"Chrome")+'</b> or <b>Open in browser</b>.',
+      'Then open this menu again from there: it’ll show you the next two taps.'])+
+      '<button class="lla-ghost" onclick="llaCopy(this)">Copy the link</button>'};
+  if(k==="and-samsung")return {lead:"In Samsung Internet:",body:_llaSteps([
+      'Tap '+_llaK("menu")+' at the bottom right.',
+      'Tap <b>Add page to</b>, then <b>Home screen</b> (or '+_llaK("install","Install")+' if you see it).',
+      'Open Line Logic from your home screen.'])};
+  if(k==="and-firefox")return {lead:"In Firefox:",body:_llaSteps([
+      'Tap '+_llaK("kebab")+' (top or bottom right).',
+      'Tap <b>Add app to Home screen</b> (or <b>Install</b>), then <b>Add</b>.',
+      'Open Line Logic from your home screen.'])};
+  if(k==="and-chrome")return {lead:"In Chrome:",body:_llaSteps([
+      'Tap '+_llaK("kebab")+' at the top right.',
+      'Tap '+_llaK("plus","Add to home screen")+', then <b>Install</b>.',
+      'Open Line Logic from your home screen.'])};
+  if(k==="desk-chrome")return {lead:"In Chrome:",body:_llaSteps([
+      'Click '+_llaK("install")+' at the right end of the address bar.<span class="lla-sub">No icon? Click '+_llaK("kebab")+' then <b>Cast, save, and share</b> → <b>Install page as app</b>.</span>',
+      'Click <b>Install</b>. Line Logic opens in its own window, and you can pin it to your taskbar or dock.'])};
+  if(k==="desk-edge")return {lead:"In Edge:",body:_llaSteps([
+      'Click '+_llaK("install")+' in the address bar, or '+_llaK("dots")+' then <b>Apps</b> → <b>Install this site as an app</b>.',
+      'Click <b>Install</b>. Pin it to your taskbar for one-click access.'])};
+  if(k==="mac-safari")return {lead:"In Safari on Mac (macOS Sonoma or later):",body:_llaSteps([
+      'In the menu bar, click <b>File</b> → <b>Add to Dock</b> (or '+_llaK("share")+' Share → <b>Add to Dock</b>).',
+      'Click <b>Add</b>. Line Logic opens from your Dock in its own window.'])};
+  if(k==="desk-firefox")return {lead:"Firefox can’t install web apps.",body:'<div class="lla-fine">Bookmark it with <b>'+(/Mac/.test(navigator.platform||"")?"⌘":"Ctrl")+'+D</b>, or open thelinelogic.com in Chrome, Edge or Safari to install it. Play alerts below work right here in Firefox.</div>'};
+  return {lead:"Add it from your browser’s menu:",body:'<div class="lla-fine">Look for <b>Install</b>, <b>Add to Home screen</b> or <b>Add to Dock</b> in the browser menu.</div>'};}
+async function _llaPushState(){if(!_pushOK())return "na";if(Notification.permission==="denied")return "blocked";
+  try{var reg=await navigator.serviceWorker.ready;var s=await reg.pushManager.getSubscription();return s?"on":"off";}catch(e){return "off";}}
+async function llaAlertsHTML(env){var st=await _llaPushState();
+  var h='<div class="lla-alerts"><div class="lla-ah">'+LLA_G.bell+'<b>Play alerts</b></div>';
+  if(st==="na"){
+    if(env.ios&&!isStandalone())return h+'<div class="lla-fine">On iPhone, alerts turn on from the home-screen app: add it above, open it from the icon, and you’ll be asked once.</div></div>';
+    return "";}
+  if(st==="blocked")return h+'<div class="lla-fine">Notifications are blocked for thelinelogic.com in your browser settings. Allow them there to get alerts.</div></div>';
+  if(st==="on")return h+'<div class="lla-on">'+LLA_G.check+' Alerts are on <button class="lla-link" onclick="closeAppSheet();openPlays()">Change on Today’s Plays</button></div></div>';
+  return h+'<label class="lla-opt"><input type="checkbox" id="lla-o-plays" checked> When a play posts <span>one alert per batch, never 11 PM–8 AM</span></label>'+
+    '<label class="lla-opt"><input type="checkbox" id="lla-o-res" checked> Results when the night’s plays are graded <span>one a night</span></label>'+
+    '<button class="lla-go alt" onclick="llaAlertsOn(this)">'+LLA_G.bell+' Turn on alerts</button></div>';}
+async function llaAlertsOn(btn){var pr={plays:!!(document.getElementById("lla-o-plays")||{}).checked,results:!!(document.getElementById("lla-o-res")||{}).checked};
+  if(!pr.plays&&!pr.results)pr.plays=true;
+  await plAlertOn(btn,pr);_llHit("/e/alerts-on");_llaRenderAlerts();}
+async function _llaRenderAlerts(){var el=document.getElementById("lla-al");if(el)el.innerHTML=await llaAlertsHTML(llaEnv());}
+function llaCopy(b){var u="https://www.thelinelogic.com/#app";
+  try{navigator.clipboard.writeText(u).then(function(){b.textContent="Link copied";},function(){b.textContent=u;});}catch(e){b.textContent=u;}}
+async function llaInstall(){var e=window._deferredInstall;if(!e)return;
+  try{e.prompt();var c=await e.userChoice;if(c&&c.outcome==="accepted"){_llaSave({installed:Date.now()});_llHit("/e/app-installed");}}catch(_){}
+  window._deferredInstall=null;renderAppSheet();}
+function closeAppSheet(later){var o=document.getElementById("lla");if(!o)return;
+  if(later)_llaSave({later:Date.now()});
+  o.classList.remove("show");setTimeout(function(){if(o.parentNode&&!o.classList.contains("show"))o.remove();},260);
+  document.removeEventListener("keydown",_llaEsc);}
+function _llaEsc(e){if(e.key==="Escape")closeAppSheet(true);}
+async function renderAppSheet(){var o=document.getElementById("lla");if(!o)return;var env=llaEnv(),g=llaGuide(env);
+  var inst=isStandalone();
+  o.querySelector(".lla-in").innerHTML=
+    '<div class="lla-grab"></div><button class="lla-x" aria-label="Close" onclick="closeAppSheet(true)">×</button>'+
+    '<div class="lla-hd"><img src="/icon-192.png" alt="" width="52" height="52"><div><div class="lla-h">'+(inst?"You’re in the app":"Put Line Logic on your "+(env.mobile?"home screen":"computer"))+'</div>'+
+      '<div class="lla-s">'+(inst?"Turn on alerts and you’ll hear about plays the moment they post.":"One tap to open, full screen, with live scores and play alerts. Free, no app store.")+'</div></div></div>'+
+    (inst?'':'<div class="lla-lead">'+g.lead+'</div>'+g.body)+
+    '<div id="lla-al"></div>'+
+    '<div class="lla-ft"><button class="lla-link" onclick="closeAppSheet(true)">Not now</button>'+(inst?'':'<button class="lla-link" onclick="_llaSave({never:Date.now()});closeAppSheet()">Don’t show this again</button>')+'</div>';
+  _llaRenderAlerts();}
+function openAppSheet(src){var o=document.getElementById("lla");
+  if(!o){o=document.createElement("div");o.id="lla";o.className="lla"+(llaEnv().mobile?" m":" d");o.setAttribute("role","dialog");o.setAttribute("aria-label","Get the Line Logic app");
+    o.innerHTML='<div class="lla-bg" onclick="closeAppSheet(true)"></div><div class="lla-in"></div>';document.body.appendChild(o);}
+  renderAppSheet();requestAnimationFrame(function(){o.classList.add("show");});
+  document.addEventListener("keydown",_llaEsc);
+  try{sessionStorage.setItem("lla_seen","1");}catch(e){}
+  _llHit("/e/app-sheet-"+(src||"open"));}
+function llaAuto(){
+  var st=_llaSt(),env=llaEnv(),now=Date.now();
+  if(isStandalone()){
+    // first launches from the home screen: offer alerts once (it needs a tap)
+    if(st.askedAlerts&&now-st.askedAlerts<7*864e5)return;
+    if((st.alertAsks||0)>=2)return;
+    setTimeout(async function(){if(document.hidden||document.getElementById("lla"))return;
+      if((await _llaPushState())!=="off")return;
+      _llaSave({askedAlerts:Date.now(),alertAsks:(st.alertAsks||0)+1});openAppSheet("auto-app");},3500);
+    return;}
+  if(st.never||st.installed)return;
+  if(st.later&&now-st.later<(env.mobile?5:14)*864e5)return;
+  try{if(sessionStorage.getItem("lla_seen"))return;}catch(e){}
+  if(navigator.webdriver)return;
+  setTimeout(function(){
+    if(document.hidden||document.getElementById("lla"))return;
+    if(document.querySelector(".modal.show,.ob-overlay.show,#onboard.show"))return;   // something else is open
+    openAppSheet("auto");},env.mobile?5000:15000);}
+window.addEventListener("appinstalled",function(){_llaSave({installed:Date.now()});_llHit("/e/app-installed");var o=document.getElementById("lla");if(o)renderAppSheet();});
+window.addEventListener("beforeinstallprompt",function(){setTimeout(function(){if(document.getElementById("lla"))renderAppSheet();},0);});
+
 let _confettiSeen={};
 function confettiBurst(){
   const colors=["#e0563f","#caa24a","#3a9e5a","#4a90d9","#ffffff"];
@@ -8141,6 +8298,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(h==="#tracker"){openBets();}
     else if(h.indexOf("#t")===0){openHome();}
     else if(h==="#plays"){openPlays();}
+    else if(h==="#app"){openHome();setTimeout(function(){openAppSheet("link");},400);}
     else if(h==="#verify"){openVerify();}
     else if(h==="#record"){_pccFromUrl();openRecord(true);}
     else if(h==="#results"){openResults();}
@@ -8155,6 +8313,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     try{openHome();}catch(_){}
   }
   try{connectWS();}catch(e){}
+  try{if(location.hash!=="#app")llaAuto();}catch(e){}
 })();
 // First-party pageview beacon (privacy-safe: our path + referrer host only).
 try{if(!navigator.webdriver){var _bp=JSON.stringify({p:location.pathname,r:document.referrer});
