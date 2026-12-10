@@ -292,6 +292,8 @@ class PregameLock(Base):
     prob: Mapped[float | None] = mapped_column(Float, nullable=True)
     exp_margin: Mapped[float | None] = mapped_column(Float, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    home_key: Mapped[str | None] = mapped_column(String(80), nullable=True)   # see OddsSnapshot.home_key
+    away_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
     __table_args__ = (UniqueConstraint("sport", "ref", name="uq_pregame_sport_ref"),)
 
@@ -482,6 +484,11 @@ class OddsSnapshot(Base):
     subcat: Mapped[str | None] = mapped_column(String(16), nullable=True)  # sub-league tag (tennis tour) carried to settle
     first_seen: Mapped[datetime] = mapped_column(DateTime)
     last_seen: Mapped[datetime] = mapped_column(DateTime)
+    # Which team was home when these home-relative numbers were stored
+    # (normalized names). Feeds sometimes swap home/away on neutral-site games;
+    # main._orient_guard re-orients every stored row when that happens.
+    home_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    away_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
     __table_args__ = (UniqueConstraint("sport", "ref", name="uq_odds_sport_ref"),)
 

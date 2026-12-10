@@ -2044,6 +2044,19 @@ except Exception as _an_err:
 
 
 @app.middleware("http")
+async def _collapse_slashes(request, call_next):
+    """The bare domain (thelinelogic.com) forwards to www with a doubled slash
+    (www.thelinelogic.com//picks), which 404'd every shared deep link that left
+    off the www. Send those to the single-slash address."""
+    path = request.url.path
+    if path.startswith("//"):
+        from fastapi.responses import RedirectResponse
+        q = request.url.query
+        return RedirectResponse(re.sub(r"/{2,}", "/", path) + (("?" + q) if q else ""), status_code=301)
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def _no_cache_api(request, call_next):
     """Prevent edge/CDN/browser caching of API responses. A stale cached empty
     response on /api/ncaabb/games was masking live code for hours; this ensures
@@ -3963,6 +3976,153 @@ def _blend_ml_market(sport, g):
         pass
 
 
+# ---- home/away orientation ---------------------------------------------------
+# Every stored game number (opening spread, model margin, ML prices, the pick
+# side, the final margin) is HOME-relative. Feeds occasionally swap which team
+# is home after we've stored them (neutral-site games: Duquesne-Robert Morris on
+# Dec 9, 2026 was posted with RMU home and finished with DUQ home, and graded
+# RMU +10 a win while RMU lost by 23). Each stored row now records which team
+# was home; when the feed flips, every row for that game is re-oriented at once
+# so the numbers always agree with the game as it's listed now.
+_ORIENT_NOW = {}                 # (sport, ref) -> (home_key, away_key) as last seen
+_ORIENT_LOCK = threading.Lock()
+_ORIENT_FIXED = {"done": False, "notes": []}
+
+
+def _tkey(name):
+    return re.sub(r"[^a-z0-9]", "", str(name or "").lower())[:80] or None
+
+
+def _game_keys(g):
+    try:
+        return _tkey((g.get("home") or {}).get("name")), _tkey((g.get("away") or {}).get("name"))
+    except Exception:
+        return None, None
+
+
+def _sw(side):
+    return {"home": "away", "away": "home"}.get(side, side)
+
+
+def _flip_game_rows(db, sport, ref):
+    """Re-orient every stored row of one game to the other home/away listing.
+    Results (cover/no/push, correct) don't change: only which side is called
+    home. Posted plays aren't touched (they're locked and hashed); they're
+    graded by team name instead (_pp_side)."""
+    from models import OddsSnapshot, PregameLock, ATSPlay, ATSResult, PickResult
+    neg = lambda x: (-x if x is not None else None)
+    for r in db.query(OddsSnapshot).filter_by(sport=sport, ref=ref).all():
+        r.side = _sw(r.side)
+        r.open_spread, r.last_spread, r.open_margin = neg(r.open_spread), neg(r.last_spread), neg(r.open_margin)
+        if r.open_prob_home is not None:
+            r.open_prob_home = 1 - r.open_prob_home
+        r.ml_home_open, r.ml_away_open = r.ml_away_open, r.ml_home_open
+        r.ml_home_last, r.ml_away_last = r.ml_away_last, r.ml_home_last
+        r.home_key, r.away_key = r.away_key, r.home_key
+    for r in db.query(PregameLock).filter_by(sport=sport, ref=ref).all():
+        r.side, r.exp_margin = _sw(r.side), neg(r.exp_margin)
+        r.home_key, r.away_key = r.away_key, r.home_key
+    for r in db.query(ATSPlay).filter_by(sport=sport, ref=ref).all():
+        r.side, r.open_spread = _sw(r.side), neg(r.open_spread)
+        r.home_name, r.away_name = r.away_name, r.home_name
+    for r in db.query(ATSResult).filter_by(sport=sport, ref=ref).all():
+        r.open_spread, r.model_margin, r.actual_margin = neg(r.open_spread), neg(r.model_margin), neg(r.actual_margin)
+        r.pick_side = _sw(r.pick_side)
+        r.home_name, r.away_name = r.away_name, r.home_name
+    for r in db.query(PickResult).filter_by(sport=sport, ref=ref).all():
+        r.predicted, r.actual = _sw(r.predicted), _sw(r.actual)
+
+
+def _orient_repair_once():
+    """One pass over games graded before rows carried their orientation: where a
+    spread result's team names are the reverse of the posted play's or the
+    logged spread play's, the final margin was stored in the other listing than
+    the opener and model margin it was graded against. Put the margin back in
+    the opener's listing and re-grade."""
+    if _ORIENT_FIXED["done"]:
+        return
+    _ORIENT_FIXED["done"] = True
+    try:
+        import ats as _ats
+        from models import PostedPlay, ATSPlay, ATSResult, PickResult, OddsSnapshot, PregameLock
+        with SessionLocal() as db:
+            era = {}                      # (sport, ref) -> (home_key, away_key) when the opener/play was logged
+            for r in db.query(ATSPlay).all():
+                hk, ak = _tkey(r.home_name), _tkey(r.away_name)
+                if hk and ak:
+                    era[(r.sport, str(r.ref))] = (hk, ak)
+            for pp in db.query(PostedPlay).all():
+                m = str(pp.match or "")
+                if " @ " in m and (pp.sport, str(pp.ref)) not in era:
+                    a, h = m.split(" @ ", 1)
+                    if _tkey(h) and _tkey(a):
+                        era[(pp.sport, str(pp.ref))] = (_tkey(h), _tkey(a))
+            for (sp, ref), (hk, ak) in era.items():
+                r = db.query(ATSResult).filter_by(sport=sp, ref=ref).first()
+                if r is None or r.actual_margin is None:
+                    continue
+                if (_tkey(r.home_name), _tkey(r.away_name)) != (ak, hk):
+                    continue
+                old = r.result
+                r.actual_margin = -r.actual_margin
+                r.home_name, r.away_name = r.away_name, r.home_name
+                res, cov = _ats.grade(r.open_spread, r.actual_margin, r.pick_side)
+                if res:
+                    r.result, r.covered = res, bool(cov)
+                # the moneyline row was graded off the same flipped final
+                pr = db.query(PickResult).filter_by(sport=sp, ref=ref).first()
+                if pr is not None and pr.actual in ("home", "away"):
+                    pr.actual = _sw(pr.actual)
+                    pr.correct = (str(pr.predicted) == str(pr.actual))
+                for row in (db.query(OddsSnapshot).filter_by(sport=sp, ref=ref).first(),
+                            db.query(PregameLock).filter_by(sport=sp, ref=ref).first()):
+                    if row is not None and not row.home_key:
+                        row.home_key, row.away_key = hk, ak
+                note = f"{sp}:{ref} {r.away_name} @ {r.home_name}: spread result {old} -> {r.result}"
+                _ORIENT_FIXED["notes"].append(note)
+                print(f"[orient] repaired {note}")
+            db.commit()
+    except Exception as e:
+        print(f"[orient] repair failed: {e}")
+
+
+def _orient_guard(sport, games):
+    """Tag stored rows with today's home/away listing, and re-orient a game's
+    rows the moment its feed swaps home and away. Never raises."""
+    keys = {}
+    for g in games or []:
+        hk, ak = _game_keys(g)
+        if hk and ak and hk != ak and g.get("id") is not None:
+            keys[str(g["id"])] = (hk, ak)
+            _ORIENT_NOW[(sport, str(g["id"]))] = (hk, ak)
+    if not keys or sport == "tennis":
+        return
+    try:
+        with _ORIENT_LOCK:
+            _orient_repair_once()
+            from models import OddsSnapshot, PregameLock
+            with SessionLocal() as db:
+                changed, flipped = False, set()
+                refs = list(keys)
+                for i in range(0, len(refs), 400):
+                    chunk = refs[i:i + 400]
+                    for model in (OddsSnapshot, PregameLock):
+                        for row in db.query(model).filter(model.sport == sport, model.ref.in_(chunk)).all():
+                            hk, ak = keys[str(row.ref)]
+                            if not row.home_key:
+                                row.home_key, row.away_key = hk, ak
+                                changed = True
+                            elif (row.home_key, row.away_key) == (ak, hk) and str(row.ref) not in flipped:
+                                flipped.add(str(row.ref))
+                                _flip_game_rows(db, sport, str(row.ref))
+                                changed = True
+                                print(f"[orient] {sport}:{row.ref} home/away swapped by the feed; stored rows re-oriented")
+                if changed:
+                    db.commit()
+    except Exception as e:
+        print(f"[orient] guard {sport} failed: {e}")
+
+
 def _attach_odds(sport, games):
     """Attach real market odds to each game and snapshot the pick's line.
 
@@ -3971,6 +4131,7 @@ def _attach_odds(sport, games):
     scarce Odds API call — we reserve the Odds API's limited monthly quota for
     the sports SGO can't do (tennis, golf, NCAA baseball, WNBA). Falls through to
     SGO below so the model-vs-market edge renders on either source."""
+    _orient_guard(sport, games)          # before anything reads or writes home-relative rows
     book = {}
     sgo_covers = False
     try:
@@ -4059,6 +4220,7 @@ def _attach_odds(sport, games):
 
 
 def _attach_odds_one(sport, g):
+    _orient_guard(sport, [g])
     _attach_odds_one_inner(sport, g)
     # Same treatment as the board, whichever source priced the game: the
     # Odds-API path used to return before anchoring, so a game's detail page
@@ -4169,7 +4331,8 @@ def _lock_pregame(sport, games):
             for ref, side, prob, em in rows:
                 lk = have.get(ref)
                 if lk is None:
-                    db.add(PregameLock(sport=sport, ref=ref, side=side, prob=prob,
+                    _ok = _ORIENT_NOW.get((sport, str(ref))) or (None, None)
+                    db.add(PregameLock(sport=sport, ref=ref, side=side, prob=prob, home_key=_ok[0], away_key=_ok[1],
                                        exp_margin=(float(em) if em is not None else None),
                                        updated_at=now))
                 else:
@@ -4245,7 +4408,8 @@ def _snapshot_odds(sport, ref, side, odds, prob=None, subcat=None, gate=None,
             _mh = None if ml_home is None else int(round(float(ml_home)))
             _ma = None if ml_away is None else int(round(float(ml_away)))
             if row is None:
-                db.add(OddsSnapshot(sport=sport, ref=ref, side=side,
+                _ok = _ORIENT_NOW.get((sport, str(ref))) or (None, None)
+                db.add(OddsSnapshot(sport=sport, ref=ref, side=side, home_key=_ok[0], away_key=_ok[1],
                                     open_odds=odds, last_odds=odds, prob=prob,
                                     subcat=subcat, first_seen=now, last_seen=now,
                                     open_spread=spread, last_spread=spread,
@@ -4961,6 +5125,40 @@ def _alert_new_plays(target, plays):
         print(f"[plays] alert failed: {e}")
 
 
+def _pp_team_key(pp):
+    t = re.sub(r"\s+([+-]\d+(\.\d+)?|PK|ML|to win)\s*$", "", str(pp.pick or "").strip(), flags=re.I)
+    return _tkey(t)
+
+
+def _pp_side(db, pp, names=None):
+    """Which side the posted team is on in the stored rows' current listing:
+    by team name, so a feed that later swaps home and away can't grade the
+    play as the other team. Falls back to the side it was posted on."""
+    k = _pp_team_key(pp)
+    if not k:
+        return pp.side
+    cands = []
+    if names and names[0] and names[1]:
+        cands.append((_tkey(names[0]), _tkey(names[1])))
+    try:
+        from models import OddsSnapshot
+        sn = db.query(OddsSnapshot.home_key, OddsSnapshot.away_key).filter_by(sport=pp.sport, ref=str(pp.ref)).first()
+        if sn and sn[0] and sn[1]:
+            cands.append((sn[0], sn[1]))
+    except Exception:
+        pass
+    for hk, ak in cands:
+        if hk == k and ak != k:
+            return "home"
+        if ak == k and hk != k:
+            return "away"
+        ph = bool(hk) and (hk.startswith(k) or k.startswith(hk))
+        pa = bool(ak) and (ak.startswith(k) or k.startswith(ak))
+        if ph != pa:
+            return "home" if ph else "away"
+    return pp.side
+
+
 def _posted_result(db, pp):
     """'win'/'loss'/'push'/None for a posted play, graded at what was posted."""
     from models import ATSResult, PickResult
@@ -4978,7 +5176,8 @@ def _posted_result(db, pp):
         r = db.query(ATSResult).filter_by(sport=pp.sport, ref=pp.ref).first()
         if r is None or pp.line is None or pp.side not in ("home", "away"):
             return None
-        m = r.actual_margin if pp.side == "home" else -r.actual_margin
+        side = _pp_side(db, pp, (r.home_name, r.away_name))
+        m = r.actual_margin if side == "home" else -r.actual_margin
         d = m + pp.line
         return "win" if d > 0 else ("loss" if d < 0 else "push")
     r = db.query(PickResult).filter_by(sport=pp.sport, ref=pp.ref).first()
@@ -4987,7 +5186,8 @@ def _posted_result(db, pp):
     if str(getattr(r, "actual", "")).lower() in ("canceled", "cancelled", "void"):
         return "push"
     if pp.side and r.actual in ("home", "away", "draw"):
-        return "win" if pp.side == r.actual else "loss"
+        side = pp.side if pp.side == "draw" or pp.sport in ("tennis", "ufc") else _pp_side(db, pp)
+        return "win" if side == r.actual else "loss"
     return "win" if r.correct else "loss"
 
 
@@ -5006,21 +5206,22 @@ def _posted_clv(db, pp):
     s = db.query(OddsSnapshot).filter_by(sport=pp.sport, ref=pp.ref).first()
     if s is None:
         return None, None
+    side = pp.side if pp.sport in ("ufc",) else _pp_side(db, pp)
     if pp.kind == "spread":
-        if s.last_spread is None or pp.line is None or pp.side not in ("home", "away"):
+        if s.last_spread is None or pp.line is None or side not in ("home", "away"):
             return None, None
-        close = s.last_spread if pp.side == "home" else -s.last_spread
+        close = s.last_spread if side == "home" else -s.last_spread
         close = round(close * 2) / 2
         txt = f"{close:+g}" if close else "PK"
         if close == pp.line:
             return txt, None
         return txt, pp.line > close
     last = None
-    if pp.side in ("home", "away"):
+    if side in ("home", "away"):
         # both sides' last moneyline are kept (from Dec 2026); the older single
         # last_odds only follows whichever side the model leaned at the time
-        last = getattr(s, "ml_home_last" if pp.side == "home" else "ml_away_last", None)
-    if last is None and s.last_odds is not None and pp.side and s.side == pp.side:
+        last = getattr(s, "ml_home_last" if side == "home" else "ml_away_last", None)
+    if last is None and s.last_odds is not None and side and s.side == side:
         last = s.last_odds
     if last is None:
         return None, None
@@ -5084,6 +5285,8 @@ def _grade_ats(db, sport, g):
     from models import OddsSnapshot
     import ats
     ref = str(g.get("id"))
+    if (sport, ref) not in _ORIENT_NOW:
+        _orient_guard(sport, [g])
     snap = db.query(OddsSnapshot).filter_by(sport=sport, ref=ref).first()
     if not snap or snap.open_spread is None:
         return None

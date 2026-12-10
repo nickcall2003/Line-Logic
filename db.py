@@ -143,6 +143,10 @@ def init_db() -> None:
         ("prop_results", "open_lean", "TEXT"),
         ("prop_results", "open_at", "DATETIME"),
         ("prop_results", "close_at", "DATETIME"),
+        ("odds_snapshot", "home_key", "TEXT"),
+        ("odds_snapshot", "away_key", "TEXT"),
+        ("pregame_locks", "home_key", "TEXT"),
+        ("pregame_locks", "away_key", "TEXT"),
     )
     try:
         from sqlalchemy import text
