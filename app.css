@@ -3154,3 +3154,5 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .s-hit .ph-cur b{color:var(--win,#5fcf86)}.s-lost .ph-cur b{color:var(--loss,#ee6a54)}
 .gp-lp-h{font-family:"Archivo",sans-serif;font-weight:800;font-size:15px;margin:2px 0 4px}
 #gp-live-props:not(:empty){margin-bottom:16px}
+.ats-why{font-size:12px;line-height:1.45;color:var(--muted);margin:4px 0 2px}
+.ats-why a{color:var(--muted);text-decoration:underline;text-underline-offset:2px}

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=90">
+<link rel="stylesheet" href="/app.css?v=91">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -1653,8 +1653,8 @@ function atsGameResult(g){var a=g&&g.ats_pick;if(!a)return null;
 function atsShown(g){var a=g&&g.ats_pick;if(!a)return null;
   if(a.posted)return {k:"posted",side:a.posted.side,nm:a.posted.abbr||a.posted.team||"",line:a.posted.line,line_str:a.posted.line_str,cp:a.posted.cover_prob,edge:a.posted.edge_pct,suspect:false};
   if(g.status!=="finished"&&g.status!=="live"&&a.now&&a.now.cover_prob!=null)
-    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect};
-  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect};}
+    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect,fav:!!a.now.fav_damped};
+  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect,fav:!!a.fav_damped};}
 function atsIsPlay(g){var a=g&&g.ats_pick;if(!a)return false;if(a.posted)return true;
   var s=atsShown(g);return !!(s&&s.k==="now"&&!s.suspect&&s.edge>=2);}
 function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return "";
@@ -1671,7 +1671,8 @@ function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return
       extra=' <span class="ats-now" title="The opening line">opened '+a.line_str+'</span>';}}
   var tag=res==="cover"?'<span class="ats-res ok">\u2713 Covered</span>':res==="no"?'<span class="ats-res no">\u2717 No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
   var flag=(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
-  return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+extra+flag+tag+'</div>';}
+  var why=(s.fav&&!res&&s.k!=="posted")?'<div class="ats-why">Why 50%? The model\u2019s on the favorite here, and its favorites haven\u2019t beaten the spread in '+(g.sport==="nba"||sport==="nba"?"the NBA":"college hoops")+' (its edge has come on underdogs), so no edge is claimed.</div>':'';
+  return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+extra+flag+tag+'</div>'+why;}
 function fmtSpread(x){if(x==null)return "";x=Math.round(x*2)/2;return x===0?"PK":(x>0?"+"+x:String(x));}
 function teamDayStats(list){let p=0,c=0;
   if(isAtsSport(sport)){list.forEach(function(g){var r=atsGameResult(g);if(r==="cover"||r==="no"){p++;if(r==="cover")c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0,ats:true};}

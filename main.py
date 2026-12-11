@@ -4677,6 +4677,9 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                "suspect": (abs(_rawm + float(op)) > ATS_MAX_EDGE.get(sport, 9.0)
                            or _ats_fav_suspect(sport, side, op, abs(float(em) + float(op)))),
                "model_margin": round(float(em), 1),
+               # cover % pulled to 50% because the model is on the market favorite
+               # (no measured edge there in this sport): the board says so
+               "fav_damped": bool(ATS_FAV_DAMP.get(sport) is not None and cp != _ats_cal(cp_raw, sport)),
                "result": result}
         if cur is not None:
             cl = float(cur) if side == "home" else -float(cur)
@@ -4701,6 +4704,7 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                     nl = curr if ns == "home" else -curr
                     out["now"] = {"side": ns, "team": nt.get("name"), "abbr": nt.get("abbr"),
                                   "line": round(nl, 1), "line_str": _fmt_spread(nl),
+                                  "fav_damped": bool(ATS_FAV_DAMP.get(sport) is not None and ncp != _ats_cal(ncr, sport)),
                                   "cover_prob": round(ncp, 3), "cover_prob_raw": round(ncr, 3),
                                   "edge_pct": round((ncp - ATS_BREAKEVEN) * 100, 1),
                                   "edge_pts": round(abs(float(em) + curr), 1),
