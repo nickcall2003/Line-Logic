@@ -4737,7 +4737,7 @@ function _phLiveRowHTML(x){var nm=String(x.stat||""),cur=x.cur,ln=Number(x.line)
   else if(x.status==="lost"){cls="s-lost";st='\u2717 Under lost';}
   else if(x.status==="dnp"){cls="s-wait";st='Not in the box score yet';}
   else{var onp=x.pace!=null&&(o?x.pace>ln:x.pace<ln);cls=onp?"s-on":"s-off";
-    st=(o?'Needs '+x.need+' more':'Room for '+x.need+' more')+(x.pace!=null?' \u00b7 on pace for '+x.pace:'');}
+    st=(o?'Needs '+x.need+' more':(x.need>0?'Room for '+x.need+' more':'At the line: one more loses'))+(x.pace!=null?' \u00b7 on pace for '+x.pace:'');}
   var max=Math.max(ln*1.5,(cur||0)*1.05,1),w=cur!=null?Math.min(100,100*cur/max):0,mk=100*ln/max;
   var clock=x.result?"Final":(x.detail||"");
   return '<div class="ph-row ph-lv '+cls+'"><div class="ph-main"><div class="ph-pl">'+hs+esc2(x.player)+(x.team?' <span class="ph-tm">'+esc2(x.team)+'</span>':'')+'</div>'+
@@ -6308,6 +6308,7 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.5", date:"2026-12-08", items:[
+    "Dec 10: live player props. Once a game tips, its props move to the Live tab on Player Props (and the game page\u2019s Props tab) and follow ESPN\u2019s box score every 20 seconds: the player\u2019s number, what he still needs, his pace, and whether the over has already hit or the under is already lost. Props are graded the moment the game ends (it used to take up to six hours), every stat is graded now (steals, blocks, turnovers, the combos, NFL yards and catches, where only points, rebounds, assists and threes were), and names match through Jr., III, accents and apostrophes.",
     "Dec 9: get the app. A guide opens once per visit (until you install it or put it off) with the exact taps for your phone or computer: iPhone Safari (including the new iOS 26 menu), Chrome and other iPhone browsers, Instagram/TikTok/X in-app browsers, Android Chrome, Samsung Internet and Firefox, Chrome and Edge on a computer (one-click install where the browser allows it) and Safari on a Mac. It\u2019s in the menu as Get the app, and thelinelogic.com/#app links straight to it.",
     "Dec 9: alerts. Choose new plays, the night\u2019s results, or both. The results alert goes out once every play on the slate is graded (held until 8 AM if that\u2019s overnight). On iPhone, opening the home-screen app for the first time asks once.",
     "Dec 9: UFC writeups. Every fight on the next card gets a preview page from four days out (thelinelogic.com/picks/ufc): the model\u2019s number against the no-vig price, what the fighter model weighs, a tale of the tape from UFC Stats, a scouting note on each fighter, the price move and what could go wrong. The UFC board also marks the right main event now (it had been flagging the first prelim).",
