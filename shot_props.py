@@ -31,7 +31,11 @@ async def main():
         if el: await el.scroll_into_view_if_needed()
         await p.screenshot(path="shots/props_final.png")
         if live_ref:
-            await p.goto(S + f"/#game-nba-{live_ref}-props", wait_until="domcontentloaded"); await p.wait_for_timeout(10000)
+            await p.goto(S + f"/#game-nba-{live_ref}-props", wait_until="domcontentloaded"); await p.wait_for_timeout(8000)
+            print("deep link: detail", await p.evaluate("detailId"), "| tab", await p.evaluate("teamDetailTab"), "| hash", await p.evaluate("location.hash"))
+            if await p.evaluate("teamDetailTab") != "props":
+                await p.evaluate("setTeamTab('props')")
+            await p.wait_for_timeout(5000)
             print("game page live props rows:", await p.evaluate("document.querySelectorAll('#gp-live-props .ph-row').length"), "| tab", await p.evaluate("typeof teamDetailTab!=='undefined'?teamDetailTab:'?'"))
             el = await p.query_selector("#gp-live-props")
             if el: await el.scroll_into_view_if_needed(); await p.wait_for_timeout(300)
