@@ -1671,8 +1671,7 @@ function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return
       extra=' <span class="ats-now" title="The opening line">opened '+a.line_str+'</span>';}}
   var tag=res==="cover"?'<span class="ats-res ok">\u2713 Covered</span>':res==="no"?'<span class="ats-res no">\u2717 No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
   var flag=(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
-  var why=(s.fav&&!res&&s.k!=="posted")?'<div class="ats-why">Why 50%? The model\u2019s on the favorite here, and its favorites haven\u2019t beaten the spread in '+(g.sport==="nba"||sport==="nba"?"the NBA":"college hoops")+' (its edge has come on underdogs), so no edge is claimed.</div>':'';
-  return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+extra+flag+tag+'</div>'+why;}
+  return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+extra+flag+tag+'</div>';}
 function fmtSpread(x){if(x==null)return "";x=Math.round(x*2)/2;return x===0?"PK":(x>0?"+"+x:String(x));}
 function teamDayStats(list){let p=0,c=0;
   if(isAtsSport(sport)){list.forEach(function(g){var r=atsGameResult(g);if(r==="cover"||r==="no"){p++;if(r==="cover")c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0,ats:true};}
