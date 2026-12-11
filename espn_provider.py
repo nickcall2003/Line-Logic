@@ -307,6 +307,80 @@ def _ct_time(iso):
         return ""
 
 
+def _amer_s(x):
+    """'-414' / '+531' / 'EVEN' -> int American odds (None for OFF/blank)."""
+    t = str(x or "").strip().upper()
+    if t in ("EVEN", "EV", "PK"):
+        return 100
+    try:
+        v = int(round(float(t.replace("+", ""))))
+        return v if abs(v) >= 100 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _line_s(x):
+    """'-8.5' / '+11.5' / 'o145.5' / 'PK' -> float."""
+    t = str(x or "").strip().lower().lstrip("ou")
+    if t in ("pk", "pick", "even"):
+        return 0.0
+    try:
+        return float(t.replace("+", ""))
+    except (TypeError, ValueError):
+        return None
+
+
+def _espn_odds(comp):
+    """The sportsbook line ESPN prints on its scoreboard (DraftKings for most
+    games): moneylines, the spread with its prices, the total, and the openers.
+    Free and unmetered, so it's the fallback when the odds feeds are rate-limited
+    or don't list a game (most of a college basketball night). Spreads are home-
+    relative, like ESPN's own 'spread' field. None if ESPN shows no line."""
+    try:
+        ods = comp.get("odds") or []
+        if not ods:
+            return None
+        o = ods[0]
+        prov = str((o.get("provider") or {}).get("name") or "ESPN").replace("Draft Kings", "DraftKings")
+        ml, ps, tot = o.get("moneyline") or {}, o.get("pointSpread") or {}, o.get("total") or {}
+
+        def pick(obj, when):
+            return ((obj or {}).get(when) or {})
+
+        def cur(obj):
+            return pick(obj, "close") or pick(obj, "open")
+        out = {
+            "book": prov,
+            "ml_home": _amer_s(cur(ml.get("home")).get("odds")),
+            "ml_away": _amer_s(cur(ml.get("away")).get("odds")),
+            "spread_home": _line_s(cur(ps.get("home")).get("line")),
+            "spread_away": _line_s(cur(ps.get("away")).get("line")),
+            "spread_home_price": _amer_s(cur(ps.get("home")).get("odds")),
+            "spread_away_price": _amer_s(cur(ps.get("away")).get("odds")),
+            "total": _line_s(cur(tot.get("over")).get("line")),
+            "spread_home_open": _line_s(pick(ps.get("home"), "open").get("line")),
+            "ml_home_open": _amer_s(pick(ml.get("home"), "open").get("odds")),
+            "ml_away_open": _amer_s(pick(ml.get("away"), "open").get("odds")),
+        }
+        if out["spread_home"] is None and o.get("spread") is not None:
+            try:
+                out["spread_home"] = float(o["spread"])
+            except (TypeError, ValueError):
+                pass
+        if out["spread_home"] is not None and out["spread_away"] is None:
+            out["spread_away"] = -out["spread_home"]
+        if out["total"] is None and o.get("overUnder") is not None:
+            try:
+                out["total"] = float(o["overUnder"])
+            except (TypeError, ValueError):
+                pass
+        if out["spread_home"] is None and out["ml_home"] is None:
+            return None
+        return out
+    except Exception:
+        return None
+
+
 def _side(competitor):
     t = competitor.get("team", {}) or {}
     wp, rec = _record_winpct(competitor)
@@ -602,6 +676,7 @@ def get_games(sport: str, date: dt.date, force_live=False):
             "injuries": pred.get("injuries"),
             "rest": pred.get("rest"),
             "venue": venue, "prominence": prominence,
+            "espn_odds": _espn_odds(comp),
             "score": {"home": h["score"], "away": a["score"],
                       "detail": st.get("shortDetail", ""),
                       "clock": status_obj.get("displayClock"),

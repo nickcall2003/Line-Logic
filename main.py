@@ -4204,6 +4204,27 @@ def _orient_guard(sport, games):
         print(f"[orient] guard {sport} failed: {e}")
 
 
+def _espn_odds_fill(g):
+    """No line from the odds feeds: use the one ESPN prints (DraftKings for most
+    games). SportsGameOdds is often rate-limited and the Odds API doesn't list
+    most college basketball games, which left most of a college night on
+    'Awaiting market' while ESPN had every D-I line."""
+    if g.get("odds"):
+        return
+    e = g.get("espn_odds") or {}
+    if e.get("spread_home") is None and e.get("ml_home") is None:
+        return
+    b = e.get("book") or "ESPN"
+    g["odds"] = {"ml_home": e.get("ml_home"), "ml_away": e.get("ml_away"),
+                 "ml_home_book": b if e.get("ml_home") is not None else None,
+                 "ml_away_book": b if e.get("ml_away") is not None else None,
+                 "spread_home": e.get("spread_home"), "spread_away": e.get("spread_away"),
+                 "spread_home_book": b if e.get("spread_home") is not None else None,
+                 "spread_away_book": b if e.get("spread_away") is not None else None,
+                 "spread_home_price": e.get("spread_home_price"), "spread_away_price": e.get("spread_away_price"),
+                 "total": e.get("total"), "books": [b], "source": "espn"}
+
+
 def _attach_odds(sport, games):
     """Attach real market odds to each game and snapshot the pick's line.
 
@@ -4265,6 +4286,7 @@ def _attach_odds(sport, games):
                              "spread_away_book": _sb if so.get("spread_away") is not None else None,
                              "total": so.get("total"),
                              "books": [_sb]}
+        _espn_odds_fill(g)
         if g.get("odds"):
             # Anchor the model margin to the market BEFORE snapshotting, so the
             # pick/side and its CLV reflect the number we actually show.
@@ -4362,6 +4384,7 @@ def _attach_odds_one_inner(sport, g):
                              "books": [_sb]}
     except Exception as e:
         print(f"[odds] detail sgo {sport} skipped: {e}")
+    _espn_odds_fill(g)
     if g.get("odds"):
         try:
             import market_anchor
