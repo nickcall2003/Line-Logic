@@ -1730,9 +1730,10 @@ def pname(n):
     Jr.' and a sportsbook's 'Jabari Smith' are the same player)."""
     import unicodedata
     n = unicodedata.normalize("NFKD", str(n or "")).encode("ascii", "ignore").decode().lower()
+    n = re.sub(r"['\u2019.\-]", "", n)          # De'Anthony / Gilgeous-Alexander / R.J. -> one token
     n = re.sub(r"[^a-z ]", " ", n)
     parts = [x for x in n.split() if x not in ("jr", "sr", "ii", "iii", "iv", "v")]
-    return " ".join(parts)
+    return "".join(parts)
 
 
 def box_stats(sport, game_id):

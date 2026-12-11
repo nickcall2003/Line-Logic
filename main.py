@@ -10757,6 +10757,12 @@ def props_live(sport: str = "nba"):
     by_game = {}
     for r in rows:
         by_game.setdefault(str(r.game_ref), []).append(r)
+    try:                                   # all box scores at once (was ~0.5 s per game, one after another)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            list(ex.map(lambda ref_: _props_box(sport, ref_), list(by_game)))
+    except Exception as e:
+        print(f"[props-live] prefetch: {e}")
     for ref, rs in by_game.items():
         g = games.get(ref) or {}
         b = _props_box(sport, ref)

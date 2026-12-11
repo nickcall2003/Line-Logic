@@ -3152,3 +3152,5 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .ph-cur span{font-size:11.5px;color:var(--muted);margin-top:3px}
 .ph-cur em{font-style:normal;font-size:11px;color:var(--muted-2,#787970);font-family:"Space Mono",monospace}
 .s-hit .ph-cur b{color:var(--win,#5fcf86)}.s-lost .ph-cur b{color:var(--loss,#ee6a54)}
+.gp-lp-h{font-family:"Archivo",sans-serif;font-weight:800;font-size:15px;margin:2px 0 4px}
+#gp-live-props:not(:empty){margin-bottom:16px}

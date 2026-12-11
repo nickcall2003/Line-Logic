@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=89">
+<link rel="stylesheet" href="/app.css?v=90">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -2772,7 +2772,8 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
   else if(teamDetailTab==="trends"){body=trendsHTML(g,sp);}
   else if(teamDetailTab==="plays"){body=playsHTML(teamPlays,g,sp);}
   else if(teamDetailTab==="box"){body=boxscoreHTML(teamBox);}
-  else if(teamDetailTab==="props"){body=(sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div class="panel">'+gameScriptHTML(g)+'<div id="pe-mount" class="pew"><div class="pe-empty">Loading Player Edge&hellip;</div></div></div>':propsPanelHTML(teamProps);}
+  else if(teamDetailTab==="props"){var _gs=String(g.status||"").toLowerCase(),_lvp=(sp==="nba"||sp==="wnba"||sp==="nfl")&&(_gs==="live"||_gs==="finished"||_gs==="in"||_gs==="final");
+    body=(sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div class="panel">'+(_lvp?'<div id="gp-live-props" data-sp="'+sp+'" data-ref="'+_attr(g.id)+'">'+((window._gpLP&&window._gpLP.ref===String(g.id))?window._gpLP.html:'')+'</div>':'')+gameScriptHTML(g)+'<div id="pe-mount" class="pew"><div class="pe-empty">Loading Player Edge&hellip;</div></div></div>':propsPanelHTML(teamProps);}
   else{const mp=writeupHTML(g.analysis);
     body='<div class="panel">'+verdictBadgeHTML(g,sp)+threeIndicatorsHTML(g,sp)+modelVsMarketHTML(g,sp)+predictionReportHTML(g,sp)+((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div id="ga-impact" class="ga-impact"></div>':"")+gameScriptHTML(g)+whyChipsHTML(g)+insideTheModelHTML(g,sp)+
     (WU_SPORTS[sp]?'<button class="pl-wu" onclick="setTeamTab(\'writeup\')"><span class="pl-wu-lg">'+llIcon("news")+'</span><span class="pl-wu-t"><em>The writeup</em><b>Form, stats and ranks, the market, and the case for each side</b></span><span class="pl-wu-go">&rsaquo;</span></button>'
@@ -2785,6 +2786,7 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
   setTimeout(function(){var t=document.querySelector("#detail .d-tabs"),a=t&&t.querySelector(".d-tab.active");if(t&&a)t.scrollLeft=Math.max(0,a.offsetLeft-t.clientWidth/2+a.clientWidth/2);},0);
   if(teamDetailTab==="injuries")setTimeout(function(){loadOfficials(sp,g.id);},30);
   if((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")&&teamDetailTab==="props")setTimeout(function(){try{loadPlayerEdge(g.id,sp,"home="+encodeURIComponent(g.home.abbr)+"&away="+encodeURIComponent(g.away.abbr));}catch(e){}},20);
+  if(document.getElementById("gp-live-props"))gpLiveProps();
   if((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")&&teamDetailTab==="prediction")setTimeout(function(){try{loadGameImpact(g.id,sp,"home="+encodeURIComponent(g.home.abbr)+"&away="+encodeURIComponent(g.away.abbr));}catch(e){}},20);}
 // ===================== SOCCER (multi-league) =====================
 async function loadUFC(){
@@ -4743,6 +4745,16 @@ function _phLiveRowHTML(x){var nm=String(x.stat||""),cur=x.cur,ln=Number(x.line)
     '<div class="ph-bar" title="'+(cur!=null?cur:"0")+' of '+ln+'"><i style="width:'+w.toFixed(1)+'%"></i><u style="left:'+mk.toFixed(1)+'%"></u></div>'+
     '<div class="ph-ls">'+st+'</div></div>'+
     '<div class="ph-cur"><b>'+(cur!=null?(cur%1?cur.toFixed(1):cur):"\u2013")+'</b><span>of '+ln+'</span><em>proj '+x.proj+'</em></div></div>';}
+// the game page's Props tab, while the game is on or just finished: this game's props, live
+function gpLiveProps(){var m=document.getElementById("gp-live-props");if(!m)return;var sp=m.dataset.sp,ref=m.dataset.ref;
+  var c=window._gpLP;if(c&&c.ref===ref&&Date.now()-c.t<15000)return;     // the game page re-renders on every score poll
+  window._gpLP={ref:ref,t:Date.now(),html:(c&&c.ref===ref)?c.html:""};
+  getJSON("/api/props/live?sport="+sp).then(function(d){
+    var rows=((d&&d.live)||[]).concat((d&&d.final)||[]).filter(function(x){return String(x.ref)===String(ref);});
+    var html=rows.length?'<div class="gp-lp-h">Props, live from the box score</div>'+rows.slice(0,40).map(_phLiveRowHTML).join("")+
+      '<div class="sx-note">The model\u2019s side on each priced prop, tracked against ESPN\u2019s box score and graded at the final. Model-quality tracking, not posted plays.</div>':'';
+    window._gpLP={ref:ref,t:Date.now(),html:html};
+    var m2=document.getElementById("gp-live-props");if(m2&&m2.dataset.ref===ref)m2.innerHTML=html;}).catch(function(){});}
 function _phLiveListHTML(rows,kind){var ps=rows.filter(_phMatch);var d=_phLive[_phSport]||{};
   if(!rows.length)return '<div class="cl-note">'+(kind==="live"?'No '+_phSport.toUpperCase()+' props on games in progress right now. When a game tips, its props move here and track the box score live.':'No '+_phSport.toUpperCase()+' games with tracked props have finished yet today.')+'</div>';
   var rec=d.final_record||{},head=kind==="final"?'<div class="ph-count">'+rec.w+'\u2013'+rec.l+(rec.p?'\u2013'+rec.p:'')+' on today\u2019s finished props (the model\u2019s side, at the line). Graded the moment each game ends.</div>':
