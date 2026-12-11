@@ -32,6 +32,7 @@ HDRS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537
 
 # per sport: {"t": last fetch, "next": next due, "games": {id: snap}}
 STATE: dict = {s: {"t": 0.0, "next": 0.0, "games": {}} for s in PATHS}
+ON_FINAL: list = []        # callbacks (sport, game_id), run in a worker thread when a game goes final
 _PROPS: dict = {}          # (sport, game id) -> (ts, {player_norm: {stat: line}})
 _VER = [0]
 
@@ -487,6 +488,12 @@ async def _tick(client, sport, broadcast):
         key = lambda x: (x.get("state"), (x.get("home") or {}).get("score"), (x.get("away") or {}).get("score"),
                          x.get("detail"), x.get("down"), str(x.get("mlb")), tuple((h["player"], h["value"]) for h in x.get("hot") or []),
                          tuple((q["state"], q["by"], round(q["p"], 2)) for q in x.get("plays") or []))
+        if old is not None and old.get("state") == "in" and sn["state"] == "post":
+            for cb in ON_FINAL:
+                try:
+                    loop.run_in_executor(None, cb, sport, gid)
+                except Exception as e:
+                    print(f"[team-live] on_final: {e}")
         if old is None or key(old) != key(sn):
             _VER[0] += 1
             sn["v"] = _VER[0]

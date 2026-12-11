@@ -1235,10 +1235,31 @@ async def lifespan(app: FastAPI):
                             print(f"[props] graded {g['graded']}")
                     except Exception as e:
                         print(f"[props] autolog sweep failed: {e}")
+                else:
+                    # backup for the instant grading (a restart mid-game, a missed final):
+                    # every 10 minutes, grade anything that has finished
+                    try:
+                        g = _settle_props(days=2)
+                        if g.get("graded"):
+                            print(f"[props] graded {g['graded']} (sweep)")
+                    except Exception as e:
+                        print(f"[props] settle sweep failed: {e}")
                 _t.sleep(600)
         import threading as _thr_pa
         _thr_pa.Thread(target=_props_sweeper, daemon=True).start()
         print("[props] auto-logger started")
+
+        def _props_backfill():
+            # once per process: props that never graded (blocks, steals, combos,
+            # NFL yards, or a 'Jr.' name mismatch) get graded from their final box
+            import time as _t
+            _t.sleep(300)
+            try:
+                g = _settle_props(days=21)
+                print(f"[props] backfill graded {g.get('graded')}")
+            except Exception as e:
+                print(f"[props] backfill failed: {e}")
+        _thr_pa.Thread(target=_props_backfill, daemon=True).start()
 
     # ---- Defense vs Position warmer --------------------------------------
     # Building the DvP tables walks ~100 box scores, so warm the cache in the
@@ -1435,6 +1456,7 @@ async def lifespan(app: FastAPI):
     if run_bg and os.environ.get("TEAM_LIVE", "1") != "0":
         try:
             import team_live
+            team_live.ON_FINAL.append(_props_on_final)      # grade a game's props the moment it ends
             team_task = asyncio.create_task(team_live.run(manager.broadcast))
             print("[team-live] started")
         except Exception as e:
@@ -10641,6 +10663,162 @@ def props_movement(sport: str = "", game_ref: str = ""):
             return {"movement": PT.game_movement(db, sport, str(game_ref))}
     except Exception as e:
         return {"error": str(e)[:200], "movement": {}}
+
+
+def _props_grade_game(sport, ref):
+    """Grade one finished game's props right away from ESPN's final box score."""
+    try:
+        import prop_tracking as PT
+        from espn_provider import final_player_stats
+        actuals = final_player_stats(sport, None, str(ref))
+        if not actuals:
+            return 0
+        with SessionLocal() as db:
+            n = PT.grade_props(db, sport, str(ref), actuals)
+        if n:
+            print(f"[props] graded {n} for {sport}:{ref} at the final")
+            _PROP_BOARD.clear()
+            _PROPS_LIVE.clear()
+        return n
+    except Exception as e:
+        print(f"[props] grade {sport}:{ref} failed: {e}")
+        return 0
+
+
+def _props_on_final(sport, ref):
+    """team_live calls this when a game goes final (in a worker thread)."""
+    if sport in ("nba", "wnba", "nfl"):
+        _props_grade_game(sport, ref)
+
+
+_PROPS_LIVE: dict = {}
+_PROPS_BOX: dict = {}
+
+
+def _props_box(sport, ref, final=False):
+    """Box score for a started game: 20 s cache while it's on, an hour once final."""
+    from espn_provider import box_stats
+    k = (sport, str(ref))
+    hit = _PROPS_BOX.get(k)
+    if hit:
+        ttl = 3600 if hit[1].get("state") == "post" else 20
+        if time.time() - hit[0] < ttl:
+            return hit[1]
+    b = box_stats(sport, str(ref)) or {}
+    if b:
+        _PROPS_BOX[k] = (time.time(), b)
+    return b
+
+
+@app.get("/api/props/live")
+def props_live(sport: str = "nba"):
+    """Props on games that have started: each priced prop with the player's
+    current number from ESPN's live box score, the game clock, his pace, and
+    where it stands (over already hit, under already lost, still alive). Games
+    that have ended are graded here on the spot. 15-second cache."""
+    if sport not in ("nba", "wnba", "nfl"):
+        return {"sport": sport, "live": [], "final": []}
+    c = _PROPS_LIVE.get(sport)
+    if c and time.time() - c[0] < 15:
+        return c[1]
+    import prop_tracking as PT
+    import prop_value as PV
+    import team_live as TL
+    from espn_provider import pname
+    from models import PropResult
+    ct_now = dt.datetime.utcnow() - dt.timedelta(hours=6)
+    days = [ct_now.date()] + ([ct_now.date() - dt.timedelta(days=1)] if ct_now.hour < 12 else [])
+    games = {}
+    for d_ in days:
+        try:
+            for g in _board_games(sport, d_) or []:
+                stt = str(g.get("status") or "").lower()
+                if stt in ("", "scheduled", "pre", "pregame", "postponed", "canceled", "cancelled"):
+                    continue
+                games[str(g.get("id"))] = g
+        except Exception as e:
+            print(f"[props-live] games {sport} {d_}: {e}")
+    # the live poller is fresher than the board (6 s vs a few minutes): a game that
+    # just tipped shows up here at once, and scores come from it
+    try:
+        for gid, sn in (TL.STATE.get(sport) or {}).get("games", {}).items():
+            if sn.get("state") in ("in", "post"):
+                g = games.setdefault(str(gid), {"away": {"abbr": (sn.get("away") or {}).get("abbr")},
+                                                "home": {"abbr": (sn.get("home") or {}).get("abbr")}})
+                g["score"] = {"away": (sn.get("away") or {}).get("score"), "home": (sn.get("home") or {}).get("score")}
+    except Exception:
+        pass
+    out = {"sport": sport, "live": [], "final": [], "t": time.time()}
+    if not games:
+        _PROPS_LIVE[sport] = (time.time(), out)
+        return out
+    with SessionLocal() as db:
+        rows = db.query(PropResult).filter(PropResult.sport == sport, PropResult.game_ref.in_(list(games))).all()
+    by_game = {}
+    for r in rows:
+        by_game.setdefault(str(r.game_ref), []).append(r)
+    for ref, rs in by_game.items():
+        g = games.get(ref) or {}
+        b = _props_box(sport, ref)
+        if not b:
+            continue
+        state = b.get("state")
+        if state == "post" and any(r.actual is None for r in rs):
+            if _props_grade_game(sport, ref):
+                with SessionLocal() as db:
+                    rs = db.query(PropResult).filter(PropResult.sport == sport, PropResult.game_ref == ref).all()
+        prog = TL._progress(sport, b.get("period"), b.get("clock")) if state == "in" else None
+        match = f"{(g.get('away') or {}).get('abbr') or ''} @ {(g.get('home') or {}).get('abbr') or ''}"
+        score = f"{(g.get('away') or {}).get('abbr') or ''} {(g.get('score') or {}).get('away', '')}, {(g.get('home') or {}).get('abbr') or ''} {(g.get('score') or {}).get('home', '')}"
+        for r in rs:
+            ov = r.odds if r.lean == "OVER" else r.other_odds
+            un = r.other_odds if r.lean == "OVER" else r.odds
+            if ov is None or un is None or r.line is None or r.projection is None:
+                continue
+            ev = PV.evaluate(r.projection, r.line, r.stat, ov, un)
+            if not ev:
+                continue
+            side, line = ev["side"], float(r.line)
+            lab = PT._stat_label(r.stat)
+            pl = (b.get("players") or {}).get(pname(r.player)) or {}
+            cur = (pl.get("stats") or {}).get(lab)
+            if cur is None and state == "post" and r.actual is not None:
+                cur = float(r.actual)
+            row = {"player": r.player, "stat": lab, "line": line, "side": side, "proj": round(float(r.projection), 1),
+                   "p": ev["p"], "edge_pp": ev["edge_pp"], "price": ov if side == "OVER" else un, "game": match,
+                   "ref": ref, "cur": cur, "team": pl.get("team"), "headshot": pl.get("headshot"),
+                   "suspect": bool(ev.get("suspect"))}
+            if state == "post":
+                if cur is None:
+                    continue                          # didn't play: no grade to show
+                res = "push" if cur == line else ("win" if (cur > line) == (side == "OVER") else "loss")
+                row.update(result=res, detail="Final", score=score)
+                out["final"].append(row)
+            else:
+                pace = round(cur / prog, 1) if (cur is not None and prog and prog >= 0.08) else None
+                if cur is None:
+                    status, need = "dnp", None        # hasn't checked in (or isn't in the box yet)
+                elif side == "OVER":
+                    # an over is won the moment it passes the line; "need" = what it still takes
+                    status = "hit" if cur > line else "alive"
+                    need = None if cur > line else int(math.floor(line) + 1 - cur)
+                else:
+                    # an under is lost the moment it passes the line; "need" = room left
+                    status = "lost" if cur > line else "alive"
+                    need = None if cur > line else int(math.ceil(line) - 1 - cur)
+                row.update(status=status, need=need, pace=pace, progress=round(prog, 3) if prog else None,
+                           detail=b.get("detail") or "", clock=b.get("clock"), period=b.get("period"), score=score)
+                out["live"].append(row)
+    rank = {"hit": 0, "alive": 1, "lost": 2, "dnp": 3}
+    out["live"].sort(key=lambda x: (rank.get(x["status"], 9), -(x["edge_pp"] or -99)))
+    out["final"].sort(key=lambda x: -(x["edge_pp"] or -99))
+    fw = sum(1 for x in out["final"] if x["result"] == "win")
+    fl = sum(1 for x in out["final"] if x["result"] == "loss")
+    out["final_record"] = {"w": fw, "l": fl, "p": sum(1 for x in out["final"] if x["result"] == "push")}
+    out["live"] = out["live"][:200]
+    out["final"] = out["final"][:200]
+    _PROPS_LIVE[sport] = (time.time(), out)
+    return out
 
 
 @app.get("/api/props/settle")

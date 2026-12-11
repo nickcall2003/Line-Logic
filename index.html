@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=88">
+<link rel="stylesheet" href="/app.css?v=89">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -4628,7 +4628,7 @@ var STAT_SPORTS=[
   {key:"ncaab",emoji:"🏀",label:"College Basketball",sheet:"Team Ratings",sub:"Opponent-adjusted power ratings (SRS) & SOS",active:true},
   {key:"ncaaf",emoji:"🏈",label:"College Football",sheet:"Team Ratings",sub:"Opponent-adjusted power ratings (SRS) & SOS",active:true}
 ];
-var _phSport="nba",_phData={};
+var _phSport="nba",_phData={},_phLive={},_phSeg="up",_phSegSet=false;
 // ===== Writeups: automated, data-driven breakdowns of each posted play =====
 var WU_SPORTS={ncaab:1,wncaab:1,nba:1,wnba:1,nfl:1,ncaaf:1,nhl:1,ufc:1};
 function _wuClip(t,n){t=String(t||"");if(t.length<=n)return t;var c=t.slice(0,n);var k=Math.max(c.lastIndexOf(". "),c.lastIndexOf("; "));
@@ -4706,10 +4706,48 @@ function openPropsHub(sp){if(sp)_phSport=sp;view="propshub";if(detailId)closeDet
   document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
   document.getElementById("datebar")&&(document.getElementById("datebar").innerHTML="");
   var list=document.getElementById("list");
+  phLoadLive();
   if(_phData[_phSport]){list.innerHTML=propsHubHTML(_phData[_phSport]);return;}
   list.innerHTML='<div class="empty">Loading today\u2019s props\u2026</div>';
   getJSON("/api/props/board?sport="+_phSport+"&limit=200").then(function(d){_phData[_phSport]=d||{};if(view==="propshub")list.innerHTML=propsHubHTML(_phData[_phSport]);})
     .catch(function(){list.innerHTML='<div class="empty">Couldn\u2019t load props right now.</div>';});}
+// ---- live + final props: the player's number from ESPN's live box score, graded at the final
+var _phLiveT=0;
+function phLoadLive(){var sp=_phSport;_phLiveT=Date.now();
+  getJSON("/api/props/live?sport="+sp).then(function(d){_phLive[sp]=d||{};
+    var L=(d&&d.live)||[],F=(d&&d.final)||[],U=((_phData[sp]||{}).props)||[];
+    if(!_phSegSet){_phSeg=L.length?"live":(U.length?"up":(F.length?"final":"up"));}
+    if(view!=="propshub"||_phSport!==sp)return;
+    var segs=document.getElementById("ph-segs");if(segs)segs.outerHTML=_phSegsHTML();
+    if(_phSeg!=="up"){var el=document.getElementById("ph-list");if(el)el.innerHTML=_phListHTML(_phData[sp]||{});}}).catch(function(){});}
+setInterval(function(){if(view==="propshub"&&!document.hidden&&Date.now()-_phLiveT>20000&&(((_phLive[_phSport]||{}).live)||[]).length)phLoadLive();},5000);
+function phSeg(k){_phSeg=k;_phSegSet=true;var segs=document.getElementById("ph-segs");if(segs)segs.outerHTML=_phSegsHTML();
+  var el=document.getElementById("ph-list");if(el)el.innerHTML=_phListHTML(_phData[_phSport]||{});}
+function _phSegsHTML(){var d=_phLive[_phSport]||{},L=(d.live||[]).length,F=(d.final||[]).length,U=((_phData[_phSport]||{}).props||[]).length;
+  var b=function(k,lab,n,cls){return '<button class="'+(_phSeg===k?"on ":"")+(cls||"")+'" onclick="phSeg(\''+k+'\')">'+lab+(n!=null?' <em>'+n+'</em>':'')+'</button>';};
+  return '<div class="ph-segs" id="ph-segs">'+b("up","Upcoming",U)+b("live",(L?'<i class="ph-dot"></i>':'')+"Live",L,L?"lv":"")+b("final","Final",F)+'</div>';}
+function _phLiveRowHTML(x){var nm=String(x.stat||""),cur=x.cur,ln=Number(x.line),o=x.side==="OVER";
+  var hs=x.headshot?'<img class="ph-hs" src="'+_attr(x.headshot)+'" alt="" loading="lazy" onerror="this.remove()">':'';
+  var st,cls;
+  if(x.result){cls=x.result==="win"?"s-hit":x.result==="loss"?"s-lost":"s-push";
+    st=x.result==="win"?'\u2713 '+(o?"Over":"Under")+' hit':x.result==="loss"?'\u2717 '+(o?"Over":"Under")+' missed':'Push';}
+  else if(x.status==="hit"){cls="s-hit";st='\u2713 Over hit';}
+  else if(x.status==="lost"){cls="s-lost";st='\u2717 Under lost';}
+  else if(x.status==="dnp"){cls="s-wait";st='Not in the box score yet';}
+  else{var onp=x.pace!=null&&(o?x.pace>ln:x.pace<ln);cls=onp?"s-on":"s-off";
+    st=(o?'Needs '+x.need+' more':'Room for '+x.need+' more')+(x.pace!=null?' \u00b7 on pace for '+x.pace:'');}
+  var max=Math.max(ln*1.5,(cur||0)*1.05,1),w=cur!=null?Math.min(100,100*cur/max):0,mk=100*ln/max;
+  var clock=x.result?"Final":(x.detail||"");
+  return '<div class="ph-row ph-lv '+cls+'"><div class="ph-main"><div class="ph-pl">'+hs+esc2(x.player)+(x.team?' <span class="ph-tm">'+esc2(x.team)+'</span>':'')+'</div>'+
+    '<div class="ph-st">'+esc2(nm)+' \u00b7 <b>'+(o?"O":"U")+' '+ln+'</b> '+fmtOdds(x.price)+' \u00b7 '+esc2(x.game||"")+' \u00b7 <span class="ph-clk">'+esc2(clock)+'</span></div>'+
+    '<div class="ph-bar" title="'+(cur!=null?cur:"0")+' of '+ln+'"><i style="width:'+w.toFixed(1)+'%"></i><u style="left:'+mk.toFixed(1)+'%"></u></div>'+
+    '<div class="ph-ls">'+st+'</div></div>'+
+    '<div class="ph-cur"><b>'+(cur!=null?(cur%1?cur.toFixed(1):cur):"\u2013")+'</b><span>of '+ln+'</span><em>proj '+x.proj+'</em></div></div>';}
+function _phLiveListHTML(rows,kind){var ps=rows.filter(_phMatch);var d=_phLive[_phSport]||{};
+  if(!rows.length)return '<div class="cl-note">'+(kind==="live"?'No '+_phSport.toUpperCase()+' props on games in progress right now. When a game tips, its props move here and track the box score live.':'No '+_phSport.toUpperCase()+' games with tracked props have finished yet today.')+'</div>';
+  var rec=d.final_record||{},head=kind==="final"?'<div class="ph-count">'+rec.w+'\u2013'+rec.l+(rec.p?'\u2013'+rec.p:'')+' on today\u2019s finished props (the model\u2019s side, at the line). Graded the moment each game ends.</div>':
+    '<div class="ph-count">Live from ESPN\u2019s box score \u00b7 updates every 20 seconds \u00b7 '+ps.length+' of '+rows.length+' props</div>';
+  return head+(ps.length?ps.map(_phLiveRowHTML).join(""):'<div class="cl-note">No props match these filters.</div>');}
 function _agoTxt(iso){try{var m=Math.round((Date.now()-new Date(iso).getTime())/60000);if(m<1)return "just now";if(m<60)return m+"m ago";var h=Math.floor(m/60);return h<24?h+"h ago":Math.floor(h/24)+"d ago";}catch(e){return "";}}
 var _phF={q:"",stat:"all",side:"all",game:"all"};
 function _phFair(p){if(!(p>0&&p<1))return null;return p>=0.5?-Math.round(100*p/(1-p)):Math.round(100*(1-p)/p);}
@@ -4730,11 +4768,13 @@ function _phRowHTML(x){var nm=String(x.stat||"").replace(/_/g," "),sg=function(v
     '<div class="ph-num"><span>Model</span><b>'+Math.round(x.p*100)+'%</b>'+
       (x.suspect?'<em class="ph-chk" title="An edge this big usually means news the line already knows (injury, minutes). Check before acting.">check news</em>':'<em class="'+(x.edge_pp>=0?'pos':'neg')+'">'+sg(x.edge_pp)+' pts</em>')+
       (fair!=null?'<em>fair '+(fair>0?'+':'')+fair+'</em>':'')+'</div></div>';}
-function _phListHTML(d){var all=d.props||[],ps=all.filter(_phMatch).slice().sort(function(a,b){return (a.suspect?1:0)-(b.suspect?1:0);});
+function _phListHTML(d){if(_phSeg==="live")return _phLiveListHTML(((_phLive[_phSport]||{}).live)||[],"live");
+  if(_phSeg==="final")return _phLiveListHTML(((_phLive[_phSport]||{}).final)||[],"final");
+  var all=d.props||[],ps=all.filter(_phMatch).slice().sort(function(a,b){return (a.suspect?1:0)-(b.suspect?1:0);});
   if(!all.length)return '<div class="cl-note">No priced '+_phSport.toUpperCase()+' props up yet today. Lines usually post in the morning; they show here as they come in.</div>';
   return '<div class="ph-count">Showing '+ps.length+' of '+all.length+' props</div>'+(ps.length?ps.map(_phRowHTML).join(""):'<div class="cl-note">No props match these filters.</div>');}
 function phFilter(k,v){_phF[k]=v;var el=document.getElementById("ph-list"),d=_phData[_phSport];if(el&&d)el.innerHTML=_phListHTML(d);}
-function _phFiltersHTML(d){var all=d.props||[];if(!all.length)return "";
+function _phFiltersHTML(d){var all=(d.props||[]).concat(((_phLive[_phSport]||{}).live)||[],((_phLive[_phSport]||{}).final)||[]);if(!all.length)return "";
   var uniq=function(f){var o={};all.forEach(function(x){var k=String(x[f]||"");if(k)o[k]=(o[k]||0)+1;});return Object.keys(o).sort();};
   if(_phF.stat!=="all"&&uniq("stat").indexOf(_phF.stat)<0)_phF.stat="all";if(_phF.game!=="all"&&uniq("game").indexOf(_phF.game)<0)_phF.game="all";
   var sel=function(k,first,opts,lab){return '<select aria-label="'+lab+'" onchange="phFilter(\''+k+'\',this.value)"><option value="all">'+first+'</option>'+
@@ -4754,8 +4794,8 @@ function propsHubHTML(d){
     (recRows.length?'<div class="sx-row ph-rec sx-head"><span>Prop</span><span>Graded</span><span>Hit</span><span>Line moved our way</span></div>'+
       recRows.map(function(b){var c=cs[String(b.label).toLowerCase()];return '<div class="sx-row ph-rec"><span>'+esc2(b.label)+'</span><span>'+b.n.toLocaleString()+'</span><span class="'+(b.hit_pct>=52.4?'pos':'neg')+'">'+pct(b.hit_pct)+'</span><span>'+(c&&c.moved?pct(c.beat_pct)+'<em>'+c.moved+'</em>':'\u2014')+'</span></div>';}).join(""):'')+
     '<div class="sx-note">'+esc2(d.note||'')+' Hit rate needs 52.4% to profit at \u2212110. Closing-line tracking for props started Dec 6, 2026.</div></div>';
-  return '<div class="ph-wrap"><div class="cl-h">Player Props</div><div class="cl-lead">Today\u2019s priced props, ranked by the model\u2019s edge: its projection, the side it prefers, the price and its probability. Lines and prices are the consensus of major US sportsbooks (via SportsGameOdds); the model\u2019s projection is recalculated each refresh, and \u201copened\u201d shows where a line started when it has moved.</div>'+
-    tabs+_phFiltersHTML(d)+'<div class="ph-list" id="ph-list">'+_phListHTML(d)+'</div>'+
+  return '<div class="ph-wrap"><div class="cl-h">Player Props</div><div class="cl-lead">Today\u2019s priced props, ranked by the model\u2019s edge. Once a game tips, its props move to <b>Live</b> and follow ESPN\u2019s box score (the player\u2019s number, what he still needs, his pace), and they\u2019re graded the moment the game ends. For each prop: its projection, the side it prefers, the price and its probability. Lines and prices are the consensus of major US sportsbooks (via SportsGameOdds); the model\u2019s projection is recalculated each refresh, and \u201copened\u201d shows where a line started when it has moved.</div>'+
+    tabs+_phSegsHTML()+_phFiltersHTML(d)+'<div class="ph-list" id="ph-list">'+_phListHTML(d)+'</div>'+
     '<div class="sx-note">Proj = the model\u2019s projected stat. Gap = projection minus the line, in the stat\u2019s units; it is not an edge on its own. Model = the model\u2019s probability for its side (from the no-vig market price, tilted by the projection), the edge in points over the price, and the fair odds that probability implies. L5/L10 = how often the player went over today\u2019s line in the last games we tracked.</div></div>'+recHTML;}
 function openStatSheets(){view="statsheets";statSport=null;if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");

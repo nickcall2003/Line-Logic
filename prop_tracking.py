@@ -234,8 +234,17 @@ def grade_props(db, sport, game_ref, actuals, when=None):
             PropResult.actual.is_(None))
     ).scalars().all()
     n = 0
+    try:
+        from espn_provider import pname
+    except Exception:
+        pname = lambda x: str(x or "").lower()
     for r in rows:
-        val = actuals.get((r.player.lower(), r.stat.lower()))
+        lab = _stat_label(r.stat).lower()
+        val = None
+        for key in ((r.player.lower(), r.stat.lower()), (r.player.lower(), lab), (pname(r.player), lab)):
+            val = actuals.get(key)
+            if val is not None:
+                break
         if val is None:
             continue
         try:

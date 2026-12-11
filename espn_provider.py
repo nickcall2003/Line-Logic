@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import re
 import time
 
 from team_model import predict
@@ -1715,7 +1716,107 @@ def get_officials(sport, game_id):
     return out
 
 
+# ---- live + final box scores for player props -------------------------------
+_BASK_LAB = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "3pt": "3-Pointers", "stl": "Steals",
+             "blk": "Blocks", "to": "Turnovers", "min": "Minutes"}
+_FB_LAB = {("passing", "yds"): "Passing Yards", ("passing", "td"): "Passing TDs", ("passing", "int"): "Interceptions",
+           ("passing", "c/att"): "Completions", ("rushing", "yds"): "Rushing Yards", ("rushing", "car"): "Rushing Attempts",
+           ("rushing", "td"): "Rushing TDs", ("receiving", "yds"): "Receiving Yards", ("receiving", "rec"): "Receptions",
+           ("receiving", "td"): "Receiving TDs"}
+
+
+def pname(n):
+    """Name key that survives 'Jr.', accents and punctuation (ESPN 'Jabari Smith
+    Jr.' and a sportsbook's 'Jabari Smith' are the same player)."""
+    import unicodedata
+    n = unicodedata.normalize("NFKD", str(n or "")).encode("ascii", "ignore").decode().lower()
+    n = re.sub(r"[^a-z ]", " ", n)
+    parts = [x for x in n.split() if x not in ("jr", "sr", "ii", "iii", "iv", "v")]
+    return " ".join(parts)
+
+
+def box_stats(sport, game_id):
+    """Every player's box-score line for one game, live or final, keyed by
+    pname(): {"state","period","clock","detail","players":{key:{name,team,stats}}}.
+    Stats use the props' labels (Points, 3-Pointers, Receiving Yards, ...),
+    combos included (Pts+Reb+Ast, Pts+Reb, Pts+Ast, Reb+Ast). {} on error."""
+    url = SUMMARY.get(sport)
+    if not url:
+        return {}
+    try:
+        data = _get(url, {"event": str(game_id)})
+    except Exception:
+        return {}
+    out = {"state": "", "period": None, "clock": None, "detail": "", "players": {}}
+    try:
+        comp = ((data.get("header") or {}).get("competitions") or [{}])[0]
+        stt = comp.get("status") or {}
+        tp = stt.get("type") or {}
+        out.update(state=(tp.get("state") or "").lower(), period=stt.get("period"),
+                   clock=stt.get("displayClock"), detail=tp.get("shortDetail") or tp.get("detail") or "")
+    except Exception:
+        pass
+    basket = sport in ("nba", "wnba", "ncaab", "wncaab")
+    try:
+        for team in ((data.get("boxscore") or {}).get("players") or []):
+            abbr = ((team.get("team") or {}).get("abbreviation") or "")
+            for grp in (team.get("statistics") or []):
+                gname = str(grp.get("name") or "").lower()
+                labels = [str(x).lower() for x in (grp.get("labels") or [])]
+                for ath in (grp.get("athletes") or []):
+                    a = ath.get("athlete") or {}
+                    nm = (a.get("displayName") or "").strip()
+                    st = ath.get("stats") or []
+                    if not nm or not st:
+                        continue
+                    rec = out["players"].setdefault(pname(nm), {"name": nm, "team": abbr, "id": str(a.get("id") or ""),
+                                                                 "headshot": (a.get("headshot") or {}).get("href"), "stats": {}})
+                    for i, lab in enumerate(labels[:len(st)]):
+                        key = _BASK_LAB.get(lab) if basket else _FB_LAB.get((gname, lab))
+                        if not key:
+                            continue
+                        raw = str(st[i]).strip()
+                        if "-" in raw and key in ("3-Pointers",):
+                            raw = raw.split("-")[0]
+                        if "/" in raw and key == "Completions":
+                            raw = raw.split("/")[0]
+                        try:
+                            rec["stats"][key] = float(raw)
+                        except (TypeError, ValueError):
+                            continue
+        if basket:
+            for rec in out["players"].values():
+                s_ = rec["stats"]
+                p_, r_, a_ = s_.get("Points"), s_.get("Rebounds"), s_.get("Assists")
+                if None not in (p_, r_, a_):
+                    s_["Pts+Reb+Ast"] = p_ + r_ + a_
+                if None not in (p_, r_):
+                    s_["Pts+Reb"] = p_ + r_
+                if None not in (p_, a_):
+                    s_["Pts+Ast"] = p_ + a_
+                if None not in (r_, a_):
+                    s_["Reb+Ast"] = r_ + a_
+    except Exception:
+        pass
+    return out
+
+
 def final_player_stats(sport, date, game_id):
+    """{(player_key, stat_label_lower): value} for a FINAL game, used to grade the
+    player props. Keys are given both as ESPN's name (lowercased) and as pname(),
+    so a book's 'Jabari Smith' finds ESPN's 'Jabari Smith Jr.'. {} if not final."""
+    b = box_stats(sport, game_id)
+    if not b or b.get("state") != "post":
+        return {}
+    out = {}
+    for k, rec in b["players"].items():
+        for lab, v in rec["stats"].items():
+            out[(rec["name"].lower(), lab.lower())] = v
+            out[(k, lab.lower())] = v
+    return out
+
+
+def _final_player_stats_old(sport, date, game_id):
     """{(player_lower, stat_label_lower): value} for a FINAL game — used to grade
     the player-prop projections. Returns {} if the game isn't final or on any error.
     Reads the same boxscore ESPN already serves; no new data source."""
