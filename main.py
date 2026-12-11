@@ -11099,14 +11099,23 @@ def ats_calibration(days: int = 0):
             rows = q.all()
     except Exception as e:
         return {"error": str(e)}
-    edges = [0, 1, 2, 3, 4, 6, 9, 1e9]
+    edges = [0, 1, 2, 3, 4, 6, 9, 12, 1e9]
     out = {}
+    side_out = {}
     for r in rows:
         if r.result not in ("cover", "no"):
             continue
         e = abs(r.model_margin + r.open_spread)
         sig = _ATS_SIGMA.get(r.sport, 12.0)
         claim = 0.5 * (1 + math.erf((e / sig) / math.sqrt(2)))
+        # was the model on the market favorite or the underdog?
+        fav = "home" if (r.open_spread or 0) < 0 else ("away" if (r.open_spread or 0) > 0 else None)
+        who = "pick'em" if fav is None else ("favorite" if r.pick_side == fav else "underdog")
+        lab2 = next((f"{edges[i]:g}-{edges[i+1]:g}" if edges[i + 1] < 1e8 else f"{edges[i]:g}+")
+                    for i in range(len(edges) - 1) if edges[i] <= e < edges[i + 1])
+        sb = side_out.setdefault(r.sport, {}).setdefault(who, {}).setdefault(lab2, {"n": 0, "cov": 0})
+        sb["n"] += 1
+        sb["cov"] += 1 if r.result == "cover" else 0
         sp = out.setdefault(r.sport, {})
         for i in range(len(edges) - 1):
             if edges[i] <= e < edges[i + 1]:
@@ -11122,7 +11131,11 @@ def ats_calibration(days: int = 0):
                          "claimed_pct": round(100 * b["claim"] / b["n"], 1),
                          "units": round(b["cov"] * 0.909 - (b["n"] - b["cov"]), 2)}
                    for lab, b in bs.items()}
-    return {"buckets": res}
+    by_side = {sp: {who: {lab: {"n": b["n"], "cover_pct": round(100 * b["cov"] / b["n"], 1),
+                                 "units": round(b["cov"] * 0.909 - (b["n"] - b["cov"]), 2)}
+                          for lab, b in sorted(bs.items(), key=lambda kv: float(kv[0].split("-")[0].rstrip("+")))}
+                    for who, bs in ws.items()} for sp, ws in side_out.items()}
+    return {"buckets": res, "by_side": by_side}
 
 
 @app.get("/api/clv")
