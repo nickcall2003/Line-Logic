@@ -818,6 +818,17 @@ def pro_checkout(request: Request, authorization: str | None = Header(None)):
         s = _stripe("POST", "/checkout/sessions", data)
         return {"url": s.get("url")}
     except Exception as e:
+        if "customer" in data and "no such customer" in str(e).lower():
+            # a customer id from test mode (or a deleted customer): start fresh
+            data.pop("customer", None)
+            if info.get("email"):
+                data["customer_email"] = info["email"]
+            _set_user(info["id"], None, stripe_customer=None, stripe_sub=None)
+            try:
+                s = _stripe("POST", "/checkout/sessions", data)
+                return {"url": s.get("url")}
+            except Exception as e2:
+                return JSONResponse({"error": str(e2)}, status_code=502)
         return JSONResponse({"error": str(e)}, status_code=502)
 
 
@@ -960,8 +971,10 @@ def admin_comp(payload: dict, request: Request, authorization: str | None = Head
             u.pro_until = max(u.pro_until or now, now) + dt.timedelta(days=days)
             u.plan_status = u.plan_status if u.stripe_sub else "comp"
         else:
-            u.pro_until = now if not u.stripe_sub else u.pro_until
-            u.plan_status = u.plan_status if u.stripe_sub else None
+            # days=0 takes Pro away now (a real subscription's next payment
+            # turns it back on through the webhook)
+            u.pro_until = now
+            u.plan_status = "removed"
         db.commit()
         _UCACHE.clear()
         return {"ok": True, "username": u.username, "pro_until": _iso(u.pro_until), "status": u.plan_status}
