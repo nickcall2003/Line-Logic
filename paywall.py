@@ -771,6 +771,8 @@ def pro_status(request: Request, authorization: str | None = Header(None)):
     body = {"paywall": v["paywall"], "pro": v["pro"], "admin": bool(info and info.get("admin")),
             "user": (info or {}).get("username"), "preview": v["preview"], "price": PRICE_LABEL,
             "billing": bool(os.environ.get("STRIPE_SECRET_KEY") and os.environ.get("STRIPE_PRICE_ID")),
+            "stripe_mode": ("live" if "_live_" in os.environ.get("STRIPE_SECRET_KEY", "")[:9]
+                            else "test" if "_test_" in os.environ.get("STRIPE_SECRET_KEY", "")[:9] else None),
             "tips": tip_options(),
             "member": is_pro_info(info) and not (info or {}).get("admin"),
             "pro_until": _iso((info or {}).get("pro_until")),
@@ -809,7 +811,11 @@ def pro_checkout(request: Request, authorization: str | None = Header(None)):
     data = {"mode": "subscription", "line_items[0][price]": price, "line_items[0][quantity]": "1",
             "success_url": f"{SITE}/?pro=welcome&cs={{CHECKOUT_SESSION_ID}}#plays", "cancel_url": f"{SITE}/#pro",
             "client_reference_id": str(info["id"]), "subscription_data[metadata][user_id]": str(info["id"]),
-            "metadata[user_id]": str(info["id"]), "allow_promotion_codes": "true"}
+            "metadata[user_id]": str(info["id"]), "allow_promotion_codes": "true",
+            # shown above the pay button: billing terms + the not-advice line
+            "custom_text[submit][message]": ("$10 every month until you cancel. Cancel anytime from your Line Logic "
+                                             "account and keep Pro through the month you paid for. Line Logic is sports "
+                                             "analysis for information only, not betting advice. 21+.")}
     if info.get("stripe_customer"):
         data["customer"] = info["stripe_customer"]
     elif info.get("email"):
