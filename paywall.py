@@ -462,6 +462,11 @@ def _f_plays(d, m):
         d = dict(d)
         d["plays"] = redact_plays(d["plays"], None, "id", locked=True)
         d["locked_count"] = sum(1 for p in d["plays"] if p.get("locked"))
+        req = _REQ.get()
+        if req is not None and (req.headers.get("x-ll-bot") or "") == "plays":
+            # A Discord bot without the Pro key: give it the free play and the
+            # finished plays only, never blank locked rows to post.
+            d["plays"] = [p for p in d["plays"] if not p.get("locked")]
     return d
 
 
