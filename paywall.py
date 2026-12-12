@@ -859,14 +859,13 @@ def _verify_sig(payload: bytes, header: str, secret: str, tolerance=600) -> bool
 
 def _sync_subscription(sub_id, user_id=None, fallback=None):
     """Mirror the subscription's CURRENT state from Stripe (events can arrive
-    late or out of order, so never trust an older payload over a fresh read)."""
-    try:
-        sub = _stripe("GET", f"/subscriptions/{sub_id}")
-    except Exception as e:
-        if not fallback:
-            raise
-        print(f"[pro] subscription fetch failed, using event payload: {e}")
-        sub = fallback
+    late or out of order, so never trust an older payload over a fresh read).
+    Access only ever comes from a subscription Stripe itself returns: even a
+    correctly signed event can't grant Pro on its own say-so. If Stripe can't
+    be reached the handler errors and Stripe retries the event later."""
+    if not sub_id or not re.match(r"^sub_[A-Za-z0-9]+$", str(sub_id)):
+        raise RuntimeError("bad subscription id")
+    sub = _stripe("GET", f"/subscriptions/{sub_id}")
     return _apply_subscription(sub, user_id)
 
 
