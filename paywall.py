@@ -811,11 +811,9 @@ def pro_checkout(request: Request, authorization: str | None = Header(None)):
     data = {"mode": "subscription", "line_items[0][price]": price, "line_items[0][quantity]": "1",
             "success_url": f"{SITE}/?pro=welcome&cs={{CHECKOUT_SESSION_ID}}#plays", "cancel_url": f"{SITE}/#pro",
             "client_reference_id": str(info["id"]), "subscription_data[metadata][user_id]": str(info["id"]),
-            "metadata[user_id]": str(info["id"]), "allow_promotion_codes": "true",
-            # shown above the pay button: billing terms + the not-advice line
-            "custom_text[submit][message]": ("$10 every month until you cancel. Cancel anytime from your Line Logic "
-                                             "account and keep Pro through the month you paid for. Line Logic is sports "
-                                             "analysis for information only, not betting advice. 21+.")}
+            "metadata[user_id]": str(info["id"]), "allow_promotion_codes": "true"}
+    # (no custom_text: Stripe Managed Payments, on by default for this
+    # account, rejects it and the whole checkout fails)
     if info.get("stripe_customer"):
         data["customer"] = info["stripe_customer"]
     elif info.get("email"):
@@ -834,8 +832,10 @@ def pro_checkout(request: Request, authorization: str | None = Header(None)):
                 s = _stripe("POST", "/checkout/sessions", data)
                 return {"url": s.get("url")}
             except Exception as e2:
-                return JSONResponse({"error": str(e2)}, status_code=502)
-        return JSONResponse({"error": str(e)}, status_code=502)
+                e = e2
+        # Stripe's own error text is for us, not the buyer
+        print(f"[pro] checkout failed for {info.get('username')}: {e}")
+        return JSONResponse({"error": "Checkout couldn't open just now. Please try again in a minute."}, status_code=502)
 
 
 @router.post("/api/pro/portal")
@@ -847,7 +847,8 @@ def pro_portal(request: Request, authorization: str | None = Header(None)):
         s = _stripe("POST", "/billing_portal/sessions", {"customer": info["stripe_customer"], "return_url": f"{SITE}/#pro"})
         return {"url": s.get("url")}
     except Exception as e:
-        return JSONResponse({"error": str(e)}, status_code=502)
+        print(f"[pro] portal failed for {info.get('username')}: {e}")
+        return JSONResponse({"error": "Billing couldn't open just now. Please try again in a minute."}, status_code=502)
 
 
 def _verify_sig(payload: bytes, header: str, secret: str, tolerance=600) -> bool:
