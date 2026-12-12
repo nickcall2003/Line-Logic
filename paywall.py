@@ -997,8 +997,18 @@ def admin_members(request: Request, authorization: str | None = Header(None)):
         rows = db.query(User).filter(User.pro_until.isnot(None)).order_by(User.pro_until.desc()).all()
         total = db.query(User).count()
         members = [{"username": u.username, "status": u.plan_status, "active": bool(u.pro_until and u.pro_until > now),
-                    "pro_until": _iso(u.pro_until), "paid": bool(u.stripe_sub)} for u in rows]
-        return {"accounts": total, "active": sum(1 for m in members if m["active"]),
+                    "pro_until": _iso(u.pro_until), "paid": bool(u.stripe_sub), "customer": u.stripe_customer}
+                   for u in rows]
+        by = {}
+        for m in members:
+            k = ("paying" if m["paid"] and m["active"] and m["status"] in ("active", "trialing") else
+                 "past_due" if m["status"] == "past_due" else
+                 "comped" if m["active"] and not m["paid"] else
+                 "ended" if not m["active"] else (m["status"] or "other"))
+            by[k] = by.get(k, 0) + 1
+        mode = ("test" if "_test_" in os.environ.get("STRIPE_SECRET_KEY", "")[:9] else "live")
+        return {"accounts": total, "active": sum(1 for m in members if m["active"]), "by_status": by,
+                "stripe_dash": "https://dashboard.stripe.com/" + ("test/" if mode == "test" else "") + "customers/",
                 "paying": sum(1 for m in members if m["active"] and m["paid"]),
                 "mrr_usd": 10 * sum(1 for m in members if m["active"] and m["paid"] and m["status"] in ("active", "past_due")),
                 "members": members}

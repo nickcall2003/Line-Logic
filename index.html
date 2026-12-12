@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=95">
+<link rel="stylesheet" href="/app.css?v=96">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -8491,7 +8491,7 @@ function renderPro(){
   if(r&&(r.w||r.l)){var u=r.units||0;recTxt='<div class="pro-proof"><div class="pro-proof-n">'+r.w+'–'+r.l+(r.pushes?'–'+r.pushes:'')+'</div>'+
     '<div class="pro-proof-s"><b class="'+(u>=0?"pos":"neg")+'">'+(u>=0?"+":"")+u.toFixed(2)+'u</b>'+(r.roi_pct!=null?' · '+(r.roi_pct>=0?"+":"")+r.roi_pct+'% ROI':'')+(r.beat_close_pct!=null?' · beat the closing line '+r.beat_close_pct+'%':'')+'</div>'+
     '<div class="pro-proof-k">Every play posted since '+esc2(r.since||"Dec 5, 2026")+', graded at its posted price and stake. Wins and losses, all public.</div>'+
-    '<a class="pro-link" onclick="openRecord()">Audit the full record ›</a></div>';}
+    '<a class="pro-link" onclick="openResults()">Audit every play, one by one ›</a></div>';}
   var status="";
   if(P.admin)status='<div class="pro-status on"><b>⭐ Admin account.</b> Pro is always on for you and never billed.</div>';
   else if(P.member){var until="";try{until=new Date(P.pro_until).toLocaleDateString("en-US",{month:"long",day:"numeric"});}catch(e){}
@@ -8515,7 +8515,7 @@ function renderPro(){
     row('Writeup verdicts, the Hot Pick and the model parlays','after the game',true)+
     '</tbody></table>';
   var tips=P.tips||[];
-  var tip=tips.length?'<div class="pro-tip"><div>'+(P.member||P.admin?'<b>Want to send a little extra?</b> Tips of any size go straight back into the model.':'<b>Not ready for Pro?</b> The free side stays free. If it\u2019s helped you, a tip of any size keeps it running.')+'</div><div class="pro-tip-btns">'+
+  var tip=tips.length?'<div class="pro-tip"><div class="pro-tip-k">Optional \u00b7 support Line Logic</div><div>'+(P.member||P.admin?'<b>Want to send a little extra?</b> Tips of any size go straight back into the model.':'<b>Not ready for Pro?</b> The free side stays free. If it\u2019s helped you, a tip of any size keeps it running.')+' <span class="pro-tip-n">A tip is a one-time thank-you. It\u2019s separate from Pro and doesn\u2019t unlock anything.</span></div><div class="pro-tip-btns">'+
     tips.map(function(t){return '<a class="pro-btn ghost" href="'+_attr(t.url)+'" target="_blank" rel="noopener">'+esc2(t.label)+(t.handle?' <span class="pro-tip-h">'+esc2(t.handle)+'</span>':'')+'</a>';}).join("")+'</div></div>':'';
   var faq=[["When do plays post?","When the model finds a real edge at a real price, usually the night before or the morning of the game, and never after it starts. On an efficient day that can be zero plays."],
     ["What kinds of bets?","Spreads at −110, and moneylines only between −150 and +200: favorites with value and live underdogs, no heavy chalk and no lottery tickets. Each comes with a stake (most are 1 unit) and the worst number it’s still playable to."],
@@ -8526,6 +8526,10 @@ function renderPro(){
   var faqH='<div class="pro-faq">'+faq.map(function(q){return '<details><summary>'+esc2(q[0])+'</summary><p>'+esc2(q[1])+'</p></details>';}).join("")+'</div>';
   var admin=P.admin?llAdminHTML():"";
   var have=!!((P.member||P.admin)&&P.pro&&!P.preview);
+  var top3='<div class="pro-top3"><div class="pro-top3-h">What Pro adds</div>'+
+    '<div class="pro-t3"><b>Every official play the moment it posts</b><span>The side, the price, the stake and the number it\u2019s still playable to. Free visitors see it after the game.</span></div>'+
+    '<div class="pro-t3"><b>Instant alerts when plays post</b><span>On your phone and in the Pro Discord channel, so you get the number before the line moves.</span></div>'+
+    '<div class="pro-t3"><b>Best Bets and every model verdict</b><span>Every game ranked, with its cover chance, plus the full writeup verdicts, Hot Pick and parlays.</span></div></div>';
   var mine=have?'<div class="pro-mine"><div class="pro-mine-h">Your Pro</div><div class="pro-mine-g">'+
       '<button class="hq" onclick="openPlays()">'+llIcon('target')+'<span>Today\u2019s Plays</span></button>'+
       '<button class="hq" onclick="openPicks(\'best\')">'+llIcon('crown')+'<span>Best Bets</span></button>'+
@@ -8535,7 +8539,9 @@ function renderPro(){
   list.innerHTML='<div class="pro-wrap"><div class="pro-hero"><div class="pro-k">\u2B50 Line Logic Pro</div>'+
     (have?'<h2 class="pro-h">Everything is unlocked.</h2>'
          :'<h2 class="pro-h">Every play the model posts, the moment it posts.</h2><div class="pro-price">'+price+' <span>cancel anytime</span></div>')+
-    '</div>'+status+mine+(have?'':recTxt+cta)+table+(have?recTxt:'')+tip+(have?'':faqH)+admin+'</div>';
+    '</div>'+status+mine+(have?'':recTxt+cta+top3)+
+    '<details class="pro-full"><summary>'+(have?'Everything in your plan':'Compare free and Pro in full')+'</summary>'+table+'</details>'+
+    (have?recTxt:'')+(have?'':faqH)+tip+admin+'</div>';
   if(P.admin)llAdminLoad();}
 async function llProCheckout(btn){
   if(!authToken){window._llAfterAuth="pro";openAuth("signup");return;}
@@ -8554,8 +8560,11 @@ function llAdminHTML(){return '<div class="pro-admin"><div class="pro-admin-h">A
   '<div id="pa-members" class="pro-admin-list">Loading members…</div></div>';}
 async function llAdminLoad(){var el=document.getElementById("pa-members");if(!el)return;
   try{var d=await apiSend("GET","/api/admin/members");
-    el.innerHTML='<div class="pro-admin-sum">'+d.accounts+' accounts · '+d.active+' with Pro · '+d.paying+' paying · $'+d.mrr_usd+'/mo</div>'+
-      (d.members||[]).map(function(m){return '<div class="pro-admin-m'+(m.active?' on':'')+'"><b>'+esc2(m.username)+'</b><span>'+esc2(m.status||"")+'</span><span>'+(m.pro_until?esc2(m.pro_until.slice(0,10)):"")+'</span></div>';}).join("");}
+    var bs=d.by_status||{},lab={paying:"paying",comped:"comped",past_due:"payment failed",ended:"ended"};
+    el.innerHTML='<div class="pro-admin-sum">'+d.accounts+' accounts \u00b7 $'+d.mrr_usd+'/mo</div>'+
+      '<div class="pro-admin-chips">'+Object.keys(lab).map(function(k){return '<span class="pro-admin-chip'+(k==="past_due"&&bs[k]?' warn':'')+'">'+(bs[k]||0)+' '+lab[k]+'</span>';}).join("")+'</div>'+
+      (d.members||[]).map(function(m){return '<div class="pro-admin-m'+(m.active?' on':'')+'"><b>'+esc2(m.username)+'</b><span>'+esc2(m.status==="past_due"?"payment failed":(m.status||""))+'</span><span>'+(m.pro_until?esc2(m.pro_until.slice(0,10)):"")+
+        (m.customer&&d.stripe_dash?' <a href="'+_attr(d.stripe_dash+m.customer)+'" target="_blank" rel="noopener">Stripe\u2197</a>':'')+'</span></div>';}).join("");}
   catch(e){el.textContent="Couldn’t load members.";}}
 async function llAdminComp(){var u=(document.getElementById("pa-user").value||"").trim(),n=parseInt(document.getElementById("pa-days").value||"0",10);if(!u)return;
   try{var d=await apiSend("POST","/api/admin/comp",{username:u,days:n});llToast(esc2(d.username)+": Pro through "+esc2((d.pro_until||"").slice(0,10)));llAdminLoad();}
