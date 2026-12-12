@@ -8555,6 +8555,8 @@ async function llAdminComp(){var u=(document.getElementById("pa-user").value||""
   try{var d=await apiSend("POST","/api/admin/comp",{username:u,days:n});llToast(esc2(d.username)+": Pro through "+esc2((d.pro_until||"").slice(0,10)));llAdminLoad();}
   catch(e){llToast(esc2(typeof e==="string"?e:"Couldn’t update."));}}
 (function(){try{var q=new URLSearchParams(location.search);if(q.get("pro")==="welcome"){
+  var cs=q.get("cs");
+  if(cs&&/^cs_(test|live)_/.test(cs))setTimeout(function(){fetch("/api/pro/sync",{method:"POST",credentials:"same-origin",headers:Object.assign({"Content-Type":"application/json"},authHeaders()),body:JSON.stringify({session_id:cs})}).then(function(){llProLoad();}).catch(function(){});},300);
   setTimeout(function(){llToast("⭐ Welcome to Line Logic Pro. Every play is unlocked.");},900);
   try{history.replaceState(null,"",location.pathname+location.hash);}catch(e){}
   var n=0,t=setInterval(function(){n++;llProLoad();if(LLPRO.pro&&LLPRO.paywall||n>6)clearInterval(t);},2500);}}catch(e){}})();

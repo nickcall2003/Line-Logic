@@ -785,7 +785,7 @@ def pro_checkout(request: Request, authorization: str | None = Header(None)):
     if not price or not os.environ.get("STRIPE_SECRET_KEY"):
         return JSONResponse({"error": "Subscriptions open soon."}, status_code=503)
     data = {"mode": "subscription", "line_items[0][price]": price, "line_items[0][quantity]": "1",
-            "success_url": f"{SITE}/?pro=welcome#plays", "cancel_url": f"{SITE}/#pro",
+            "success_url": f"{SITE}/?pro=welcome&cs={{CHECKOUT_SESSION_ID}}#plays", "cancel_url": f"{SITE}/#pro",
             "client_reference_id": str(info["id"]), "subscription_data[metadata][user_id]": str(info["id"]),
             "metadata[user_id]": str(info["id"]), "allow_promotion_codes": "true"}
     if info.get("stripe_customer"):
@@ -824,34 +824,88 @@ def _verify_sig(payload: bytes, header: str, secret: str, tolerance=600) -> bool
         return False
 
 
+def _sync_subscription(sub_id, user_id=None, fallback=None):
+    """Mirror the subscription's CURRENT state from Stripe (events can arrive
+    late or out of order, so never trust an older payload over a fresh read)."""
+    try:
+        sub = _stripe("GET", f"/subscriptions/{sub_id}")
+    except Exception as e:
+        if not fallback:
+            raise
+        print(f"[pro] subscription fetch failed, using event payload: {e}")
+        sub = fallback
+    return _apply_subscription(sub, user_id)
+
+
+def _fulfill_session(sess):
+    """A finished Checkout Session -> Pro for its account. Idempotent: called
+    from the webhook AND when the buyer lands back on the site."""
+    if sess.get("mode") != "subscription" or not sess.get("subscription"):
+        return None
+    if sess.get("status") != "complete" or sess.get("payment_status") not in ("paid", "no_payment_required"):
+        return None
+    uid = sess.get("client_reference_id") or (sess.get("metadata") or {}).get("user_id")
+    return _sync_subscription(sess["subscription"], uid)
+
+
+_SEEN_EVENTS: dict = {}
+
+
 @router.post("/api/pro/webhook")
 async def pro_webhook(request: Request, stripe_signature: str | None = Header(None)):
+    """Stripe -> Line Logic. Verified against the raw body; every handler
+    re-reads the subscription from Stripe, so duplicates and out-of-order
+    deliveries can't leave an account in the wrong state."""
     secret = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
     body = await request.body()
     if not secret or not stripe_signature or not _verify_sig(body, stripe_signature, secret):
         return JSONResponse({"error": "bad signature"}, status_code=400)
     ev = json.loads(body or b"{}")
-    typ, obj = ev.get("type"), ((ev.get("data") or {}).get("object") or {})
+    eid, typ, obj = ev.get("id"), ev.get("type"), ((ev.get("data") or {}).get("object") or {})
+    if eid and eid in _SEEN_EVENTS:
+        return {"ok": True, "duplicate": True}
     try:
-        if typ == "checkout.session.completed" and obj.get("mode") == "subscription":
-            uid = obj.get("client_reference_id") or (obj.get("metadata") or {}).get("user_id")
-            if obj.get("subscription"):
-                sub = _stripe("GET", f"/subscriptions/{obj['subscription']}")
-                who = _apply_subscription(sub, uid)
+        if typ in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+            who = _fulfill_session(obj)
+            if who:
                 print(f"[pro] subscribed: {who}")
         elif typ in ("customer.subscription.created", "customer.subscription.updated",
                      "customer.subscription.deleted", "customer.subscription.resumed",
                      "customer.subscription.paused"):
-            who = _apply_subscription(obj)
-            print(f"[pro] {typ}: {who} -> {obj.get('status')}")
-        elif typ in ("invoice.paid", "invoice.payment_succeeded"):
+            who = _sync_subscription(obj.get("id"), None, fallback=obj)
+            print(f"[pro] {typ}: {who}")
+        elif typ in ("invoice.paid", "invoice.payment_succeeded", "invoice.payment_failed"):
             sid = obj.get("subscription") or (((obj.get("parent") or {}).get("subscription_details") or {}).get("subscription"))
             if sid:
-                _apply_subscription(_stripe("GET", f"/subscriptions/{sid}"))
+                _sync_subscription(sid)
     except Exception as e:
         print(f"[pro] webhook {typ} failed: {e}")
-        return JSONResponse({"error": "handler failed"}, status_code=500)
+        return JSONResponse({"error": "handler failed"}, status_code=500)     # Stripe retries
+    if eid:
+        if len(_SEEN_EVENTS) > 2000:
+            _SEEN_EVENTS.clear()
+        _SEEN_EVENTS[eid] = time.time()
     return {"ok": True}
+
+
+@router.post("/api/pro/sync")
+def pro_sync(payload: dict, request: Request, authorization: str | None = Header(None)):
+    """The buyer just came back from Checkout: unlock now instead of waiting on
+    the webhook. Only the account that started the session can claim it."""
+    info = user_info(_token(request, authorization))
+    sid = str((payload or {}).get("session_id") or "")
+    if not info or not re.match(r"^cs_(test|live)_[A-Za-z0-9]{10,}$", sid):
+        return JSONResponse({"error": "not found"}, status_code=404)
+    try:
+        sess = _stripe("GET", f"/checkout/sessions/{sid}")
+        if str(sess.get("client_reference_id") or "") != str(info["id"]):
+            return JSONResponse({"error": "not found"}, status_code=404)
+        _fulfill_session(sess)
+    except Exception as e:
+        return JSONResponse({"error": str(e)[:200]}, status_code=502)
+    _UCACHE.clear()
+    v = user_info(_token(request, authorization))
+    return {"pro": is_pro_info(v), "pro_until": _iso((v or {}).get("pro_until"))}
 
 
 # ------------------------------------------------------------------- admin
