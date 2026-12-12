@@ -29,7 +29,9 @@ Environment (Railway, web service):
   STRIPE_SECRET_KEY       sk_live_... (or sk_test_... while testing)
   STRIPE_PRICE_ID         price_... for the $10/month plan
   STRIPE_WEBHOOK_SECRET   whsec_... from the webhook endpoint below
-  TIP_URL                 a Stripe Payment Link set to "customer chooses price"
+  TIP_CASHAPP             your $cashtag, for the tip buttons (e.g. $LineLogic)
+  TIP_VENMO               your Venmo username (e.g. @LineLogic)
+  TIP_URL                 optional: any other tip link
   PLAYS_BOT_KEY           shared with the Discord bot so it can read full plays
   Webhook endpoint to add in Stripe:  https://www.thelinelogic.com/api/pro/webhook
 """
@@ -738,6 +740,21 @@ def _iso(x):
     return x.isoformat() + "Z" if x else None
 
 
+def tip_options() -> list:
+    """Tip buttons: Cash App, Venmo and/or any other link, from env."""
+    out = []
+    ca = re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get("TIP_CASHAPP", "").strip().lstrip("$"))
+    if ca:
+        out.append({"label": "Cash App", "handle": "$" + ca, "url": f"https://cash.app/${ca}"})
+    vm = re.sub(r"[^A-Za-z0-9_-]", "", os.environ.get("TIP_VENMO", "").strip().lstrip("@"))
+    if vm:
+        out.append({"label": "Venmo", "handle": "@" + vm, "url": f"https://venmo.com/u/{vm}"})
+    other = os.environ.get("TIP_URL", "").strip()
+    if other.startswith("https://"):
+        out.append({"label": "Tip", "handle": "", "url": other})
+    return out
+
+
 @router.get("/api/pro/status")
 def pro_status(request: Request, authorization: str | None = Header(None)):
     """What this visitor gets, for the app to draw itself. Also refreshes the
@@ -749,7 +766,7 @@ def pro_status(request: Request, authorization: str | None = Header(None)):
     body = {"paywall": v["paywall"], "pro": v["pro"], "admin": bool(info and info.get("admin")),
             "user": (info or {}).get("username"), "preview": v["preview"], "price": PRICE_LABEL,
             "billing": bool(os.environ.get("STRIPE_SECRET_KEY") and os.environ.get("STRIPE_PRICE_ID")),
-            "tip_url": os.environ.get("TIP_URL") or None,
+            "tips": tip_options(),
             "member": is_pro_info(info) and not (info or {}).get("admin"),
             "pro_until": _iso((info or {}).get("pro_until")),
             "plan_status": (info or {}).get("plan_status"),

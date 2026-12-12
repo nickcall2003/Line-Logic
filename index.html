@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=92">
+<link rel="stylesheet" href="/app.css?v=93">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -8391,7 +8391,7 @@ function bindPickCards(){document.querySelectorAll(".pick-card").forEach(c=>{
    spread pick on every game, writeup verdicts, parlays, alerts. A Pro play
    unlocks for everyone when its game ends, so the record stays public.
    Nothing here changes the site until the server has PAYWALL=1. */
-var LLPRO={paywall:false,pro:true,admin:false,preview:false,price:"$10/month",billing:false,tip_url:null,member:false,manage:false,loaded:false};
+var LLPRO={paywall:false,pro:true,admin:false,preview:false,price:"$10/month",billing:false,tips:[],member:false,manage:false,loaded:false};
 window.LLPRO=LLPRO;
 function llLocked(){return !!((LLPRO.paywall||LLPRO.preview)&&!LLPRO.pro);}
 function llProShown(){return !!(LLPRO.paywall||LLPRO.preview);}
@@ -8519,7 +8519,9 @@ function renderPro(){
     row('The spread pick and cover chance on every board card','after the game',true)+
     row('Writeup verdicts, the Hot Pick and the model parlays','after the game',true)+
     '</tbody></table>';
-  var tip=P.tip_url?'<div class="pro-tip"><div>'+(P.member||P.admin?'<b>Want to send a little extra?</b> Tips of any size go straight back into the model.':'<b>Not ready for Pro?</b> The free side stays free. If it\u2019s helped you, a tip of any size keeps it running.')+'</div><a class="pro-btn ghost" href="'+_attr(P.tip_url)+'" target="_blank" rel="noopener">Leave a tip</a></div>':'';
+  var tips=P.tips||[];
+  var tip=tips.length?'<div class="pro-tip"><div>'+(P.member||P.admin?'<b>Want to send a little extra?</b> Tips of any size go straight back into the model.':'<b>Not ready for Pro?</b> The free side stays free. If it\u2019s helped you, a tip of any size keeps it running.')+'</div><div class="pro-tip-btns">'+
+    tips.map(function(t){return '<a class="pro-btn ghost" href="'+_attr(t.url)+'" target="_blank" rel="noopener">'+esc2(t.label)+(t.handle?' <span class="pro-tip-h">'+esc2(t.handle)+'</span>':'')+'</a>';}).join("")+'</div></div>':'';
   var faq=[["When do plays post?","When the model finds a real edge at a real price, usually the night before or the morning of the game, and never after it starts. On an efficient day that can be zero plays."],
     ["What kinds of bets?","Spreads at −110, and moneylines only between −150 and +200: favorites with value and live underdogs, no heavy chalk and no lottery tickets. Each comes with a stake (most are 1 unit) and the worst number it’s still playable to."],
     ["Why do Pro plays unlock after the game, not at tip-off?","So nobody can live-bet a member’s play for free, and so every play still lands on the public record with its result. Nothing is ever hidden after the fact."],
@@ -8542,7 +8544,7 @@ async function llProPortal(btn){var t=btn.textContent;btn.disabled=true;btn.text
   catch(e){llToast(esc2(typeof e==="string"?e:"Couldn’t open billing."));}
   btn.disabled=false;btn.textContent=t;}
 function llAdminHTML(){return '<div class="pro-admin"><div class="pro-admin-h">Admin</div>'+
-  '<div class="pro-admin-row"><span>Paywall is <b>'+(LLPRO.paywall?"ON":"OFF")+'</b>'+(LLPRO.billing?' · Stripe connected':' · Stripe not set up yet')+(LLPRO.tip_url?' · tip link set':'')+'</span></div>'+
+  '<div class="pro-admin-row"><span>Paywall is <b>'+(LLPRO.paywall?"ON":"OFF")+'</b>'+(LLPRO.billing?' · Stripe connected':' · Stripe not set up yet')+((LLPRO.tips||[]).length?' · tips: '+LLPRO.tips.map(function(t){return t.label;}).join(', '):' · no tip handles set')+'</span></div>'+
   '<div class="pro-admin-row"><a class="pro-btn ghost" href="/api/pro/view?mode=free">Preview the site as a free visitor</a></div>'+
   '<div class="pro-admin-row"><input id="pa-user" class="bf-in" placeholder="username"><input id="pa-days" class="bf-in" type="number" value="30" min="0" style="width:80px"><button class="pro-btn ghost" onclick="llAdminComp()">Give Pro (days)</button></div>'+
   '<div id="pa-members" class="pro-admin-list">Loading members…</div></div>';}
