@@ -120,6 +120,22 @@ def build_payload(plays):
             "tag": "plays-" + _ct_now().strftime("%Y%m%d")}
 
 
+def build_teaser(plays, free):
+    """What a free subscriber gets for a batch: the free play in full (if it's
+    in the batch) and how many Pro plays posted with it."""
+    n, nf = len(plays), len(free)
+    locked = n - nf
+    lines = [f"Free play: {str(p.get('sport', '')).upper()} {p.get('pick', '')} {_fmt_price(p.get('price'))}"
+             for p in free[:1]]
+    if locked:
+        lines.append(f"\U0001F512 {locked} {'Pro play' if locked == 1 else 'Pro plays'} posted. "
+                     "They unlock for everyone when their games end.")
+    title = ("Today's free play is up" if nf else
+             ("New Pro play posted" if locked == 1 else f"{locked} new Pro plays posted"))
+    return {"title": title, "body": "\n".join(lines), "url": "/#plays",
+            "tag": "plays-" + _ct_now().strftime("%Y%m%d")}
+
+
 def prefs_of(sub):
     """{'plays': bool, 'results': bool} for a subscription row."""
     try:
@@ -136,8 +152,9 @@ def clean_prefs(d):
     return {"plays": bool(d.get("plays", True)), "results": bool(d.get("results", True))}
 
 
-def send_to(session_factory, payload, want):
-    """Send one payload to every subscriber whose prefs include `want`."""
+def send_to(session_factory, payload, want, payload_for=None):
+    """Send one payload to every subscriber whose prefs include `want`
+    (payload_for(sub), when given, picks each subscriber's payload)."""
     sent = gone = failed = 0
     try:
         from models import PushSub
@@ -145,7 +162,7 @@ def send_to(session_factory, payload, want):
             for s in db.query(PushSub).all():
                 if not prefs_of(s).get(want):
                     continue
-                r = send_one(s, payload)
+                r = send_one(s, payload_for(s) if payload_for else payload)
                 if r == "ok":
                     sent += 1
                     s.fails = 0
@@ -219,7 +236,8 @@ def notify(session_factory, plays):
     if not enabled() or not plays:
         return
     slim = [{"sport": p.get("sport"), "pick": p.get("pick"),
-             "price": p.get("market_odds", p.get("price")), "edge_pct": p.get("edge_pct")}
+             "price": p.get("market_odds", p.get("price")), "edge_pct": p.get("edge_pct"),
+             "ref": str(p.get("ref") or p.get("id") or ""), "kind": p.get("kind")}
             for p in plays]
     with _lock:
         q = _load_queue() + slim
@@ -238,6 +256,20 @@ def flush(session_factory):
             return {"sent": 0, "queued": 0}
         _save_queue([])
     payload = build_payload(q)
-    r = send_to(session_factory, payload, "plays")
+    payload_for = None
+    try:
+        import paywall
+        if paywall.paywall_on():
+            # Line Logic Pro: members get the plays; everyone else gets the
+            # day's free play (if it's in this batch) and a count of the rest.
+            paywall._FREE["t"] = 0
+            free = [x for x in q if paywall.is_free_ref(x.get("sport"), x.get("ref"))]
+            teaser = build_teaser(q, free)
+            with session_factory() as db:
+                pro_ids = paywall.push_pro_users(db)
+            payload_for = lambda s: payload if getattr(s, "user_id", None) in pro_ids else teaser
+    except Exception as e:
+        print(f"[push] pro split failed: {e}")
+    r = send_to(session_factory, payload, "plays", payload_for)
     print(f"[push] {len(q)} plays -> sent {r['sent']}, dropped {r['dropped']}, failed {r['failed']}")
     return dict(r, plays=len(q))

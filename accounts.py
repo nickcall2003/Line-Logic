@@ -132,7 +132,7 @@ def auth_signup(payload: dict, request: Request):
         db.commit()
     import time as _t
     _signup_ips.setdefault(ip, []).append(_t.time())
-    return {"token": tok, "username": username, "recovery_code": recovery}
+    return _with_cookie({"token": tok, "username": username, "recovery_code": recovery}, tok)
 
 
 @router.post("/api/auth/login")
@@ -161,7 +161,7 @@ def auth_login(payload: dict):
         tok = _auth.new_token()
         db.add(AuthSession(token=tok, user_id=u.id, expires_at=_auth.session_expiry()))
         db.commit()
-        return {"token": tok, "username": u.username}
+        return _with_cookie({"token": tok, "username": u.username}, tok)
 
 
 @router.post("/api/auth/password")
@@ -223,23 +223,59 @@ def auth_forgot(payload: dict):
 
 
 @router.post("/api/auth/logout")
-def auth_logout(authorization: str | None = Header(None)):
+def auth_logout(request: Request, authorization: str | None = Header(None)):
     from models import AuthSession
-    tok = _bearer(authorization)
+    tok = _bearer(authorization) or request.cookies.get("ll_session")
     if tok:
         with SessionLocal() as db:
             db.query(AuthSession).filter(AuthSession.token == tok).delete()
             db.commit()
-    return {"ok": True}
+    r = JSONResponse({"ok": True})
+    try:
+        import paywall
+        paywall.clear_session_cookie(r)
+        paywall._UCACHE.pop(tok, None)
+    except Exception:
+        pass
+    return r
 
 
 @router.get("/api/auth/me")
-def auth_me(authorization: str | None = Header(None)):
+def auth_me(request: Request, authorization: str | None = Header(None)):
+    tok = _bearer(authorization) or request.cookies.get("ll_session")
     with SessionLocal() as db:
-        u = _user_from_token(db, _bearer(authorization))
+        u = _user_from_token(db, tok)
         if not u:
-            return JSONResponse({"error": "Not signed in."}, status_code=401)
-        return {"username": u.username, "email": u.email}
+            r = JSONResponse({"error": "Not signed in."}, status_code=401)
+            if request.cookies.get("ll_session"):
+                try:
+                    import paywall
+                    paywall.clear_session_cookie(r)
+                except Exception:
+                    pass
+            return r
+        body = {"username": u.username, "email": u.email}
+        try:
+            import paywall
+            info = paywall.user_info(tok)
+            body.update(pro=paywall.is_pro_info(info), admin=bool(info and info.get("admin")),
+                        pro_until=paywall._iso((info or {}).get("pro_until")),
+                        plan_status=(info or {}).get("plan_status"))
+        except Exception:
+            pass
+        return _with_cookie(body, tok)
+
+
+def _with_cookie(body, tok):
+    """JSON plus the httpOnly session cookie, so plain page requests (which
+    don't send the bearer header) know who's signed in."""
+    r = JSONResponse(body)
+    try:
+        import paywall
+        paywall.set_session_cookie(r, tok)
+    except Exception as e:
+        print(f"[auth] cookie: {e}")
+    return r
 
 
 def _bet_json(b):

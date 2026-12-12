@@ -148,6 +148,11 @@ def init_db() -> None:
         ("pregame_locks", "home_key", "TEXT"),
         ("pregame_locks", "away_key", "TEXT"),
         ("push_subs", "prefs", "TEXT"),
+        ("push_subs", "user_id", "INTEGER"),
+        ("users", "pro_until", "DATETIME"),
+        ("users", "plan_status", "TEXT"),
+        ("users", "stripe_customer", "TEXT"),
+        ("users", "stripe_sub", "TEXT"),
     )
     try:
         from sqlalchemy import text

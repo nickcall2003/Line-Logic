@@ -1457,7 +1457,13 @@ async def lifespan(app: FastAPI):
         try:
             import team_live
             team_live.ON_FINAL.append(_props_on_final)      # grade a game's props the moment it ends
-            team_task = asyncio.create_task(team_live.run(manager.broadcast))
+            async def _tl_broadcast(msg):
+                # The socket goes to every visitor, so with Pro on it carries no
+                # paid play still in progress (Pro pages poll /api/live/scores).
+                if paywall.paywall_on() and isinstance(msg, dict) and msg.get("type") == "tscore":
+                    msg = dict(msg, games=[paywall.strip_sweat(msg.get("sport"), g) for g in msg.get("games") or []])
+                await manager.broadcast(msg)
+            team_task = asyncio.create_task(team_live.run(_tl_broadcast))
             print("[team-live] started")
         except Exception as e:
             print(f"[team-live] not started: {e}")
@@ -1562,6 +1568,12 @@ def _prewarm_ncaabb():
 app = FastAPI(title="Tennis Predictions", lifespan=lifespan)
 # Compress responses: the single-page shell is ~900KB of HTML and the record
 # endpoints are JSON; gzip cuts both to a fraction on phones.
+# Line Logic Pro (paywall.py): remembers each request and filters the pick
+# endpoints for free visitors. Added BEFORE GZip so it sits inside it and
+# always sees plain JSON. Does nothing until PAYWALL=1.
+import paywall
+app.add_middleware(paywall.PaywallMiddleware)
+app.include_router(paywall.router)
 from fastapi.middleware.gzip import GZipMiddleware as _GZip
 app.add_middleware(_GZip, minimum_size=1024)
 
@@ -2770,6 +2782,9 @@ async def push_subscribe(request: Request):
             row.p256dh, row.auth = str(keys["p256dh"])[:200], str(keys["auth"])[:100]
             if isinstance(body.get("prefs"), dict):
                 row.prefs = json.dumps(push.clean_prefs(body["prefs"]))
+            uid = paywall.request_user_id(request)
+            if uid:
+                row.user_id = uid          # Pro members get the full play in each alert
             db.commit()
             pr = push.prefs_of(row)
         return JSONResponse({"ok": True, "prefs": pr})
@@ -2792,7 +2807,10 @@ async def push_prefs(request: Request):
                 return JSONResponse({"ok": False, "error": "not subscribed"}, status_code=404)
             if isinstance(body.get("prefs"), dict):
                 row.prefs = json.dumps(push.clean_prefs(body["prefs"]))
-                db.commit()
+            uid = paywall.request_user_id(request)
+            if uid and getattr(row, "user_id", None) != uid:
+                row.user_id = uid          # link the device to the signed-in account (Pro alerts)
+            db.commit()
             return JSONResponse({"ok": True, "prefs": push.prefs_of(row)})
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}"}, status_code=400)
@@ -4913,7 +4931,9 @@ def _ats_result_status(sport, ref):
 # around -4000 (unbettable chalk, often with no market at all).
 PLAY_MIN_EDGE = 2.0          # percentage points over the price's implied prob
 PLAY_MAX_EDGE = 15.0         # bigger "edges" are almost always a bad/stale line
-PLAY_ODDS_RANGE = (-250, 250)
+# Moneylines: good-value prices only (Dec 12, 2026, with Line Logic Pro): no
+# heavy chalk past -150 and no longshots past +200. Spreads post at -110.
+PLAY_ODDS_RANGE = (-150, 200)
 PLAY_EXCLUDE = {"tennis"}    # wagers paused: the model hasn't beaten the close
 # Soccer: pregame probabilities ARE the market's no-vig 3-way price (a 4-season
 # walk-forward Dixon-Coles model lost to it on log-loss, and its home/away
@@ -5211,6 +5231,22 @@ def _alert_new_plays(target, plays):
     hook = os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
     if not hook:
         return
+    locked_n = 0
+    if paywall.paywall_on():
+        # Line Logic Pro: the public channel gets the free play only.
+        paywall._FREE["t"] = 0
+        free = [p for p in plays if paywall.is_free_ref(p.get("sport"), p.get("id"))]
+        locked_n = len(plays) - len(free)
+        plays = free
+        if not plays:
+            try:
+                import httpx
+                httpx.post(hook, json={"content": f"\U0001F512 **{locked_n} new Line Logic Pro play{'s' if locked_n != 1 else ''} posted** "
+                                                  f"({target.strftime('%b %-d')}). Every play unlocks here when its game ends: "
+                                                  "https://www.thelinelogic.com/#pro"}, timeout=10.0)
+            except Exception as e:
+                print(f"[plays] alert failed: {e}")
+            return
     try:
         import httpx
         ps = sorted(plays, key=lambda p: -float(p.get("edge_pct") or 0))
@@ -5226,6 +5262,9 @@ def _alert_new_plays(target, plays):
                          f"{(' · ⚠️ half stake: ' + str(p.get('_caution'))[:140]) if p.get('_caution') else ''}")
         if len(ps) > 12:
             lines.append(f"…and {len(ps) - 12} more")
+        if locked_n:
+            lines[0] = f"**Today's free play** ({target.strftime('%b %-d')})"
+            lines.append(f"\U0001F512 Plus {locked_n} Line Logic Pro play{'s' if locked_n != 1 else ''}: https://www.thelinelogic.com/#pro")
         lines.append("Past the playable-to number, the edge is gone: pass. Every play is locked and graded at "
                      "the posted price. Tap Tail to track it: https://www.thelinelogic.com/#plays")
         httpx.post(hook, json={"content": "\n".join(lines)[:1990]}, timeout=10.0)
@@ -7738,7 +7777,7 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
         for pp in rows:
             res = _posted_result(db, pp)
             cl, beat = _posted_clv(db, pp)
-            out.append({"close": cl, "close_num": _num_or_none(cl), "beat_close": beat, "closed": res is not None,
+            out.append({"id": pp.id, "close": cl, "close_num": _num_or_none(cl), "beat_close": beat, "closed": res is not None,
                         "sport": pp.sport, "ref": pp.ref, "kind": pp.kind, "side": pp.side,
                         "pick": pp.pick, "match": pp.match, "event_time": _event_time_fixed(pp),
                         "league": pp.league, "price": pp.price, "line": pp.line,
@@ -7792,17 +7831,24 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
         print(f"[plays] writeup banner: {e}")
     dw = sum(1 for x in out if x["result"] == "win")
     dl = sum(1 for x in out if x["result"] == "loss")
+    try:
+        _fp = paywall.free_play_ids()
+        for x in out:
+            if x["id"] in _fp:
+                x["free_play"] = True
+    except Exception:
+        pass
     return JSONResponse({
-        "date": target.isoformat(), "count": len(out), "plays": out,
+        "date": target.isoformat(), "count": len(out), "plays": out, "paywall": paywall.paywall_on(),
         "day": {"w": dw, "l": dl, "pending": sum(1 for x in out if x["result"] is None),
                 "units": round(sum(x["units"] or 0 for x in out), 2)},
         "record": {"w": w, "l": l, "pushes": pu, "units": round(units, 2),
                    "roi_pct": round(100 * units / risked, 1) if risked else None,
                    "clv_n": clv_n, "beat_close_pct": round(100 * clv_b / clv_n, 1) if clv_n else None,
                    "since": "2026-12-05", "by_sport": by},
-        "rules": "A play needs a real price between -250 and +250 and a 2-15 point edge "
-                 "(spreads vs -110). Locked when first posted; graded at that price; "
-                 "stake = quarter-Kelly, 1u = 1% of bankroll."},
+        "rules": "A play needs a 2-15 point edge at a real price: spreads vs -110, moneylines only "
+                 "between -150 and +200 (-250 to +250 before Dec 12, 2026). Locked when first posted; "
+                 "graded at that price; stake = quarter-Kelly, 1u = 1% of bankroll."},
         headers={"Cache-Control": "no-store"})
 
 
@@ -8191,6 +8237,12 @@ def og_preview(sport: str, ref: str):
     if not st or not st.get("head"):
         return RedirectResponse("/og-image.png")
     key = re.sub(r"\W", "", str(st.get("generated_at") or ""))[:14]
+    # Line Logic Pro: link previews are public, so with the paywall on they
+    # never show a pick before the game is over (the free play excepted).
+    if paywall.paywall_on() and not paywall.is_free_ref(sport, ref) and not paywall.game_final(
+            sport, ref, None, (st.get("head") or {}).get("start")):
+        st = paywall.redact_writeup(st)
+        key += "L"
     os.makedirs(_OG_DIR, exist_ok=True)
     path = os.path.join(_OG_DIR, f"{sport}_{ref}_{key}.png")
     hdrs = {"Cache-Control": "public, max-age=3600"}
@@ -8198,6 +8250,8 @@ def og_preview(sport: str, ref: str):
         return FileResponse(path, media_type="image/png", headers=hdrs)
     hd, pk = st["head"], st.get("pick") or {}
     kind = "pass" if pk.get("pass") else "lean" if pk.get("lean") else ("play" if pk.get("pick") else None)
+    if pk.get("locked"):
+        kind, pk = None, {}
     try:
         png = share_cards.render_preview_og({
             "sport_label": str(W.SPORT_NAME.get(sport, sport)).upper() if sport not in ("nba", "nfl", "nhl", "wnba") else sport.upper(),

@@ -1,0 +1,938 @@
+"""
+paywall.py
+----------
+Line Logic Pro: who's viewing, what a free visitor may see, and Stripe billing.
+
+Free:  every projection (model line, score, win %), live scores, the full public
+       record (every play ever posted, graded), the Command Center, matchup
+       analysis, player props, and ONE free play a day.
+Pro:   every official play the moment it posts (site, alerts, Discord), Best
+       Bets, the spread pick and cover chance on every game, the writeup
+       verdicts, the value board, the Hot Pick and the model parlays.
+       $10/month through Stripe.
+
+The free play: the first official play posted for each slate (the lowest-edge
+one if a batch posts together). It is chosen by post time, so it can't be
+picked after the fact, and it is never the day's best play by construction.
+
+A paid play stays locked for free visitors until its game is FINAL (not at
+tip-off, so nobody can live-bet it). Then it shows in full with its result, so
+the record stays 100% public and auditable.
+
+Nothing is locked until PAYWALL=1 is set on the web service. Until then every
+visitor is treated as Pro and the site behaves exactly as before. Anyone can
+preview the free view with ?ll_view=free (sets a cookie; ?ll_view=pro clears).
+
+Environment (Railway, web service):
+  PAYWALL                 "1" to turn locking on
+  ADMIN_USERNAMES         your username(s), comma separated: always Pro, never billed
+  STRIPE_SECRET_KEY       sk_live_... (or sk_test_... while testing)
+  STRIPE_PRICE_ID         price_... for the $10/month plan
+  STRIPE_WEBHOOK_SECRET   whsec_... from the webhook endpoint below
+  TIP_URL                 a Stripe Payment Link set to "customer chooses price"
+  PLAYS_BOT_KEY           shared with the Discord bot so it can read full plays
+  Webhook endpoint to add in Stripe:  https://www.thelinelogic.com/api/pro/webhook
+"""
+from __future__ import annotations
+
+import contextvars
+import copy
+import datetime as dt
+import gzip
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import time
+
+from fastapi import APIRouter, Header, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from db import SessionLocal
+
+router = APIRouter()
+SITE = os.environ.get("SITE_URL", "https://www.thelinelogic.com").rstrip("/")
+PRICE_LABEL = os.environ.get("PRO_PRICE_LABEL", "$10/month")
+COOKIE = "ll_session"
+
+# The request being served, for code that has no Request in hand. None means
+# server-internal work (warmers, posting, grading): always full data.
+_REQ: contextvars.ContextVar = contextvars.ContextVar("ll_req", default=None)
+
+
+# --------------------------------------------------------------------------- who
+def paywall_on() -> bool:
+    return os.environ.get("PAYWALL", "").strip().lower() in ("1", "true", "on", "yes")
+
+
+def admin_names() -> set:
+    raw = ",".join([os.environ.get("ADMIN_USERNAMES", ""), os.environ.get("ADMIN_USERNAME", "")])
+    return {x.strip().lower() for x in raw.split(",") if x.strip()}
+
+
+def _bot_keys() -> set:
+    return {os.environ.get("PLAYS_BOT_KEY", "").strip(), os.environ.get("PROMO_CRON_TOKEN", "").strip()} - {""}
+
+
+_UCACHE: dict = {}          # token -> (t, info)
+
+
+def _token(request: Request | None, authorization: str | None = None):
+    for a in (authorization, request.headers.get("authorization") if request is not None else None):
+        if a:
+            p = a.split()
+            if len(p) == 2 and p[0].lower() == "bearer":
+                return p[1]
+    if request is not None:
+        return request.cookies.get(COOKIE) or None
+    return None
+
+
+def user_info(token):
+    """{'id','username','email','admin','pro_until','plan_status','stripe_customer'}
+    for a session token, or None. Cached 30 s per token."""
+    if not token or token in _bot_keys():
+        return None
+    hit = _UCACHE.get(token)
+    if hit and time.time() - hit[0] < 30:
+        return hit[1]
+    info = None
+    try:
+        import accounts
+        with SessionLocal() as db:
+            u = accounts._user_from_token(db, token)
+            if u is not None:
+                info = {"id": u.id, "username": u.username, "email": u.email,
+                        "admin": (u.username or "").strip().lower() in admin_names(),
+                        "pro_until": getattr(u, "pro_until", None),
+                        "plan_status": getattr(u, "plan_status", None),
+                        "stripe_customer": getattr(u, "stripe_customer", None)}
+    except Exception as e:
+        print(f"[paywall] user lookup: {e}")
+    if len(_UCACHE) > 5000:
+        _UCACHE.clear()
+    _UCACHE[token] = (time.time(), info)
+    return info
+
+
+def is_pro_info(info) -> bool:
+    if not info:
+        return False
+    if info.get("admin"):
+        return True
+    pu = info.get("pro_until")
+    return bool(pu and pu > dt.datetime.utcnow())
+
+
+def _preview(request) -> bool:
+    if request is None:
+        return False
+    q = request.query_params.get("ll_view")
+    if q == "pro":
+        return False
+    return q == "free" or request.cookies.get("ll_view") == "free" or request.headers.get("x-ll-view") == "free"
+
+
+def bot_ok(request: Request | None) -> bool:
+    """The Discord bot (or an owner tool) reading full plays with the shared key."""
+    if request is None:
+        return False
+    keys = _bot_keys()
+    if not keys:
+        return False
+    # Header only: the bot's general requests (public slash commands) don't
+    # send it, so only its plays feed reads Pro plays.
+    got = (request.headers.get("x-ll-key") or "").strip()
+    return bool(got and got in keys)
+
+
+def viewer(request: Request | None = None, authorization: str | None = None) -> dict:
+    """{'pro','admin','user','paywall','preview'}: what this request may see."""
+    request = request if request is not None else _REQ.get()
+    on = paywall_on()
+    prev = _preview(request)
+    if request is None:
+        return {"pro": True, "admin": False, "user": None, "paywall": on, "preview": False}
+    if not on and not prev:
+        return {"pro": True, "admin": False, "user": None, "paywall": False, "preview": False}
+    if bot_ok(request) and not prev:
+        return {"pro": True, "admin": False, "user": "bot", "paywall": on, "preview": False}
+    info = user_info(_token(request, authorization))
+    pro = (is_pro_info(info) if on else True) and not prev
+    return {"pro": pro, "admin": bool(info and info.get("admin")), "user": (info or {}).get("username"),
+            "paywall": on, "preview": prev}
+
+
+def locked_for(request: Request | None = None) -> bool:
+    """True when this request gets the free view. Server-internal calls (no
+    request) always get full data."""
+    request = request if request is not None else _REQ.get()
+    if request is None:
+        return False
+    if not paywall_on() and not _preview(request):
+        return False
+    return not viewer(request)["pro"]
+
+
+# ------------------------------------------------------------- the free play
+_FREE: dict = {"t": 0.0, "by_day": {}, "ids": set(), "refs": set()}
+_FREE_PATH = "/data/free_plays.json" if os.path.isdir("/data") else os.path.join(os.path.dirname(__file__), "free_plays.json")
+
+
+def _free_load():
+    try:
+        with open(_FREE_PATH) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _free_save(d):
+    try:
+        with open(_FREE_PATH + ".tmp", "w") as f:
+            json.dump(d, f)
+        os.replace(_FREE_PATH + ".tmp", _FREE_PATH)
+    except Exception as e:
+        print(f"[paywall] free play save: {e}")
+
+
+def free_plays() -> dict:
+    """{'YYYY-MM-DD': posted-play id} — one free play per slate: the first play
+    posted (the lowest edge if several posted in the same batch). Once a day's
+    free play is chosen it is stored and never changes."""
+    if time.time() - _FREE["t"] < 60:
+        return _FREE["by_day"]
+    by_day = _free_load()
+    try:
+        from models import PostedPlay
+        with SessionLocal() as db:
+            rows = db.query(PostedPlay.id, PostedPlay.play_date, PostedPlay.posted_at, PostedPlay.edge_pct,
+                            PostedPlay.sport, PostedPlay.ref).all()
+        alive = {r[0] for r in rows}
+        best: dict = {}
+        for pid, day, at, edge, sp, ref in rows:
+            k = str(day)[:10]
+            # posted_at to the second: a batch shares one timestamp
+            key = ((at or dt.datetime.max).replace(microsecond=0), float(edge or 0), pid)
+            if k not in best or key < best[k][0]:
+                best[k] = (key, pid)
+        changed = False
+        for k, (_, pid) in best.items():
+            if by_day.get(k) not in alive:
+                by_day[k] = pid
+                changed = True
+        if changed:
+            _free_save(by_day)
+        refs = {(sp, str(ref)) for pid, day, at, edge, sp, ref in rows if pid in set(by_day.values())}
+        _FREE.update(t=time.time(), by_day=by_day, ids=set(by_day.values()), refs=refs)
+    except Exception as e:
+        print(f"[paywall] free play: {e}")
+        _FREE["t"] = time.time()
+    return _FREE["by_day"]
+
+
+def free_play_ids() -> set:
+    free_plays()
+    return _FREE["ids"]
+
+
+def free_play_refs() -> set:
+    """(sport, ref) of the free plays."""
+    free_plays()
+    return _FREE["refs"]
+
+
+def is_free_ref(sport, ref) -> bool:
+    return (str(sport or ""), str(ref or "")) in free_play_refs()
+
+
+# ------------------------------------------------------------------ finality
+_DONE = {"final", "finished", "post", "closed", "complete", "completed", "ft", "ended", "status_final",
+         "full time", "aet", "after penalties", "final/ot", "f/ot", "cancelled", "canceled", "postponed"}
+
+
+def done_status(s) -> bool:
+    t = str(s or "").strip().lower()
+    return t in _DONE or t.startswith("final")
+
+
+def _live_state(sport, ref):
+    try:
+        import team_live
+        sn = (team_live.STATE.get(sport) or {}).get("games", {}).get(str(ref))
+        return sn.get("state") if sn else None
+    except Exception:
+        return None
+
+
+def _iso_dt(s):
+    try:
+        return dt.datetime.fromisoformat(str(s).replace("Z", "+00:00")).replace(tzinfo=None)
+    except Exception:
+        return None
+
+
+def game_final(sport, ref, status=None, start=None, hours=6.0) -> bool:
+    """True once a game is over. Status words first, then the live engine,
+    then (for sports the live engine doesn't watch) a long-past start time."""
+    if done_status(status):
+        return True
+    st = _live_state(sport, ref)
+    if st == "post":
+        return True
+    if st in ("in", "pre"):
+        return False
+    t0 = _iso_dt(start) if start else None
+    return bool(t0 and dt.datetime.utcnow() > t0 + dt.timedelta(hours=hours))
+
+
+# --------------------------------------------------------------- redaction
+_KEEP_LOCKED = ("id", "sport", "kind", "stake_u", "stake", "posted_at", "date", "play_date", "closed")
+
+
+def lock_play(p: dict) -> dict:
+    """What a free visitor sees of a paid play before its game is final: that it
+    exists, the sport, the market, the stake and when it was posted. Not the
+    game, the side, the line, the price or the start time."""
+    out = {k: p.get(k) for k in _KEEP_LOCKED if k in p}
+    out.update(locked=True, result=None, units=None)
+    return out
+
+
+def is_graded(p: dict) -> bool:
+    return p.get("result") in ("win", "loss", "push")
+
+
+def _play_open(p: dict, free_ids=None, key="id") -> bool:
+    """A posted-play row a free visitor may see in full."""
+    if is_graded(p):
+        return True
+    if p.get(key) in (free_ids if free_ids is not None else free_play_ids()):
+        return True
+    return game_final(p.get("sport"), p.get("ref"), p.get("status"))
+
+
+def redact_plays(plays: list, request: Request | None = None, key="id", locked=None) -> list:
+    """Plays list for this viewer: pending paid plays locked; the day's free
+    play and every finished play shown in full."""
+    free = free_play_ids()
+    if not (locked if locked is not None else locked_for(request)):
+        out = []
+        for p in plays or []:
+            q = dict(p)
+            if p.get(key) in free:
+                q["free_play"] = True
+            out.append(q)
+        return out
+    out = []
+    for p in plays or []:
+        if _play_open(p, free, key):
+            q = dict(p)
+            if p.get(key) in free:
+                q["free_play"] = True
+            out.append(q)
+        else:
+            out.append(lock_play(p))
+    return out
+
+
+_LEAN_RX = re.compile(r"(chance to cover|to cover|lean|leans|posted play|not a play|the play\b|our pick|the pick\b|"
+                      r"value lands|we're on|we like|we'd|backing|the bet\b|bet it|stake|playable|break[- ]even|"
+                      r"cushion|takes .+ against the spread|why the model passes|passes at|our way|whole case|"
+                      r"covers more often|money agrees|^posted:|agrees with us|on our side|we're getting|getting \+)", re.I)
+
+
+def scrub_text(s: str) -> str:
+    """Drop the sentences that state the model's side or a bet."""
+    if not s:
+        return s
+    parts = re.split(r"(?<=[.!?])\s+", str(s))
+    return " ".join(x for x in parts if not _LEAN_RX.search(x)).strip()
+
+
+def redact_writeup(d: dict) -> dict:
+    """A writeup with the verdict taken out: the matchup, scouting, form and
+    market sections stay (scrubbed of sentences naming the side); the pick
+    box, the bottom line, the verdict and a headline naming the side go."""
+    if not isinstance(d, dict) or not d:
+        return d
+    d = copy.deepcopy(d)
+    hd = d.get("head") or {}
+    a = ((hd.get("away") or {}).get("short") or (hd.get("away") or {}).get("name") or "Away")
+    h = ((hd.get("home") or {}).get("short") or (hd.get("home") or {}).get("name") or "Home")
+    sep = "vs" if hd.get("neutral") or d.get("sport") == "ufc" else "at"
+    pk = d.get("pick") or {}
+    had = bool(pk)
+    hd["headline"] = f"{a} {sep} {h}: the model's preview"
+    hd["dek"] = ("The matchup and the market are below. The model's side, its cover chance, the stake and the "
+                 "number to play it to are for Line Logic Pro members, and unlock for everyone when the game ends.")
+    d["pick"] = {"locked": True, "kind": pk.get("kind"), "lean": pk.get("lean"), "pass": pk.get("pass"),
+                 "stake": pk.get("stake")} if had else None
+    d.pop("ruler", None)
+    d["keys"] = [k for k in (d.get("keys") or []) if not re.search(
+        r"model|gap|edge|cover|cushion|no-vig|fair|verdict|pick|value|line", str(k.get("k", "")), re.I)][:4]
+    secs = []
+    for s in d.get("sections") or []:
+        if s.get("id") in ("bottom", "verdict", "angles", "other-side"):
+            continue
+        s = dict(s)
+        if s.get("paras"):
+            s["paras"] = [x for x in (scrub_text(p) for p in s["paras"]) if x]
+        if s.get("items"):
+            s["items"] = [x for x in s["items"] if not _LEAN_RX.search(json.dumps(x, ensure_ascii=False))]
+        secs.append(s)
+    d["sections"] = secs
+    d["teaser"] = hd["dek"]
+    d["locked"] = True
+    if d.get("html"):
+        try:
+            import writeups as W
+            req = _REQ.get()
+            emb = bool(req is not None and req.query_params.get("embed") in ("1", "true"))
+            d["html"] = W.render(d, d.get("result"), embed=emb)
+        except Exception as e:
+            print(f"[paywall] writeup render: {e}")
+            d["html"] = ""
+    return d
+
+
+_BOARD_PICK_KEYS = ("ats_pick", "pick_edge", "edge", "edge_pct", "best_bet", "value", "play", "posted",
+                    "is_play", "hot", "ml_edge", "model_edge", "value_side", "plays", "value_pick")
+
+
+def redact_game(g: dict) -> dict:
+    """A game for a free visitor: the projection, win %, market line, splits
+    and injuries stay; the spread pick, cover %, edges and any posted play go."""
+    if not isinstance(g, dict):
+        return g
+    sp, ref = g.get("sport"), g.get("id")
+    if game_final(sp, ref, g.get("status"), g.get("start_ts") or g.get("bout_iso") or g.get("kickoff_iso")):
+        return g
+    if is_free_ref(sp, ref):
+        q = dict(g)
+        q["free_play"] = True
+        return q
+    q = dict(g)
+    had = any(q.get(k) is not None for k in _BOARD_PICK_KEYS)
+    for k in _BOARD_PICK_KEYS:
+        q.pop(k, None)
+    if q.get("analysis"):
+        q["analysis"] = "\n\n".join(x for x in (scrub_text(p) for p in str(q["analysis"]).split("\n\n")) if x)
+    if had:
+        q["pro_locked"] = True
+    return q
+
+
+def redact_games(games, request: Request | None = None, locked=None):
+    if not (locked if locked is not None else locked_for(request)):
+        return games
+    if isinstance(games, list):
+        return [redact_game(g) for g in games]
+    if isinstance(games, dict) and isinstance(games.get("games"), list):
+        out = dict(games)
+        out["games"] = [redact_game(g) for g in games["games"]]
+        return out
+    return redact_game(games) if isinstance(games, dict) else games
+
+
+def _pick_open(p: dict) -> bool:
+    """A board-derived pick row (Best Bets, Free Picks, Value, parlay leg)."""
+    sp, ref = p.get("sport"), p.get("id") or p.get("game_id") or p.get("ref")
+    if p.get("result") in ("win", "loss", "push", "cover", "no") or (p.get("ats") or {}).get("result"):
+        return True
+    if is_free_ref(sp, ref):
+        return True
+    return game_final(sp, ref, p.get("status"), p.get("start_ts"))
+
+
+def _pick_stub(p: dict) -> dict:
+    return {"locked": True, "sport": p.get("sport"), "kind": p.get("kind"), "is_play": p.get("is_play"),
+            "stake": ((p.get("premium") or {}).get("stake") or {}).get("units") or p.get("_stake_u") or p.get("stake")}
+
+
+# --------------------------------------------------- per-endpoint JSON filters
+def _f_plays(d, m):
+    if isinstance(d, dict) and isinstance(d.get("plays"), list):
+        d = dict(d)
+        d["plays"] = redact_plays(d["plays"], None, "id", locked=True)
+        d["locked_count"] = sum(1 for p in d["plays"] if p.get("locked"))
+    return d
+
+
+def _f_picklist(key):
+    def f(d, m):
+        if isinstance(d, dict) and isinstance(d.get(key), list):
+            d = dict(d)
+            rows = []
+            for p in d[key]:
+                if not _pick_open(p):
+                    rows.append(_pick_stub(p))
+                elif is_free_ref(p.get("sport"), p.get("id")):
+                    rows.append(dict(p, free_play=True))
+                else:
+                    rows.append(p)
+            d[key] = rows
+            d["locked_count"] = sum(1 for p in rows if p.get("locked"))
+            d["pro_only"] = True
+        return d
+    return f
+
+
+def _f_hot(d, m):
+    if isinstance(d, dict) and isinstance(d.get("pick"), dict) and not _pick_open(d["pick"]):
+        d = dict(d)
+        d["pick"] = _pick_stub(d["pick"])
+        d["pro_only"] = True
+    return d
+
+
+def _f_ats_plays(d, m):
+    if isinstance(d, dict) and isinstance(d.get("plays"), list):
+        d = dict(d)
+        keep = [p for p in d["plays"] if p.get("result") or is_free_ref(p.get("sport"), p.get("ref"))
+                or game_final(p.get("sport"), p.get("ref"))]
+        d["locked_count"] = len(d["plays"]) - len(keep)
+        d["plays"] = keep
+        d["count"] = len(keep)
+    return d
+
+
+def _f_ats_log(d, m):
+    if isinstance(d, dict) and isinstance(d.get("rows"), list):
+        d = dict(d)
+        d["rows"] = [r for r in d["rows"] if r.get("result") in ("cover", "no", "push", "win", "loss")
+                     or is_free_ref(r.get("sport"), r.get("ref"))]
+        d["count"] = len(d["rows"])
+    return d
+
+
+def _f_parlays(d, m):
+    if isinstance(d, dict) and isinstance(d.get("parlays"), list):
+        d = dict(d)
+        out = []
+        for p in d["parlays"]:
+            if p.get("result") not in (None, "pending") or all(_pick_open(l) for l in p.get("legs") or []):
+                out.append(p)
+                continue
+            q = {k: p.get(k) for k in ("name", "blurb", "leg_count", "stake_units", "american", "decimal",
+                                       "payout_10", "result")}
+            q["legs"] = [l if _pick_open(l) else {"locked": True, "sport": l.get("sport"), "kind": l.get("kind")}
+                         for l in p.get("legs") or []]
+            q["locked"] = True
+            out.append(q)
+        d["parlays"] = out
+    return d
+
+
+def _f_writeup(d, m):
+    if not isinstance(d, dict) or not d.get("head"):
+        return d
+    sp, ref = d.get("sport"), d.get("ref")
+    if is_free_ref(sp, ref) or game_final(sp, ref, (d.get("head") or {}).get("status"), (d.get("head") or {}).get("start")):
+        return d
+    return redact_writeup(d)
+
+
+def _f_writeups_today(d, m):
+    if not isinstance(d, dict):
+        return d
+    d = dict(d)
+    ws = []
+    for w in d.get("writeups") or []:
+        if is_free_ref(w.get("sport"), w.get("ref")):
+            w = dict(w, free_play=True)
+            ws.append(w)
+        elif game_final(w.get("sport"), w.get("ref"), w.get("status"), w.get("start")):
+            ws.append(w)
+        else:
+            ws.append({"sport": w.get("sport"), "locked": True, "stake": w.get("stake"), "ready": w.get("ready")})
+    d["writeups"] = ws
+    others = []
+    for o in d.get("others") or []:
+        if game_final(o.get("sport"), o.get("ref"), o.get("status"), o.get("start")) or is_free_ref(o.get("sport"), o.get("ref")):
+            others.append(o)
+            continue
+        o = dict(o)
+        sep = "vs" if o.get("neutral") else "at"
+        o["headline"] = f"{o.get('away')} {sep} {o.get('home')}: the model's preview"
+        o["teaser"] = scrub_text(o.get("teaser") or "")
+        o["pick"] = None
+        o["kind"] = "locked" if o.get("kind") in ("lean", "pass", "play") else o.get("kind")
+        others.append(o)
+    d["others"] = others
+    return d
+
+
+def _f_games(d, m):
+    return redact_games(d, None, locked=True)
+
+
+def _f_game(d, m):
+    if isinstance(d, dict) and d.get("id") is not None and not d.get("sport") and m:
+        d = dict(d, sport=m.group("sport"))
+    if isinstance(d, dict) and isinstance(d.get("game"), dict):
+        d = dict(d)
+        d["game"] = redact_game(d["game"])
+        return d
+    return redact_game(d) if isinstance(d, dict) else d
+
+
+def _f_live(d, m):
+    if isinstance(d, dict) and isinstance(d.get("sports"), dict):
+        d = dict(d)
+        d["sports"] = {sp: {gid: strip_sweat(sp, g) for gid, g in (gs or {}).items()}
+                       for sp, gs in d["sports"].items()}
+    return d
+
+
+def strip_sweat(sport, snap):
+    """A live snapshot without the paid plays riding on it (the free play and
+    finished games stay)."""
+    if not isinstance(snap, dict) or not snap.get("plays"):
+        return snap
+    if snap.get("state") == "post":
+        return snap
+    free = free_play_ids()
+    keep = [p for p in snap["plays"] if p.get("id") in free or p.get("final")]
+    q = dict(snap)
+    if keep:
+        q["plays"] = keep
+    else:
+        q.pop("plays", None)
+    return q
+
+
+def _f_quick(d, m):
+    """The straight-up board: who the model has winning stays free; the edge
+    against the price (the moneyline play) is Pro."""
+    if isinstance(d, dict) and isinstance(d.get("picks"), list):
+        d = dict(d)
+        d["picks"] = [{k: v for k, v in p.items() if k not in ("edge_pct", "stake", "is_play", "value")}
+                      for p in d["picks"]]
+    return d
+
+
+_RULES = [
+    (re.compile(r"^/api/plays$"), _f_plays),
+    (re.compile(r"^/api/picks/quick$"), _f_quick),
+    (re.compile(r"^/api/picks/free$"), _f_picklist("picks")),
+    (re.compile(r"^/api/picks/best$"), _f_picklist("picks")),
+    (re.compile(r"^/api/value$"), _f_picklist("plays")),
+    (re.compile(r"^/api/picks/hot$"), _f_hot),
+    (re.compile(r"^/api/ats/plays$"), _f_ats_plays),
+    (re.compile(r"^/api/ats/log$"), _f_ats_log),
+    (re.compile(r"^/api/parlays$"), _f_parlays),
+    (re.compile(r"^/api/writeup/(?P<sport>[a-z]+)/[^/]+$"), _f_writeup),
+    (re.compile(r"^/api/writeups/today$"), _f_writeups_today),
+    (re.compile(r"^/api/live/scores$"), _f_live),
+    (re.compile(r"^/api/(?P<sport>ncaabb|mlb|soccer|ufc|nhl|nba|wnba|nfl|ncaaf|ncaab|wncaab)/games$"), _f_games),
+    (re.compile(r"^/api/(?P<sport>ncaabb|mlb|soccer|ufc|nhl|nba|wnba|nfl|ncaaf|ncaab|wncaab)/game/[^/]+$"), _f_game),
+]
+
+
+def rule_for(path: str):
+    for rx, fn in _RULES:
+        m = rx.match(path)
+        if m:
+            return fn, m
+    return None, None
+
+
+class PaywallMiddleware(BaseHTTPMiddleware):
+    """Remembers the request (for code with no Request in hand) and, for a
+    free visitor, filters the JSON of the endpoints that carry picks. Added
+    INSIDE GZip so it always sees plain JSON."""
+
+    async def dispatch(self, request, call_next):
+        tok = _REQ.set(request)
+        try:
+            resp = await call_next(request)
+            return await self._filter(request, resp)
+        finally:
+            _REQ.reset(tok)
+
+    async def _filter(self, request, resp):
+        path = request.url.path
+        fn, m = rule_for(path) if path.startswith("/api/") else (None, None)
+        if fn is None:
+            return resp
+        if not locked_for(request):
+            return resp
+        if resp.status_code != 200 or "json" not in (resp.headers.get("content-type") or ""):
+            return resp
+        body = b""
+        async for chunk in resp.body_iterator:
+            body += chunk if isinstance(chunk, bytes) else chunk.encode()
+        if resp.headers.get("content-encoding") == "gzip":
+            try:
+                body = gzip.decompress(body)
+            except Exception:
+                return JSONResponse({"error": "unavailable"}, status_code=503)
+        try:
+            data = json.loads(body or b"null")
+            data = fn(data, m)
+        except Exception as e:
+            print(f"[paywall] filter {path}: {type(e).__name__}: {e}")
+            return JSONResponse({"error": "unavailable", "pro_only": True}, status_code=503)
+        out = JSONResponse(data, status_code=200)
+        out.headers["Cache-Control"] = "private, no-store"
+        out.headers["X-LL-View"] = "free"
+        return out
+
+
+# ------------------------------------------------------------------ Stripe
+def _stripe(method, path, data=None):
+    import httpx
+    key = os.environ.get("STRIPE_SECRET_KEY", "").strip()
+    if not key:
+        raise RuntimeError("Stripe isn't set up yet")
+    r = httpx.request(method, "https://api.stripe.com/v1" + path, data=data, auth=(key, ""), timeout=20)
+    j = r.json()
+    if r.status_code >= 400:
+        raise RuntimeError((j.get("error") or {}).get("message") or f"Stripe {r.status_code}")
+    return j
+
+
+def _set_user(user_id=None, customer=None, **cols):
+    from models import User
+    with SessionLocal() as db:
+        u = None
+        if user_id:
+            try:
+                u = db.query(User).filter(User.id == int(user_id)).first()
+            except Exception:
+                u = None
+        if u is None and customer:
+            u = db.query(User).filter(User.stripe_customer == customer).first()
+        if u is None:
+            return None
+        for k, v in cols.items():
+            setattr(u, k, v)
+        db.commit()
+        _UCACHE.clear()
+        return u.username
+
+
+def _apply_subscription(sub: dict, user_id=None):
+    """Mirror a Stripe subscription onto the user: Pro through the end of the
+    paid period (plus a day's grace for renewals in flight)."""
+    st = sub.get("status")
+    end = sub.get("current_period_end") or (((sub.get("items") or {}).get("data") or [{}])[0].get("current_period_end"))
+    until = dt.datetime.utcfromtimestamp(int(end)) if end else None
+    if st in ("active", "trialing") and until:
+        until = until + dt.timedelta(days=1)
+    elif st == "past_due" and until:
+        until = until + dt.timedelta(days=3)
+    elif st in ("canceled", "unpaid", "incomplete_expired", "incomplete", "paused"):
+        until = min(until, dt.datetime.utcnow()) if until else dt.datetime.utcnow()
+    uid = user_id or (sub.get("metadata") or {}).get("user_id")
+    return _set_user(uid, sub.get("customer"), stripe_customer=sub.get("customer"), stripe_sub=sub.get("id"),
+                     plan_status=st, pro_until=until)
+
+
+def _iso(x):
+    return x.isoformat() + "Z" if x else None
+
+
+@router.get("/api/pro/status")
+def pro_status(request: Request, authorization: str | None = Header(None)):
+    """What this visitor gets, for the app to draw itself. Also refreshes the
+    session cookie for a signed-in visitor, so every page request carries it."""
+    tok = _token(request, authorization)
+    info = user_info(tok)
+    v = viewer(request, authorization)
+    by_day = free_plays()
+    body = {"paywall": v["paywall"], "pro": v["pro"], "admin": bool(info and info.get("admin")),
+            "user": (info or {}).get("username"), "preview": v["preview"], "price": PRICE_LABEL,
+            "billing": bool(os.environ.get("STRIPE_SECRET_KEY") and os.environ.get("STRIPE_PRICE_ID")),
+            "tip_url": os.environ.get("TIP_URL") or None,
+            "member": is_pro_info(info) and not (info or {}).get("admin"),
+            "pro_until": _iso((info or {}).get("pro_until")),
+            "plan_status": (info or {}).get("plan_status"),
+            "manage": bool((info or {}).get("stripe_customer")),
+            "free_play_ids": sorted(set(by_day.values()))[-14:]}
+    r = JSONResponse(body, headers={"Cache-Control": "private, no-store"})
+    if info and tok and request.cookies.get(COOKIE) != tok:
+        set_session_cookie(r, tok)
+    return r
+
+
+def set_session_cookie(resp, token):
+    try:
+        import auth as _auth
+        age = int(_auth.SESSION_DAYS * 86400)
+    except Exception:
+        age = 60 * 86400
+    resp.set_cookie(COOKIE, token, max_age=age, httponly=True, secure=True, samesite="lax", path="/")
+
+
+def clear_session_cookie(resp):
+    resp.delete_cookie(COOKIE, path="/")
+
+
+@router.post("/api/pro/checkout")
+def pro_checkout(request: Request, authorization: str | None = Header(None)):
+    info = user_info(_token(request, authorization))
+    if not info:
+        return JSONResponse({"error": "Create a free account (or sign in) first, so Pro is tied to you."}, status_code=401)
+    if is_pro_info(info):
+        return JSONResponse({"error": "You already have Pro."}, status_code=409)
+    price = os.environ.get("STRIPE_PRICE_ID", "").strip()
+    if not price or not os.environ.get("STRIPE_SECRET_KEY"):
+        return JSONResponse({"error": "Subscriptions open soon."}, status_code=503)
+    data = {"mode": "subscription", "line_items[0][price]": price, "line_items[0][quantity]": "1",
+            "success_url": f"{SITE}/?pro=welcome#plays", "cancel_url": f"{SITE}/#pro",
+            "client_reference_id": str(info["id"]), "subscription_data[metadata][user_id]": str(info["id"]),
+            "metadata[user_id]": str(info["id"]), "allow_promotion_codes": "true"}
+    if info.get("stripe_customer"):
+        data["customer"] = info["stripe_customer"]
+    elif info.get("email"):
+        data["customer_email"] = info["email"]
+    try:
+        s = _stripe("POST", "/checkout/sessions", data)
+        return {"url": s.get("url")}
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=502)
+
+
+@router.post("/api/pro/portal")
+def pro_portal(request: Request, authorization: str | None = Header(None)):
+    info = user_info(_token(request, authorization))
+    if not info or not info.get("stripe_customer"):
+        return JSONResponse({"error": "No subscription on this account."}, status_code=404)
+    try:
+        s = _stripe("POST", "/billing_portal/sessions", {"customer": info["stripe_customer"], "return_url": f"{SITE}/#pro"})
+        return {"url": s.get("url")}
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=502)
+
+
+def _verify_sig(payload: bytes, header: str, secret: str, tolerance=600) -> bool:
+    try:
+        pairs = [x.split("=", 1) for x in header.split(",") if "=" in x]
+        ts = int(dict(pairs).get("t", "0"))
+        sigs = [v for k, v in pairs if k == "v1"]
+        if abs(time.time() - ts) > tolerance:
+            return False
+        mac = hmac.new(secret.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
+        return any(hmac.compare_digest(mac, s) for s in sigs)
+    except Exception:
+        return False
+
+
+@router.post("/api/pro/webhook")
+async def pro_webhook(request: Request, stripe_signature: str | None = Header(None)):
+    secret = os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+    body = await request.body()
+    if not secret or not stripe_signature or not _verify_sig(body, stripe_signature, secret):
+        return JSONResponse({"error": "bad signature"}, status_code=400)
+    ev = json.loads(body or b"{}")
+    typ, obj = ev.get("type"), ((ev.get("data") or {}).get("object") or {})
+    try:
+        if typ == "checkout.session.completed" and obj.get("mode") == "subscription":
+            uid = obj.get("client_reference_id") or (obj.get("metadata") or {}).get("user_id")
+            if obj.get("subscription"):
+                sub = _stripe("GET", f"/subscriptions/{obj['subscription']}")
+                who = _apply_subscription(sub, uid)
+                print(f"[pro] subscribed: {who}")
+        elif typ in ("customer.subscription.created", "customer.subscription.updated",
+                     "customer.subscription.deleted", "customer.subscription.resumed",
+                     "customer.subscription.paused"):
+            who = _apply_subscription(obj)
+            print(f"[pro] {typ}: {who} -> {obj.get('status')}")
+        elif typ in ("invoice.paid", "invoice.payment_succeeded"):
+            sid = obj.get("subscription") or (((obj.get("parent") or {}).get("subscription_details") or {}).get("subscription"))
+            if sid:
+                _apply_subscription(_stripe("GET", f"/subscriptions/{sid}"))
+    except Exception as e:
+        print(f"[pro] webhook {typ} failed: {e}")
+        return JSONResponse({"error": "handler failed"}, status_code=500)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------- admin
+def _admin(request: Request, authorization: str | None):
+    """Admin routes take the bearer token only (not the cookie), so another
+    site can't make a signed-in admin's browser call them."""
+    a = (authorization or "").split()
+    tok = a[1] if len(a) == 2 and a[0].lower() == "bearer" else None
+    info = user_info(tok)
+    return info if (info and info.get("admin")) else None
+
+
+@router.post("/api/admin/comp")
+def admin_comp(payload: dict, request: Request, authorization: str | None = Header(None)):
+    """Admin: give (days>0) or take away (days=0) free Pro for an account."""
+    if not _admin(request, authorization):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    name = str((payload or {}).get("username") or "").strip()
+    try:
+        days = max(0, min(3650, int((payload or {}).get("days") or 0)))
+    except Exception:
+        return JSONResponse({"error": "days must be a number"}, status_code=400)
+    from models import User
+    with SessionLocal() as db:
+        u = db.query(User).filter(User.username == name).first()
+        if not u:
+            return JSONResponse({"error": "no such account"}, status_code=404)
+        now = dt.datetime.utcnow()
+        if days > 0:
+            u.pro_until = max(u.pro_until or now, now) + dt.timedelta(days=days)
+            u.plan_status = u.plan_status if u.stripe_sub else "comp"
+        else:
+            u.pro_until = now if not u.stripe_sub else u.pro_until
+            u.plan_status = u.plan_status if u.stripe_sub else None
+        db.commit()
+        _UCACHE.clear()
+        return {"ok": True, "username": u.username, "pro_until": _iso(u.pro_until), "status": u.plan_status}
+
+
+@router.get("/api/admin/members")
+def admin_members(request: Request, authorization: str | None = Header(None)):
+    """Admin: accounts, Pro members (paid or comped) and when each runs out."""
+    if not _admin(request, authorization):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    from models import User
+    now = dt.datetime.utcnow()
+    with SessionLocal() as db:
+        rows = db.query(User).filter(User.pro_until.isnot(None)).order_by(User.pro_until.desc()).all()
+        total = db.query(User).count()
+        members = [{"username": u.username, "status": u.plan_status, "active": bool(u.pro_until and u.pro_until > now),
+                    "pro_until": _iso(u.pro_until), "paid": bool(u.stripe_sub)} for u in rows]
+        return {"accounts": total, "active": sum(1 for m in members if m["active"]),
+                "paying": sum(1 for m in members if m["active"] and m["paid"]),
+                "mrr_usd": 10 * sum(1 for m in members if m["active"] and m["paid"] and m["status"] in ("active", "past_due")),
+                "members": members}
+
+
+@router.get("/api/pro/view")
+def pro_view(mode: str = "free"):
+    """Preview switch: /api/pro/view?mode=free shows the site as a free visitor
+    sees it; mode=pro goes back."""
+    r = RedirectResponse("/", status_code=302)
+    if mode == "free":
+        r.set_cookie("ll_view", "free", max_age=86400, samesite="lax", secure=True, path="/")
+    else:
+        r.delete_cookie("ll_view", path="/")
+    return r
+
+
+# ---------------------------------------------------------------- push
+def push_pro_users(db) -> set:
+    """user ids with Pro right now (admins included)."""
+    from models import User
+    now = dt.datetime.utcnow()
+    ids = {u.id for u in db.query(User).filter(User.pro_until.isnot(None), User.pro_until > now).all()}
+    names = admin_names()
+    if names:
+        ids |= {u.id for u in db.query(User).all() if (u.username or "").lower() in names}
+    return ids
+
+
+def request_user_id(request: Request | None):
+    info = user_info(_token(request)) if request is not None else None
+    return (info or {}).get("id")

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=91">
+<link rel="stylesheet" href="/app.css?v=92">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -549,6 +549,7 @@ font-family:var(--body);color:var(--fg)}
 
           <div class="menu-sec menu-gear open" onclick="var s=document.getElementById('predictions-body');var o=s.style.display==='none';s.style.display=o?'':'none';this.classList.toggle('open',o);">&#127919; Today</div>
           <div id="predictions-body">
+          <div class="menu-item menu-pro" data-view="pro" id="pro-nav" style="display:none">&#11088; Line Logic Pro</div>
           <div class="menu-item" data-view="plays">&#127919; Today&rsquo;s Plays</div>
           <div class="menu-item" data-view="best">&#128081; Best Bets</div>
           <div class="menu-item" data-view="free">&#11088; Free Picks</div>
@@ -1472,6 +1473,7 @@ function lvApply(sp,games){if(!games||!games.length)return;
   var needBoard=false,needDetail=false;
   games.forEach(function(sn){
     var g=lvFind(sp,sn),gid=g?g.id:sn.id,key=sp+":"+gid,prev=_lv[key];
+    if(!sn.plays&&prev&&prev.plays&&sn.state!=="post"&&window.LLPRO&&LLPRO.paywall&&LLPRO.pro)sn.plays=prev.plays;   /* the socket carries no paid plays: keep the last poll's */
     _lv[key]=sn;if(String(gid)!==String(sn.id))_lv[sp+":"+sn.id]=sn;
     if(g&&sn.home&&sn.away){var old=g.status;
       g.score=g.score||{};
@@ -1507,7 +1509,7 @@ function lvSportsNow(){var set={},a=lvSportNow();if(a)set[a]=1;
   document.querySelectorAll("[data-live-sweat]").forEach(function(el){var pe=el.parentElement;if(el.offsetParent===null&&!(pe&&pe.offsetParent))return;/* an empty slot is display:none until it has something: judge by its card */var k=(el.getAttribute("data-live-sweat")||"").split(":")[0];if(LV_BALL[k])set[k]=1;});
   return Object.keys(set);}
 async function lvPoll(force){var sps=lvSportsNow();if(!sps.length||document.hidden)return;
-  var gap=window._wsOpen?20000:8000;if(!force&&Date.now()-_lvLastPoll<gap)return;
+  var gap=(window._wsOpen&&!(window.LLPRO&&LLPRO.paywall&&LLPRO.pro))?20000:8000;if(!force&&Date.now()-_lvLastPoll<gap)return;
   if(_lvPollBusy)return;_lvPollBusy=true;_lvLastPoll=Date.now();
   try{var d=await getJSON("/api/live/scores"+(sps.length===1?"?sport="+sps[0]:""));
     sps.forEach(function(sp){var gs=(d&&d.sports&&d.sports[sp])||{};
@@ -1530,6 +1532,7 @@ function selectMenu(el){
   if(el.dataset.sport){setSport(el.dataset.sport);}
   else if(el.dataset.view==="home"){openHome();}
   else if(el.dataset.view==="getapp"){openAppSheet("menu");return;}
+  else if(el.dataset.view==="pro"){openPro();}
   else if(el.dataset.view==="plays"){openPlays();}
   else if(el.dataset.view==="news"){openNews();}
   else if(el.dataset.view==="record"){openRecord();}
@@ -1657,7 +1660,7 @@ function atsShown(g){var a=g&&g.ats_pick;if(!a)return null;
   return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect,fav:!!a.fav_damped};}
 function atsIsPlay(g){var a=g&&g.ats_pick;if(!a)return false;if(a.posted)return true;
   var s=atsShown(g);return !!(s&&s.k==="now"&&!s.suspect&&s.edge>=2);}
-function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return "";
+function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return (g&&g.pro_locked&&typeof llLockLineHTML==="function")?llLockLineHTML(g):"";
   var s=atsShown(g),cp=Math.round((s.cp||0)*100),res=atsGameResult(g),fin=g.status==="finished";
   var lab=s.k==="posted"?"Posted play":(atsIsPlay(g)?"Spread play":"Spread pick");
   var extra="";
@@ -2045,7 +2048,7 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   var _ap=g.ats_pick,_chip;
   if(isAtsSport(sport)){var _sh=atsShown(g);_chip=(_ap&&!fin&&atsIsPlay(g))?'<span class="wchip w-'+((_sh&&_sh.edge>=5)?"high":"medium")+'" title="'+(_ap.posted?"Posted spread play":"Qualifies as a spread play at the current line")+'">Play</span>':'';}
   else{var _fh=g.prob_home>=0.5,_mk=g.odds?(_fh?g.odds.ml_home:g.odds.ml_away):null,_pp=_fh?g.prob_home:1-g.prob_home,_e=mlPlayEdge(_pp,_mk);
-    _chip=(!fin&&g.status!=="live"&&mlIsPlay(sport,_e,_mk))?stakeChipHTML({stake_u:kellyUnits(_pp,_mk)}):'';}   // a stake chip only on a real, postable edge
+    _chip=(!fin&&g.status!=="live"&&mlIsPlay(sport,_e,_mk)&&!llLockedG(g))?stakeChipHTML({stake_u:kellyUnits(_pp,_mk)}):'';}   // a stake chip only on a real, postable edge
   return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+(g.neutral?' \u00b7 neutral'+(g.site_edge?' ('+esc2(g.site_edge.side==="home"?g.home.abbr:g.away.abbr)+' crowd +'+g.site_edge.pts+')':''):'')+'</span>'+lc+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
     '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+
     ((live||fin)?'<div class="lv-sw-slot"'+lvAttr("sweat",sport,g)+'>'+lvSweatHTML(sport,g.id)+'</div>':'')+
@@ -4682,12 +4685,12 @@ function openWriteups(){var list=_wuShell("Writeups");
   getJSON("/api/writeups/today").then(function(d){if(view!=="writeup")return;var ws=(d&&d.writeups)||[];
     var head='<div class="wu-intro"><h2>Today’s plays, written up</h2><p>Every team-sport play we post gets a full breakdown: both teams’ form, stats and national ranks, where the model disagrees with the market, and the honest case for the other side. Built automatically from the data, locked when the game starts.</p></div>';
     var os_=(d&&d.others)||[];
-    var plays=ws.length?ws.map(function(w){return '<a class="wu-item" onclick="openWriteup(\''+_attr(w.sport)+'\',\''+_attr(w.ref)+'\')">'+
+    var plays=ws.length?ws.map(function(w){if(w.locked)return llWuLockHTML(w);return '<a class="wu-item" onclick="openWriteup(\''+_attr(w.sport)+'\',\''+_attr(w.ref)+'\')">'+(w.free_play&&llProShown()?'<span class="pl-free">FREE PLAY</span>':'')+
       '<div class="wu-item-h"><b>'+esc2(w.pick)+'</b> <span>'+esc2(fmtOdds(w.price))+' · '+esc2(String(w.sport).toUpperCase())+'</span></div>'+
       '<div class="wu-item-m">'+esc2(w.match||"")+(w.start_ct?' · '+esc2(w.start_ct):'')+'</div>'+
       (w.teaser?'<div class="wu-item-t">'+esc2(_wuClip(w.teaser,240))+'</div>':'<div class="wu-item-t">Building the writeup… open it to build it now.</div>')+'</a>';}).join(""):
       '<div class="empty">No plays posted yet today. Writeups appear as plays post.</div>';
-    var TG={lean:["Model lean","t-lean"],pass:["Model passes","t-pass"]};
+    var TG={lean:["Model lean","t-lean"],pass:["Model passes","t-pass"],locked:["\u{1F512} Verdict \u00b7 Pro","t-lean"]};
     var rest="";
     if(os_.length){var bySp={};os_.forEach(function(r){(bySp[r.sport]=bySp[r.sport]||[]).push(r);});
       rest='<div class="wu-intro" style="margin-top:18px"><h2>Every other game</h2><p>No posted play, but every game on the board still gets the model\u2019s full read: the lean, or why it passes.</p></div>'+
@@ -5555,6 +5558,7 @@ function _bcInsight(g,sp,M,S,market,names){
   if(market==="moneyline"&&g.prob_home!=null&&(g.odds||{}).ml_home!=null&&(g.odds||{}).ml_away!=null){
     var ih=amToImp(g.odds.ml_home),ia=amToImp(g.odds.ml_away),mh=ih/(ih+ia);
     if(Math.abs(g.prob_home-mh)>=0.02)mod=g.prob_home>mh?"home":"away";}
+  if(mod&&llLockedG(g))mod=null;   /* Line Logic Pro: the model's side is members-only until the game ends */
   if(mod){var with_=sh?(sh.side===mod):(pubSide===mod);
     out+=' <span class="bc-mod">Model: '+esc2(names[mod])+(sh?(with_?' — same side as the big money':' — against the big money'):(pub.bets>=55?(with_?' — with the public':' — against the public'):''))+'</span>';}
   return '<div class="bc-ins">'+out+'</div>';}
@@ -5829,6 +5833,7 @@ function renderAuth(mode){
     list.innerHTML='<div class="auth-wrap"><div class="auth-card">'+
       '<div class="auth-h">Signed in</div>'+
       '<div class="auth-user">\u{1F464} '+authUser+'</div>'+
+      llAccountProHTML()+
       '<div class="auth-sub">Your bets sync to this account across any device you sign in on.</div>'+
       '<button class="auth-btn" onclick="openBets()">Open my Bet Tracker</button>'+
       '<button class="auth-btn ghost" onclick="renderAuth(\'pw\')">Change password</button>'+
@@ -5852,7 +5857,7 @@ function renderAuth(mode){
       '<div class="auth-sub">This is the <b>only</b> way to reset your password \u2014 there\u2019s no email recovery. Write it down or screenshot it now. We can\u2019t show it again.</div>'+
       '<div class="rec-code">'+_recoveryShown+'</div>'+
       '<button class="auth-btn" onclick="copyRecovery()">Copy code</button>'+
-      '<button class="auth-btn ghost" onclick="_recoveryShown=null;openBets()">I\u2019ve saved it \u2014 continue</button>'+
+      '<button class="auth-btn ghost" onclick="_recoveryShown=null;if(window._llAfterAuth===\'pro\'){window._llAfterAuth=null;openPro();}else openBets();">I\u2019ve saved it \u2014 continue</button>'+
       '</div></div>';
     return;}
   if(mode==="forgot"){
@@ -5870,7 +5875,7 @@ function renderAuth(mode){
   const login=mode!=="signup";
   list.innerHTML='<div class="auth-wrap"><div class="auth-card">'+
     '<div class="auth-h">'+(login?"Welcome back":"Create your account")+'</div>'+
-    '<div class="auth-sub">'+(login?"Sign in to sync your bets across devices.":"Free, and your bets follow you on any device.")+'</div>'+
+    '<div class="auth-sub">'+(window._llAfterAuth==="pro"?(login?"Sign in, then you\u2019ll go straight to Pro checkout.":"Create your free account first: Pro attaches to it, so it works on every device you sign in on."):(login?"Sign in to sync your bets across devices.":"Free, and your bets follow you on any device."))+'</div>'+
     '<input id="au-user" class="bf-in bf-full" placeholder="Username" autocomplete="username">'+
     (login?"":'<input id="au-email" class="bf-in bf-full" placeholder="Email (optional)" autocomplete="email">')+
     '<input id="au-pass" class="bf-in bf-full" type="password" placeholder="Password" autocomplete="'+(login?"current-password":"new-password")+'">'+
@@ -5893,7 +5898,9 @@ async function doAuth(mode){
     updateAccountMenu();
     await maybeMigrateLocalBets();
     try{await apiTrack("POST","/api/track/claim");_trkData=null;}catch(e){}
+    try{await llProLoad();}catch(e){}
     if(mode==="signup"&&d.recovery_code){_recoveryShown=d.recovery_code;renderAuth("recovery");return;}
+    if(window._llAfterAuth==="pro"){window._llAfterAuth=null;openPro();return;}
     openBets();
   }catch(e){if(err)err.textContent=(typeof e==="string"?e:"Something went wrong.");}}
 async function doForgot(){
@@ -5913,7 +5920,7 @@ async function doLogout(){
   // phone keyboard. Cheap guard.
   if(!confirm("Log out of Line Logic?"))return;
   try{await apiSend("POST","/api/auth/logout");}catch(e){}
-  authLogoutLocal();openAuth("login");}
+  authLogoutLocal();try{await llProLoad();}catch(e){}openAuth("login");}
 async function doChangePw(){
   const err=document.getElementById("au-err");
   const cur=document.getElementById("pw-cur").value,nw=document.getElementById("pw-new").value;
@@ -6005,6 +6012,7 @@ async function renderParlays(){
   let html='<div class="picks-head">\u{1F3B2} Auto Parlays</div><div class="picks-sub">Locked for the day \u2014 the legs and prices don\u2019t change once posted. Staked by size: 2 legs 1u, 3 legs 0.75u, 4 legs 0.5u. Not betting advice.</div>';
   html+=parlayRecordHTML(rec);
   const ps=d.parlays||[];
+  if(ps.some(function(p){return p.locked;}))html+=llGateHTML("parlays","The model parlays are Line Logic Pro","Each leg unlocks here when its game ends, so the parlay record stays public.");
   if(!ps.length)html+='<div class="empty">No parlays for this date yet \u2014 they build from games with model edges and posted odds, then lock for the day. Check back closer to game time.</div>';
   else html+=ps.map(parlayCardHTML).join("");
   list.innerHTML=html;
@@ -6025,6 +6033,7 @@ function parlayRecordHTML(rec){
 }
 function parlayCardHTML(p){
   const legs=(p.legs||[]).map(function(L){
+    if(L.locked)return '<div class="pl-leg pro-leg"><div class="pl-leg-l"><div class="pl-pick">\u{1F512} Pro leg</div><div class="pl-sub"><span class="pl-sport">'+(SPORT_LABEL[L.sport]||L.sport||"")+'</span> \u00b7 unlocks when the game ends</div></div></div>';
     const edge=(L.edge!=null)?'<span class="pl-edge">'+(L.edge>0?"+":"")+L.edge+'%</span>':"";
     const tag=(L.priced==="model")?'<span class="pl-mod">model price</span>':"";
     return '<div class="pl-leg"><div class="pl-leg-l"><div class="pl-pick">'+L.pick+'</div>'+
@@ -6098,6 +6107,7 @@ function _plWuBanner(p){var w=p.wu||{},go="openWriteup('"+_attr(p.sport)+"','"+_
     ((w.la||w.lh)?'<span class="pl-wu-lg">'+img(w.la)+img(w.lh)+'</span>':'<span class="pl-wu-lg">'+llIcon("news")+'</span>')+
     '<span class="pl-wu-t"><em>The writeup</em><b>'+esc2(w.h||"Read the full breakdown")+'</b></span><span class="pl-wu-go">&rsaquo;</span></button>';}
 function _plCard(p,bank){
+  if(p&&p.locked)return llPlayLockCardHTML(p);
   var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[p.sport])||(p.sport||"").toUpperCase();
   var dec=p.price>0?p.price/100:100/Math.abs(p.price);
   var stake=bank?bank*0.01*p.stake_u:null;
@@ -6109,6 +6119,7 @@ function _plCard(p,bank){
   return '<div class="pl-card '+cls+'">'+
     '<div class="pl-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[p.sport])||"#3f7fc4")+'">'+lab+'</span>'+
       (p.kind==="spread"?'<span class="pick-kind">Spread</span>':p.kind==="draw"?'<span class="pick-kind" title="3-way result market: wins only if the match ends level">Draw \u00b7 3-way</span>':'<span class="pick-kind">Moneyline</span>')+
+      ((p.free_play&&llProShown())?'<span class="pl-free" title="One play a day is free for everyone: the first play posted">FREE PLAY</span>':'')+
       '<span class="pl-badge '+cls+'">'+badge+(units?' '+units:'')+'</span></div>'+
     '<div class="pl-pick">'+esc2(p.pick)+' <span class="pl-price">'+fmtOdds(p.price)+'</span></div>'+
     '<a class="pl-match pl-go" onclick="openGameFromPlay(\''+_attr(p.sport)+'\',\''+_attr(p.ref)+'\')">'+esc2(p.match||"")+(p.event_time?' \u00b7 '+esc2(p.event_time):'')+' <span>Game page &rsaquo;</span></a>'+
@@ -6169,7 +6180,7 @@ function _plPaint(d){
   var rec=d.record||{},day=d.day||{};
   var recU=rec.units||0;
   var h='<div class="pl-wrap">'+
-    '<div class="pl-intro"><b>Every play we post, in one place.</b> A play needs a real sportsbook price (\u2212250 to +250) and a real edge at that price. It\u2019s locked the moment it\u2019s posted and graded at that price \u2014 wins, losses, all of it.</div>'+
+    '<div class="pl-intro"><b>Every play we post, in one place.</b> A play needs a real edge at a real price: spreads at \u2212110, moneylines only between \u2212150 and +200. It\u2019s locked the moment it\u2019s posted and graded at that price \u2014 wins, losses, all of it.</div>'+
     '<div class="pl-bank"><label>Your bankroll</label><div class="brc-inwrap">$<input class="brc-in" type="number" inputmode="numeric" placeholder="100" value="'+(bank||"")+'" onchange="plBankSet(this)" onblur="plBankSet(this)"></div>'+
       '<span class="pl-bank-note">Stakes show in dollars (1 unit = 1% of bankroll). Stays on this device.</span></div>'+
     '<div class="pl-alert" id="pl-alert"></div>'+
@@ -6184,7 +6195,9 @@ function _plPaint(d){
   if(!d.count){
     h+='<div class="empty" style="margin-top:12px">No plays posted for this slate yet. The model only posts when it finds a real edge at a real price \u2014 on an efficient day that can be zero. Check back closer to game time.</div>';
   }else{
-    var ps=(d.plays||[]).slice().sort(function(a,b){var ra=a.result?1:0,rb=b.result?1:0;if(ra!==rb)return ra-rb;return b.edge_pct-a.edge_pct;});
+    var ps=(d.plays||[]).slice().sort(function(a,b){var ra=a.result?1:0,rb=b.result?1:0;if(ra!==rb)return ra-rb;
+      if(llLocked()){var fa=a.free_play?0:a.locked?2:1,fb=b.free_play?0:b.locked?2:1;if(fa!==fb)return fa-fb;}return (b.edge_pct||0)-(a.edge_pct||0);});
+    h+=llPlaysBannerHTML(d);
     var pend=ps.filter(function(p){return !p.result;}),done=ps.filter(function(p){return !!p.result;});
     var top=pend.slice(0,5),rest=pend.slice(5);
     if(top.length)h+='<div class="pl-sec">Best of the slate <span>biggest edges still to play</span></div><div class="pl-list">'+top.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
@@ -6211,7 +6224,7 @@ async function plAlertRender(){var el=document.getElementById("pl-alert");if(!el
       '<label class="pl-alert-opt"><input type="checkbox" '+(pr.plays?"checked":"")+' onchange="plAlertPrefs()" id="pa-plays"> New plays</label>'+
       '<label class="pl-alert-opt"><input type="checkbox" '+(pr.results?"checked":"")+' onchange="plAlertPrefs()" id="pa-res"> Nightly results</label>'+
       '<button class="pl-alert-btn ghost" onclick="plAlertTest()">Send a test</button><button class="pl-alert-btn ghost" onclick="plAlertOff()">Turn off</button>';}
-  else el.innerHTML='<button class="pl-alert-btn" onclick="plAlertOn(this)">\ud83d\udd14 Alert me when plays post</button><span class="pl-alert-note">Free \u00b7 one alert per batch of new plays, plus the night\u2019s results \u00b7 never overnight</span>';}
+  else el.innerHTML='<button class="pl-alert-btn" onclick="plAlertOn(this)">\ud83d\udd14 Alert me when plays post</button><span class="pl-alert-note">'+(llLocked()?'Free: the daily free play and a heads-up when Pro plays post, plus the night\u2019s results. Pro alerts carry every play. Never overnight.':'Free \u00b7 one alert per batch of new plays, plus the night\u2019s results \u00b7 never overnight')+'</span>';}
 async function plAlertOn(btn,prefs){
   try{btn.disabled=true;btn.textContent="Turning on\u2026";
     var perm=await Notification.requestPermission();
@@ -6281,7 +6294,7 @@ function renderTransparency(){
   h+=sec("What you see on each game","<p>Every game gets a <b>Prediction Report</b>: the predicted winner, win probability, the model's confidence, an expected score, and \u2014 when a sportsbook line exists \u2014 the model's fair odds versus the market, the resulting edge, and a recommended bet. A bet is only recommended when the model genuinely beats the market price; otherwise it plainly says <i>no play</i>.</p>");
   h+=sec("Calibration","<p>Raw models tend to be <b>overconfident on favorites</b>. We measure this and correct for it \u2014 tennis probabilities, for example, are shrunk toward even so a stated 70% really means 70%. You can audit this yourself on the <b>Model Accuracy</b> page, which plots predicted probability against how often those picks actually win.</p>");
   h+=sec("What counts as a play","<p>The model rates every game. Only a few become <b>posted plays</b>, and those are what our betting record is built on:</p>"+
-    li(["<b>A real price.</b> A sportsbook line between \u2212250 and +250 \u2014 no \u221240000 favorites, no lottery tickets.",
+    li(["<b>A real price.</b> Spreads at \u2212110, moneylines only between \u2212150 and +200 \u2014 no heavy chalk, no lottery tickets.",
         "<b>A real edge at that price.</b> 2 to 15 points of win (or cover) probability above what the price implies. Bigger \u201Cedges\u201D are almost always a stale line, so we skip them.",
         "<b>The right market.</b> Spreads for football and basketball; moneylines for MLB, NHL and UFC. Soccer has no value plays: its probabilities are the market\u2019s own no-vig 3-way price, which beat every goals model we tested over four seasons, so there\u2019s no honest edge to post. Tennis is paused until the model beats the closing line.",
         "<b>The number you can bet.</b> Spread plays lock the line on the board when they\u2019re posted, not the opener \u2014 if the line has moved, the play is graded at the moved number.",
@@ -6308,6 +6321,7 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.5", date:"2026-12-08", items:[
+    "Dec 12: moneyline plays now post only between \u2212150 and +200: value favorites and live underdogs, no heavy chalk past \u2212150 and no longshots past +200 (it was \u2212250 to +250). Spreads are unchanged at \u2212110. Plays already posted keep their prices and stay on the record. Best Bets\u2019 write-ups for spread picks now cite the model\u2019s record against the spread, not its straight-up hit rate, which counts heavy favorites and ran about 20 points higher.",
     "Dec 10: live player props. Once a game tips, its props move to the Live tab on Player Props (and the game page\u2019s Props tab) and follow ESPN\u2019s box score every 20 seconds: the player\u2019s number, what he still needs, his pace, and whether the over has already hit or the under is already lost. Props are graded the moment the game ends (it used to take up to six hours), every stat is graded now (steals, blocks, turnovers, the combos, NFL yards and catches, where only points, rebounds, assists and threes were), and names match through Jr., III, accents and apostrophes.",
     "Dec 9: get the app. A guide opens once per visit (until you install it or put it off) with the exact taps for your phone or computer: iPhone Safari (including the new iOS 26 menu), Chrome and other iPhone browsers, Instagram/TikTok/X in-app browsers, Android Chrome, Samsung Internet and Firefox, Chrome and Edge on a computer (one-click install where the browser allows it) and Safari on a Mac. It\u2019s in the menu as Get the app, and thelinelogic.com/#app links straight to it.",
     "Dec 9: alerts. Choose new plays, the night\u2019s results, or both. The results alert goes out once every play on the slate is graded (held until 8 AM if that\u2019s overnight). On iPhone, opening the home-screen app for the first time asks once.",
@@ -6442,7 +6456,7 @@ function mlPlayEdge(prob,mkt){   // edge vs the price as posted (vig included), 
   if(prob==null||mkt==null||isNaN(mkt))return null;
   var imp=mkt>0?100/(mkt+100):Math.abs(mkt)/(Math.abs(mkt)+100);
   return Math.round((prob-imp)*1000)/10;}
-function mlIsPlay(sp,edge,mkt){return edge!=null&&sp!=="tennis"&&sp!=="soccer"&&edge>=2&&edge<=15&&mkt>=-250&&mkt<=250;}
+function mlIsPlay(sp,edge,mkt){return edge!=null&&sp!=="tennis"&&sp!=="soccer"&&edge>=2&&edge<=15&&mkt>=-150&&mkt<=200;}
 function calProb(sport,p){var c=CALIB[sport];if(!c||p==null||isNaN(p))return p;var q=Math.min(0.999,Math.max(0.001,p));var x=Math.log(q/(1-q));return 1/(1+Math.exp(-(c.a*x+c.b)));}
 function devigPair(oSide,oOther){function im(o){return o>0?100/(o+100):Math.abs(o)/(Math.abs(o)+100);}if(oOther==null)return im(oSide);var a=im(oSide),b=im(oOther);return (a+b)?a/(a+b):a;}
 (function loadCalib(){try{getJSON("/api/calib").then(function(d){if(d){CALIB=d;
@@ -6667,9 +6681,11 @@ async function renderValueBoard(){
   const list=document.getElementById("list");
   list.innerHTML=sportLoader("mlb","Scanning today\u2019s slate for value");
   let d;try{d=await getJSON("/api/value?min_edge=2");}catch(e){list.innerHTML='<div class="empty">Couldn\u2019t load the value board.</div>';return;}
+  var _vgate=llLocked()&&(d.plays||[]).some(function(p){return p.locked;});
+  if(_vgate)d=Object.assign({},d,{plays:(d.plays||[]).filter(function(p){return !p.locked;})});
   const plays=d.plays||[];
   const proven=d.proven_sports||[];
-  let h='<div class="vb-wrap"><div class="vb-intro">Every game the model rates today, filtered to just the spots where it beats a live market price \u2014 ranked by edge. This is the \u201Cwhat\u2019s actually worth betting\u201D view. No edge, no entry.</div>';
+  let h='<div class="vb-wrap">'+(_vgate?llGateHTML("value","The value board is Line Logic Pro","Every spot where the model beats a live price today, ranked by edge, with the stake. Each one unlocks here when its game ends."):'')+'<div class="vb-intro">Every game the model rates today, filtered to just the spots where it beats a live market price \u2014 ranked by edge. This is the \u201Cwhat\u2019s actually worth betting\u201D view. No edge, no entry.</div>';
   if(!proven.length){
     h+='<div class="vb-gate"><div class="vb-gate-h">No sport has proven it beats the market yet</div>'+
        '<p>The model predicts every game, but it only earns a spot on this board once it has beaten the <b>closing line (CLV \u2265 50%)</b> over a real sample \u2014 the honest proof an edge is real and not luck. Right now no sport clears that bar, so we\u2019re not recommending any wagers.</p>'+
@@ -6705,7 +6721,7 @@ function openHelp(){view="help";if(detailId)closeDetail();
   toggleMenu(false);renderHelp();}
 function renderHelp(){
   const items=[
-    ["\u{1F3AF}","Today\u2019s Plays","Start here. Every play the model posts \u2014 a real sportsbook price (\u2212250 to +250) and a real edge at that price \u2014 with the stake in units (or dollars once you enter a bankroll), the time it was posted and whether the line has moved since. Each play is locked when posted and graded at that exact price. Tap \u{1F514} to get an alert when new plays post."],
+    ["\u{1F3AF}","Today\u2019s Plays","Start here. Every play the model posts \u2014 a spread at \u2212110 or a moneyline between \u2212150 and +200, with a real edge at that price \u2014 with the stake in units (or dollars once you enter a bankroll), the time it was posted and whether the line has moved since. Each play is locked when posted and graded at that exact price. Tap \u{1F514} to get an alert when new plays post."],
     ["\u{1F3DF}\uFE0F","The board","Pick a sport from the menu. Football and basketball lead with the spread: the model\u2019s projected margin, its spread pick and cover %, and a Play tag when it\u2019s a posted play. Hockey, baseball, UFC and others lead with the moneyline. Live games refresh on their own; tap any game for the full analysis, props, play-by-play and live stats, and use the date bar to review finished games."],
     ["\u{1F4CA}","Model \u00b7 Market \u00b7 Edge","Edge is how much more often the model expects a bet to win than its price implies. For spreads that\u2019s the cover % minus 52.4% (break-even at \u2212110); for moneylines it\u2019s the model\u2019s win % minus the price\u2019s implied %. 2% or more at a real price is a play; edges over 15% are almost always news the model can\u2019t see, so they\u2019re skipped. \u201CAwaiting market\u201D means no book has posted yet."],
     ["\u2b50","Free Picks, Best Bets &amp; Hot Pick","Free Picks are the day\u2019s four biggest posted plays and the Hot Pick is the single biggest \u2014 the same plays, numbers and stakes as Today\u2019s Plays. Best Bets is the full board with write-ups: value plays are marked, and the rest say why there\u2019s no edge at today\u2019s price. Their records count from Dec 5, when they became value plays."],
@@ -7631,6 +7647,7 @@ async function loadHotPick(){
   let d;try{d=await getJSON("/api/picks/hot?date="+ymd(new Date()));}catch(e){return;}
   if(!d||!d.pick||!host.isConnected)return;
   const p=d.pick;
+  if(p.locked){host.innerHTML=llHotLockHTML(p);return;}
   // If today's locked hot pick already LOST, don't spotlight a red X to new
   // visitors. Swap in a positive record-summary card (last-7-day model record)
   // instead. A winning pick still gets the full highlight; a pending/pregame
@@ -7679,10 +7696,11 @@ async function renderPicks(){
   let rec=null;try{rec=await getJSON("/api/picks/record?view="+(view==="free"?"free":"best")+"&date="+ymd(selected));}catch(e){}
   const recBanner=recordBannerHTML(rec);
   const head30=monthBadgeHTML(rec);
+  if(llLocked()&&(view==="free"||view==="best")){return llRenderPicksLocked(list,rec);}
   if(view==="free"){
     let d;try{d=await getJSON("/api/picks/free?date="+ymd(selected));}catch(e){d={picks:[]};}
     if(view!=="free")return;
-    let html='<div class="picks-head">\u2b50 Free Picks'+head30+'</div><div class="picks-sub">The day\u2019s four best VALUE plays \u2014 the biggest edges at a real sportsbook price (between \u2212250 and +250), not just the likeliest winners. Spreads for football &amp; hoops, moneylines elsewhere. Results shown as games finish.</div>'+recBanner;
+    let html='<div class="picks-head">\u2b50 Free Picks'+head30+'</div><div class="picks-sub">The day\u2019s four best VALUE plays \u2014 the biggest edges at a real price (spreads at \u2212110, moneylines between \u2212150 and +200), not just the likeliest winners. Spreads for football &amp; hoops, moneylines elsewhere. Results shown as games finish.</div>'+recBanner;
     if(d.preview&&d.picks&&d.picks.length)html+='<div class="fp-preview">'+llIcon("clock","fp-ic")+'<span><b>Preview.</b> Today\u2019s plays haven\u2019t posted yet, so these are the model\u2019s current best value reads at today\u2019s numbers. Once plays post, Free Picks shows them exactly as posted on Today\u2019s Plays: same number, price and stake.</span></div>';
     if(!d.picks||!d.picks.length)html+='<div class="empty">No games to grade today \u2014 check back when more games are posted.</div>';
     else{html+=d.picks.map(p=>pickCardHTML(p,true)).join("");
@@ -7884,7 +7902,10 @@ function predictionReportHTML(g,sp){
   const omkt=o?(favHome?o.ml_away:o.ml_home):null;
   let rec="";
   var _as=(isAtsSport(sp)&&g.ats_pick)?atsShown(g):null;
-  if(_as&&_as.cp!=null){
+  if(isAtsSport(sp)&&!g.ats_pick&&g.pro_locked){
+    cells+='<div class="pr-cell"><div class="pr-k">Spread pick</div><div class="pr-v">\u{1F512} Pro <span class="pr-sub">(the side and its cover chance)</span></div></div>';
+    rec=llRecLockHTML(g);
+  }else if(_as&&_as.cp!=null){
     // Spread sports: the bet is the spread, so the edge and the recommendation
     // come from the spread play (the same one Today's Plays posts).
     const se=Math.round((_as.cp-0.5238)*1000)/10;edgeVal=se;
@@ -7900,7 +7921,7 @@ function predictionReportHTML(g,sp){
       cells+='<div class="pr-cell"><div class="pr-k">Edge vs Market</div><div class="pr-v '+ec+'">'+(edge>=0?"+":"")+edge+'% <span class="pr-sub">(model '+Math.round(modelProb*1000)/10+'% \u00b7 fair '+fmtOdds(fair)+' vs '+fmtOdds(mkt)+')</span></div></div>';
       if(mlIsPlay(sp,edge,mkt)){const k=kellyUnits(modelProb,mkt);
         rec='<div class="pr-rec on"><span class="pr-rec-lab">\u2705 Value play</span><span class="pr-rec-v">'+lastName(wname)+" ML "+fmtOdds(mkt)+(k?' \u00b7 '+k+'u':"")+'</span></div>'+bankrollCalcHTML(k,mkt);
-      }else{rec='<div class="pr-rec"><span class="pr-rec-lab">No play</span><span class="pr-rec-v">'+(edge>15?"edge too large to trust \u2014 likely news the model can\u2019t see":(mkt<-250?"price too short to be worth it":(mkt>250?"longshot outside our price range":"model agrees with the market \u2014 no edge here")))+'</span></div>';}
+      }else{rec='<div class="pr-rec"><span class="pr-rec-lab">No play</span><span class="pr-rec-v">'+(edge>15?"edge too large to trust \u2014 likely news the model can\u2019t see":(mkt<-150?"price too short to be worth it (plays stop at \u2212150)":(mkt>200?"longshot outside our price range (+200 max)":"model agrees with the market \u2014 no edge here")))+'</span></div>';}
     }else{
       cells+='<div class="pr-cell"><div class="pr-k">Edge vs Market</div><div class="pr-v">off-market <span class="pr-sub">(model '+Math.round(modelProb*100)+'% vs market '+Math.round(mImp*100)+'% \u2014 line too thin to trust)</span></div></div>';
       rec='<div class="pr-rec"><span class="pr-rec-lab">No play</span><span class="pr-rec-v">model and market disagree too sharply \u2014 no confident edge</span></div>';
@@ -7908,6 +7929,7 @@ function predictionReportHTML(g,sp){
   }else{
     cells+='<div class="pr-cell"><div class="pr-k">Fair Odds</div><div class="pr-v">'+fmtOdds(fair)+' <span class="pr-sub">(awaiting market)</span></div></div>';
   }
+  if(rec&&llLockedG(g)&&!isAtsSport(sp))rec=llRecLockHTML(g);
   // Model vs Market SPREAD — the transparency showcase. Model projects a margin
   // (g.exp_margin, home-relative); the market posts a spread (g.odds.spread_home,
   // home-relative, negative = home favored). Show both as team-relative lines and
@@ -8008,7 +8030,7 @@ function edgeLineHTML(g,homeWP){
     const nb=(typeof o.books==="number")?o.books:((o.books&&o.books.length)?o.books.length:0);
     parts+='<span class="el-lab">Market</span><span class="el-v">'+fmtOdds(mkt)+'</span>'+
       (nb?'<span class="el-books">'+nb+(nb===1?" book":" books")+'</span>':"")+
-      '<span class="el-edge '+ec+'">'+(edge>=0?"+":"")+edge+'% edge</span>';
+      (llLockedG(g)?'<span class="el-edge pro" onclick="event.stopPropagation();llOpenPro(\'edge\')">\u{1F512} edge \u00b7 Pro</span>':'<span class="el-edge '+ec+'">'+(edge>=0?"+":"")+edge+'% edge</span>');
     // Single source of truth for the wager is the confidence chip (1u/2u/3u) in
     // the card header. The old quarter-Kelly chip here showed a DIFFERENT number
     // (e.g. 4.0u next to a 3u header), which read as a contradiction — removed.
@@ -8056,7 +8078,7 @@ function edgeTierHTML(e){
   var t=edgeTier(e); if(!t)return "";
   return '<span class="etier etier-'+t.k+'" title="Label reflects how each edge band has actually performed, not just its size">'+t.t+'</span>';
 }
-function pickCardHTML(p,isFree){
+function pickCardHTML(p,isFree){if(p&&p.locked)return llPickLockCardHTML(p);
   // the calibrated probability is the one plays are priced (and edges measured) on
   const pp=(p.cal_prob!=null?p.cal_prob:p.prob),pct=Math.round(pp*100);const slabel=(SPORT_LABEL[p.sport]||p.sport).toUpperCase();
   const fairO=probToAmerican(pp);
@@ -8363,9 +8385,185 @@ function bindPickCards(){document.querySelectorAll(".pick-card").forEach(c=>{
     else if(s==="tennis"){sport="tennis";openDetail(parseInt(id));}
     else{sport=s;openTeamDetail(id);}};});}
 
+/* ===== Line Logic Pro (paywall.py) =====
+   Free: every projection, live scores, the full public record and one free
+   play a day. Pro ($10/month): every play the moment it posts, Best Bets, the
+   spread pick on every game, writeup verdicts, parlays, alerts. A Pro play
+   unlocks for everyone when its game ends, so the record stays public.
+   Nothing here changes the site until the server has PAYWALL=1. */
+var LLPRO={paywall:false,pro:true,admin:false,preview:false,price:"$10/month",billing:false,tip_url:null,member:false,manage:false,loaded:false};
+window.LLPRO=LLPRO;
+function llLocked(){return !!((LLPRO.paywall||LLPRO.preview)&&!LLPRO.pro);}
+function llProShown(){return !!(LLPRO.paywall||LLPRO.preview);}
+function llLockedG(g){return llLocked()&&!!g&&!g.free_play&&g.status!=="finished"&&g.status!=="final";}
+async function llProLoad(){
+  try{var r=await fetch("/api/pro/status",{headers:authHeaders(),credentials:"same-origin",cache:"no-store"});
+    if(!r.ok)return;var d=await r.json();
+    var was=LLPRO.loaded?[LLPRO.pro,LLPRO.paywall,LLPRO.preview].join():null;
+    Object.assign(LLPRO,d,{loaded:true});
+    llProMenu();llPreviewBar();
+    if(was!==null&&was!==[LLPRO.pro,LLPRO.paywall,LLPRO.preview].join())llRefreshView();
+  }catch(e){}}
+function llProMenu(){
+  var on=llProShown(),f=document.querySelector('.menu-item[data-view="free"]'),b=document.querySelector('.menu-item[data-view="best"]');
+  if(f)f.innerHTML=on?"\u2B50 Free Play of the Day":"\u2B50 Free Picks";
+  if(b)b.innerHTML=on?"\u{1F451} Best Bets"+(LLPRO.pro?"":" <span class='menu-lock'>\u{1F512} Pro</span>"):"\u{1F451} Best Bets";
+  var el=document.getElementById("pro-nav");if(el)el.style.display=(LLPRO.paywall||LLPRO.admin||LLPRO.preview)?"":"none";
+  if(el)el.innerHTML=(LLPRO.paywall&&LLPRO.pro&&!LLPRO.admin)?"⭐ Line Logic Pro · <b class='pro-on'>on</b>":"⭐ Line Logic Pro";}
+function llPreviewBar(){var b=document.getElementById("ll-preview-bar");
+  if(!LLPRO.preview){if(b)b.remove();return;}
+  if(b)return;b=document.createElement("div");b.id="ll-preview-bar";b.className="ll-preview-bar";
+  b.innerHTML='Previewing the site as a <b>free visitor</b>. <a href="/api/pro/view?mode=pro">Exit preview</a>';
+  document.body.appendChild(b);}
+function llRefreshView(){try{
+  if(detailId&&typeof teamGame!=="undefined"&&teamGame&&typeof refreshTeamDetail==="function"){refreshTeamDetail(teamGame.id,teamGame._sp);return;}
+  if(view==="plays")renderPlays(true);
+  else if(view==="free"||view==="best")renderPicks();
+  else if(view==="pro")renderPro();
+  else if(view==="parlays"&&typeof renderParlays==="function")renderParlays();
+  else if(view==="writeup"){var m=/^#w-([a-z]+)-(.+)$/.exec(location.hash||"");if(m)openWriteup(m[1],m[2]);else openWriteups();}
+  else if(view==="sport"&&typeof silentReload==="function")silentReload();
+  if(typeof loadHotPick==="function")loadHotPick();
+}catch(e){}}
+function llOpenPro(src){try{if(typeof _llHit==="function")_llHit("/v/pro-"+(src||"x"));}catch(e){}openPro();return false;}
+window.llOpenPro=llOpenPro;
+function llLockBtn(src,label){return '<button class="pro-btn" onclick="event.stopPropagation();llOpenPro(\''+_attr(src||"")+'\')">'+(label||("Unlock with Pro · "+esc2(LLPRO.price||"$10/month")))+'</button>';}
+function llGateHTML(src,title,sub){return '<div class="pro-gate"><div class="pro-gate-k">\u{1F512} Line Logic Pro</div><div class="pro-gate-t">'+esc2(title)+'</div><div class="pro-gate-s">'+esc2(sub)+'</div>'+llLockBtn(src)+'</div>';}
+function llLockLineHTML(g){return '<div class="ats-line pro-lock-line" onclick="event.stopPropagation();llOpenPro(\'board\')"><span class="ats-k">Spread pick</span><b>\u{1F512} Pro</b><span class="ats-cp">side &amp; cover chance</span></div>';}
+function llRecLockHTML(g){return '<div class="pr-rec pro-rec" onclick="llOpenPro(\'game\')"><span class="pr-rec-lab">\u{1F512} Pro</span><span class="pr-rec-v">The model’s play on this game (or its pass) is for Pro members. It unlocks for everyone when the game ends.</span></div>';}
+function _llPosted(p){try{return new Date(p.posted_at).toLocaleString("en-US",{timeZone:"America/Chicago",weekday:"short",hour:"numeric",minute:"2-digit"})+" CT";}catch(e){return "";}}
+function _llKind(k){return k==="spread"?"Spread":k==="draw"?"Draw":k?"Moneyline":"";}
+function llPlayLockCardHTML(p){var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[p.sport])||(p.sport||"").toUpperCase();
+  return '<div class="pl-card pro-locked"><div class="pl-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[p.sport])||"#3f7fc4")+'">'+esc2(lab)+'</span>'+
+    (p.kind?'<span class="pick-kind">'+_llKind(p.kind)+'</span>':'')+'<span class="pl-badge pro">\u{1F512} PRO</span></div>'+
+    '<div class="pro-lock-body"><div class="pro-lock-t">Pro play'+(p.stake_u?' · '+p.stake_u+'u':'')+'</div>'+
+    '<div class="pro-lock-s">Posted '+esc2(_llPosted(p))+'. The game, side, price and playable-to number are for Pro members. It unlocks here for everyone when the game ends, win or lose.</div>'+
+    '<button class="pro-btn sm" onclick="event.stopPropagation();llOpenPro(\'play\')">\u{1F512} Unlock</button></div></div>';}
+function llPickLockCardHTML(p){var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[p.sport])||(p.sport||"").toUpperCase();
+  return '<div class="pick-card pro-locked"><div class="pl-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[p.sport])||"#3f7fc4")+'">'+esc2(lab)+'</span>'+
+    (p.kind?'<span class="pick-kind">'+_llKind(p.kind)+'</span>':'')+'<span class="pl-badge pro">\u{1F512} PRO</span></div>'+
+    '<div class="pro-lock-body"><div class="pro-lock-t">'+(p.is_play?'Pro play':'Model read')+(p.stake?' · '+p.stake+'u':'')+'</div>'+
+    '<div class="pro-lock-s">Unlocks for everyone when the game ends.</div><button class="pro-btn sm" onclick="event.stopPropagation();llOpenPro(\'pick\')">\u{1F512} Unlock</button></div></div>';}
+function llHotLockHTML(p){return '<div class="hot-pick pro-hot" onclick="llOpenPro(\'hot\')"><div class="hp-flag"><span class="hp-flame">\u{1F512}</span> Hot Pick of the Day · Pro</div>'+
+  '<div class="hp-pick">Today’s biggest edge'+(p.sport?' · '+esc2((typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[p.sport])||p.sport.toUpperCase()):'')+'</div>'+
+  '<div class="hp-stats"><span class="hp-stat">Unlocks for everyone when the game ends</span></div><div class="hp-cta">Unlock with Pro →</div></div>';}
+function llWuLockHTML(w){var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[w.sport])||(w.sport||"").toUpperCase();
+  return '<a class="wu-item pro-locked" onclick="llOpenPro(\'writeup-list\')"><div class="wu-item-h"><b>\u{1F512} Pro play writeup</b> <span>'+esc2(lab)+(w.stake?' · '+w.stake+'u':'')+'</span></div>'+
+    '<div class="wu-item-t">The full breakdown of a play we posted: the case, the number, the stake. Unlocks for everyone when the game ends.</div></a>';}
+function llPlaysBannerHTML(d){if(!llLocked())return "";var ps=(d&&d.plays)||[];var n=ps.filter(function(p){return p.locked;}).length;if(!n)return "";
+  var f=ps.some(function(p){return p.free_play;});
+  return '<div class="pro-banner"><div class="pro-banner-t"><b>'+n+' Pro play'+(n===1?'':'s')+' posted for this slate.</b> '+(f?'Today’s free play is first below.':'Today’s free play is the first play posted each day.')+'</div>'+
+    '<div class="pro-banner-s">Pro gets every play the moment it posts. Everyone sees each one, with its result, once its game ends.</div>'+llLockBtn("plays-banner")+'</div>';}
+async function llRenderPicksLocked(list,rec){
+  var best=view==="best";
+  var d;try{d=await getJSON("/api/plays?date="+ymd(selected));}catch(e){d={plays:[]};}
+  if(view!=="free"&&view!=="best")return;
+  var ps=d.plays||[],free=ps.filter(function(p){return p.free_play&&!p.locked;}),locked=ps.filter(function(p){return p.locked;}),
+      done=ps.filter(function(p){return !p.locked&&!p.free_play&&p.result;});
+  var bank=(typeof _plBank==="function")?_plBank():null;
+  var h=best?'<div class="picks-head">\u{1F451} Best Bets</div>'+llGateHTML("best","Best Bets is Line Logic Pro","The model’s full board ranked by edge: every play with its side, cover chance, stake, playable-to number and the case for it. Spreads, plus moneylines only between −150 and +200.")
+    :'<div class="picks-head">⭐ Free Play of the Day</div><div class="picks-sub">One official play a day is free for everyone: the first play the model posts for the slate, in full, with its stake and the number it’s playable to. Same play Pro members get, same record.</div>';
+  if(!best){
+    if(free.length)h+='<div class="pl-list">'+free.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
+    else h+='<div class="empty">No play has posted for this slate yet. The free play is the first one the model posts, usually the night before or the morning of.</div>';
+    if(locked.length)h+=llGateHTML("free",locked.length+" more play"+(locked.length===1?"":"s")+" posted for Pro members","Pro gets every play the moment it posts, with alerts. Each one unlocks here for everyone once its game ends.");}
+  if(done.length)h+='<div class="pl-sec">Unlocked today <span>finished Pro plays, graded at their posted price</span></div><div class="pl-list">'+done.map(function(p){return _plCard(p,bank);}).join("")+'</div>';
+  list.innerHTML=h;}
+function llAccountProHTML(){if(!LLPRO.paywall&&!LLPRO.admin)return "";
+  if(LLPRO.admin)return '<div class="pro-acct on">⭐ Admin account: Pro is always on, never billed. <a onclick="openPro()">Pro tools</a></div>';
+  if(LLPRO.member){var until="";try{until=new Date(LLPRO.pro_until).toLocaleDateString("en-US",{month:"short",day:"numeric"});}catch(e){}
+    return '<div class="pro-acct on">⭐ Line Logic Pro'+(LLPRO.plan_status==="comp"?' (complimentary)':'')+(until?' · through '+esc2(until):'')+' <a onclick="openPro()">Manage</a></div>';}
+  return '<div class="pro-acct">Free account. <a onclick="openPro()">See what Pro adds</a></div>';}
+function openPro(){view="pro";if(detailId)closeDetail();
+  try{history.replaceState(null,"","#pro");}catch(e){}
+  document.getElementById("home").classList.remove("show");
+  document.getElementById("main").style.display="";toTop();
+  document.getElementById("detail").style.display="none";
+  document.getElementById("sport-tag").textContent="Line Logic Pro";
+  document.querySelectorAll(".menu-item").forEach(function(it){it.classList.toggle("active",it.dataset.view==="pro");});
+  var _ab=document.getElementById("acc-badge");if(_ab)_ab.style.display="none";
+  var _tb=document.getElementById("today-badge");if(_tb)_tb.style.display="none";
+  document.getElementById("side").style.display="none";
+  document.querySelector(".shell").style.gridTemplateColumns="1fr";
+  document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
+  var _db=document.getElementById("datebar");if(_db)_db.innerHTML="";
+  renderPro();
+  if(!window._plRecord)getJSON("/api/plays").then(function(d){if(d&&d.record){window._plRecord=d.record;if(view==="pro")renderPro();}}).catch(function(){});}
+function renderPro(){
+  var list=document.getElementById("list");var r=window._plRecord||null,P=LLPRO;
+  var price=esc2(P.price||"$10/month");
+  var recTxt="";
+  if(r&&(r.w||r.l)){var u=r.units||0;recTxt='<div class="pro-proof"><div class="pro-proof-n">'+r.w+'–'+r.l+(r.pushes?'–'+r.pushes:'')+'</div>'+
+    '<div class="pro-proof-s"><b class="'+(u>=0?"pos":"neg")+'">'+(u>=0?"+":"")+u.toFixed(2)+'u</b>'+(r.roi_pct!=null?' · '+(r.roi_pct>=0?"+":"")+r.roi_pct+'% ROI':'')+(r.beat_close_pct!=null?' · beat the closing line '+r.beat_close_pct+'%':'')+'</div>'+
+    '<div class="pro-proof-k">Every play posted since '+esc2(r.since||"Dec 5, 2026")+', graded at its posted price and stake. Wins and losses, all public.</div>'+
+    '<a class="pro-link" onclick="openRecord()">Audit the full record ›</a></div>';}
+  var status="";
+  if(P.admin)status='<div class="pro-status on"><b>⭐ Admin account.</b> Pro is always on for you and never billed.</div>';
+  else if(P.member){var until="";try{until=new Date(P.pro_until).toLocaleDateString("en-US",{month:"long",day:"numeric"});}catch(e){}
+    status='<div class="pro-status on"><b>⭐ You’re Pro.</b> '+(P.plan_status==="comp"?'Complimentary access':'Your plan is active')+(until?' through '+esc2(until):'')+'.'+
+      (P.manage?' <button class="pro-btn ghost" onclick="llProPortal(this)">Manage or cancel</button>':'')+'</div>';}
+  var cta="";
+  if(!P.member&&!P.admin){
+    if(!P.billing)cta='<div class="pro-cta"><div class="pro-cta-note">Subscriptions open soon.</div></div>';
+    else cta='<div class="pro-cta"><button class="pro-btn big" onclick="llProCheckout(this)">'+(authToken?'Get Pro · '+price:'Create a free account, then get Pro')+'</button>'+
+      '<div class="pro-cta-note">Cancel anytime from your account. Secure checkout by Stripe.'+(authToken?'':' Already have an account? <a onclick="window._llAfterAuth=\'pro\';openAuth(\'login\')">Sign in</a>.')+'</div></div>';}
+  var row=function(a,f,p){return '<tr><td>'+a+'</td><td class="c">'+(f===true?'✓':f||'\u2014')+'</td><td class="c pro">'+(p===true?'✓':p||'\u2014')+'</td></tr>';};
+  var table='<table class="pro-table"><thead><tr><th></th><th class="c">Free</th><th class="c pro">Pro</th></tr></thead><tbody>'+
+    row('Every game’s projection: model line, score and win %',true,true)+
+    row('Live scores, live props tracker, injuries and news',true,true)+
+    row('<b>One official play a day</b>, in full',true,true)+
+    row('The full public record: every play, graded at its posted price',true,true)+
+    row('<b>Every official play the moment it posts</b>: side, price, stake, playable-to number','after the game',true)+
+    row('Instant alerts on your phone when plays post','free play only',true)+
+    row('Best Bets: every game ranked, with cover chance and the case','',true)+
+    row('The spread pick and cover chance on every board card','after the game',true)+
+    row('Writeup verdicts, the Hot Pick and the model parlays','after the game',true)+
+    '</tbody></table>';
+  var tip=P.tip_url?'<div class="pro-tip"><div>'+(P.member||P.admin?'<b>Want to send a little extra?</b> Tips of any size go straight back into the model.':'<b>Not ready for Pro?</b> The free side stays free. If it\u2019s helped you, a tip of any size keeps it running.')+'</div><a class="pro-btn ghost" href="'+_attr(P.tip_url)+'" target="_blank" rel="noopener">Leave a tip</a></div>':'';
+  var faq=[["When do plays post?","When the model finds a real edge at a real price, usually the night before or the morning of the game, and never after it starts. On an efficient day that can be zero plays."],
+    ["What kinds of bets?","Spreads at −110, and moneylines only between −150 and +200: favorites with value and live underdogs, no heavy chalk and no lottery tickets. Each comes with a stake (most are 1 unit) and the worst number it’s still playable to."],
+    ["Why do Pro plays unlock after the game, not at tip-off?","So nobody can live-bet a member’s play for free, and so every play still lands on the public record with its result. Nothing is ever hidden after the fact."],
+    ["Which play is free?","The first play the model posts for each slate (the smallest edge if several post at once). It’s decided by the clock, so it can’t be picked after the fact."],
+    ["Can I cancel?","Anytime, from this page. You keep Pro through the end of the month you paid for."],
+    ["Is this betting advice?","No. It’s a model and its public record. Bet only what you can afford to lose. If gambling stops being fun, call 1-800-GAMBLER."]];
+  var faqH='<div class="pro-faq">'+faq.map(function(q){return '<details><summary>'+esc2(q[0])+'</summary><p>'+esc2(q[1])+'</p></details>';}).join("")+'</div>';
+  var admin=P.admin?llAdminHTML():"";
+  list.innerHTML='<div class="pro-wrap"><div class="pro-hero"><div class="pro-k">⭐ Line Logic Pro</div><h2 class="pro-h">Every play the model posts, the moment it posts.</h2>'+
+    '<div class="pro-price">'+price+' <span>cancel anytime</span></div></div>'+status+recTxt+cta+table+tip+faqH+admin+'</div>';
+  if(P.admin)llAdminLoad();}
+async function llProCheckout(btn){
+  if(!authToken){window._llAfterAuth="pro";openAuth("signup");return;}
+  var t=btn.textContent;btn.disabled=true;btn.textContent="Opening secure checkout…";
+  try{var d=await apiSend("POST","/api/pro/checkout");if(d&&d.url){location.href=d.url;return;}}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Checkout isn’t available right now."));}
+  btn.disabled=false;btn.textContent=t;}
+async function llProPortal(btn){var t=btn.textContent;btn.disabled=true;btn.textContent="Opening…";
+  try{var d=await apiSend("POST","/api/pro/portal");if(d&&d.url){location.href=d.url;return;}}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Couldn’t open billing."));}
+  btn.disabled=false;btn.textContent=t;}
+function llAdminHTML(){return '<div class="pro-admin"><div class="pro-admin-h">Admin</div>'+
+  '<div class="pro-admin-row"><span>Paywall is <b>'+(LLPRO.paywall?"ON":"OFF")+'</b>'+(LLPRO.billing?' · Stripe connected':' · Stripe not set up yet')+(LLPRO.tip_url?' · tip link set':'')+'</span></div>'+
+  '<div class="pro-admin-row"><a class="pro-btn ghost" href="/api/pro/view?mode=free">Preview the site as a free visitor</a></div>'+
+  '<div class="pro-admin-row"><input id="pa-user" class="bf-in" placeholder="username"><input id="pa-days" class="bf-in" type="number" value="30" min="0" style="width:80px"><button class="pro-btn ghost" onclick="llAdminComp()">Give Pro (days)</button></div>'+
+  '<div id="pa-members" class="pro-admin-list">Loading members…</div></div>';}
+async function llAdminLoad(){var el=document.getElementById("pa-members");if(!el)return;
+  try{var d=await apiSend("GET","/api/admin/members");
+    el.innerHTML='<div class="pro-admin-sum">'+d.accounts+' accounts · '+d.active+' with Pro · '+d.paying+' paying · $'+d.mrr_usd+'/mo</div>'+
+      (d.members||[]).map(function(m){return '<div class="pro-admin-m'+(m.active?' on':'')+'"><b>'+esc2(m.username)+'</b><span>'+esc2(m.status||"")+'</span><span>'+(m.pro_until?esc2(m.pro_until.slice(0,10)):"")+'</span></div>';}).join("");}
+  catch(e){el.textContent="Couldn’t load members.";}}
+async function llAdminComp(){var u=(document.getElementById("pa-user").value||"").trim(),n=parseInt(document.getElementById("pa-days").value||"0",10);if(!u)return;
+  try{var d=await apiSend("POST","/api/admin/comp",{username:u,days:n});llToast(esc2(d.username)+": Pro through "+esc2((d.pro_until||"").slice(0,10)));llAdminLoad();}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Couldn’t update."));}}
+(function(){try{var q=new URLSearchParams(location.search);if(q.get("pro")==="welcome"){
+  setTimeout(function(){llToast("⭐ Welcome to Line Logic Pro. Every play is unlocked.");},900);
+  try{history.replaceState(null,"",location.pathname+location.hash);}catch(e){}
+  var n=0,t=setInterval(function(){n++;llProLoad();if(LLPRO.pro&&LLPRO.paywall||n>6)clearInterval(t);},2500);}}catch(e){}})();
 document.getElementById("home-link").onclick=()=>{openHome();};
 window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetail();});
 (async function(){
+  // Line Logic Pro: learn what this visitor gets (and set the session cookie for
+  // a signed-in one) before the first feeds load. Never waits more than 1.2s.
+  try{await Promise.race([llProLoad(),new Promise(function(r){setTimeout(r,1200);})]);}catch(e){}
   try{
     loadAccuracy();      // no longer blocks the first screen: each feed paints when it lands
     getJSON("/api/sports").then(function(_sm){if(Array.isArray(_sm)&&_sm.length){SPORTS_META=_sm.map(function(s){return {key:s.key,emoji:s.emoji,label:s.label,blurb:(s.blurb||s.source||""),color:s.color,team:!!s.team,has_props:!!s.has_props,active:(s.active!==false)};});applySportsMeta();if(document.getElementById("home").classList.contains("show"))renderHome();}}).catch(function(){});
@@ -8380,6 +8578,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(h==="#tracker"){openBets();}
     else if(h.indexOf("#t")===0){openHome();}
     else if(h==="#plays"){openPlays();}
+    else if(h==="#pro"){openPro();}
     else if(h==="#app"){openHome();setTimeout(function(){openAppSheet("link");},400);}
     else if(h==="#verify"){openVerify();}
     else if(h==="#record"){_pccFromUrl();openRecord(true);}

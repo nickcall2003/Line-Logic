@@ -584,6 +584,12 @@ class User(Base):
     pw_hash: Mapped[str] = mapped_column(String(200))
     pw_salt: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Line Logic Pro. pro_until is the single source of truth for access: Stripe
+    # webhooks push it forward each paid period; an admin comp sets it directly.
+    pro_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    plan_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    stripe_customer: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    stripe_sub: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 
 class AuthSession(Base):
@@ -702,6 +708,9 @@ class PushSub(Base):
     # JSON {"plays": bool, "results": bool}. None = subscribed before choices
     # existed: new plays only.
     prefs: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # The signed-in account that turned alerts on, if any: Pro members get the
+    # full play in the alert, everyone else a "new play posted" teaser.
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class TennisLine(Base):

@@ -1611,6 +1611,17 @@ def render(d, result=None, embed=False):
         cls = {"win": "pos", "loss": "neg"}.get(result.get("result"), "")
         out.append(f"<div class='wu-result {cls}'><b>{_e(result.get('label'))}</b> {_e(result.get('text'))}</div>")
     pk = d.get("pick")
+    if pk and pk.get("locked"):
+        # Line Logic Pro: the verdict is members-only until the game ends.
+        what = ("the model's play: side, stake and the number to play it to" if not (pk.get("lean") or pk.get("pass"))
+                else "the model's side, its cover chance and whether it clears the bar")
+        out.append("<div class='wu-pick wu-locked'><div class='wu-pick-k'>\U0001F512 Line Logic Pro</div>"
+                   f"<div class='wu-pick-v'>The verdict is for Pro members</div>"
+                   f"<div class='wu-pick-row'><span>Pro shows {_e(what)}.</span></div>"
+                   "<a class='wu-unlock' href='/#pro' onclick=\"return window.llOpenPro?llOpenPro('writeup'):true\">"
+                   "Unlock with Pro \u00b7 $10/month</a>"
+                   "<div class='wu-lock-s'>It unlocks here for everyone the moment the game ends, win or lose.</div></div>")
+        pk = None
     if pk:
         pc = ca if pk.get("pick", "").startswith(A.get("name") or "~") else ch
         prob = pk.get("prob")
@@ -1818,6 +1829,10 @@ CSS = """
 .wu-pips{display:inline-flex;gap:3px}.wu-pips i{width:16px;height:7px;border-radius:2px;background:var(--line)}.wu-pips i.on{background:var(--pc,var(--clay))}
 .wu-conf em{font-style:normal;font-size:11.5px;color:var(--muted)}
 .wu-when{display:block;margin-top:3px;font-family:"Space Mono",monospace;font-size:10px;letter-spacing:.04em;text-transform:none;color:var(--muted)}
+.wu-locked{border-style:dashed;text-align:left}
+.wu-locked .wu-pick-v{font-size:18px}
+.wu-unlock{display:inline-block;margin-top:10px;background:var(--gold,#c9a86a);color:#16130b;font-weight:700;border-radius:10px;padding:9px 14px;text-decoration:none;font-size:14px}
+.wu-lock-s{margin-top:8px;font-size:12.5px;color:var(--silver,#9aa0a6)}
 .wu-kill{margin-top:7px;font-size:12.5px;color:var(--silver);padding-left:9px;border-left:2px solid var(--loss)}
 .wu-calib{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .wu-calib summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--clay-bright,#F2C46A)}

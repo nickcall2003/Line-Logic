@@ -832,12 +832,27 @@ def _previews(sport=None, day=None):
                         "time": g.get("event_time") or "", "start": g.get("start_ts") or "", "status": g.get("status"),
                         "headline": hd.get("headline"), "teaser": (st or {}).get("teaser"), "kind": kind,
                         "pick": pk.get("pick"), "ready": bool(st)})
-    out.sort(key=lambda x: (0 if x["kind"] == "play" else 1, x["start"] or "", x["away"]))
+    try:
+        import paywall
+        if paywall.paywall_on():
+            # Line Logic Pro: public pages show the free play and finished
+            # games' verdicts; every other side stays members-only.
+            for r in out:
+                if paywall.is_free_ref(r["sport"], r["ref"]):
+                    r["kind"] = "free"
+                elif not paywall.game_final(r["sport"], r["ref"], r["status"], r["start"]):
+                    sep = "vs" if r["neutral"] else "at"
+                    r.update(kind=None, pick=None, headline=f"{r['away']} {sep} {r['home']}: the model's preview",
+                             teaser=paywall.scrub_text(r.get("teaser") or ""))
+    except Exception as e:
+        print(f"[seo] pro previews: {e}")
+    out.sort(key=lambda x: (0 if x["kind"] in ("play", "free") else 1, x["start"] or "", x["away"]))
     return out
 
 
 def _preview_list_html(rows, limit=None, with_sport=False):
-    tag = {"play": ("Our play", "t-play"), "lean": ("Model lean", "t-lean"), "pass": ("Model passes", "t-pass")}
+    tag = {"play": ("Our play", "t-play"), "free": ("Free play", "t-play"), "lean": ("Model lean", "t-lean"),
+           "pass": ("Model passes", "t-pass")}
     items = []
     for r in rows[:limit] if limit else rows:
         tg = tag.get(r["kind"], ("Preview", "t-prev"))
@@ -865,6 +880,13 @@ def _writeup_page(sport, ref):
     d = writeup_payload(sport, ref)
     if not d:
         return None
+    try:
+        import paywall
+        if (paywall.paywall_on() and not paywall.is_free_ref(sport, ref)
+                and not paywall.game_final(sport, ref, None, (d.get("head") or {}).get("start"))):
+            d = paywall.redact_writeup(d)
+    except Exception as e:
+        print(f"[seo] pro writeup: {e}")
     hd = d["head"]
     a, h = hd["away"], hd["home"]
     day = ""
@@ -875,7 +897,7 @@ def _writeup_page(sport, ref):
         pass
     pkd = d.get("pick") or {}
     pk = pkd.get("pick")
-    kind = _pick_kind(d)
+    kind = None if pkd.get("locked") else _pick_kind(d)
     vs = "vs" if hd.get("neutral") else "at"
     if kind == "play":
         title = f"{a['short']} vs {h['short']} Prediction & Pick — {day} | Line Logic"
@@ -960,11 +982,12 @@ def _picks_index(sport=None):
         h1 = f"Today's picks and game previews, {when}"
         body = ('<p class="lede">Every play we post comes with a full, automated breakdown, and so does every other game on the board: '
                 'team form and national ranks, where the model disagrees with the market, and the honest case for the other side.</p>')
-        plays = [r for r in rows if r["kind"] == "play"]
+        plays = [r for r in rows if r["kind"] in ("play", "free")]
         if plays:
-            body += "<h2>Our plays today</h2>" + _preview_list_html(plays, with_sport=True)
+            body += ("<h2>Today\u2019s free play</h2>" if all(r["kind"] == "free" for r in plays) else "<h2>Our plays today</h2>") \
+                + _preview_list_html(plays, with_sport=True)
         for sp in _WU_LIST:
-            rs = [r for r in rows if r["sport"] == sp and r["kind"] != "play"]
+            rs = [r for r in rows if r["sport"] == sp and r["kind"] not in ("play", "free")]
             if rs:
                 body += (f'<h2>{_e(_WU_LAB[sp])} previews</h2>' + _preview_list_html(rs, limit=12)
                          + (f'<p><a href="/picks/{sp}">All {len(rs) + sum(1 for r in plays if r["sport"] == sp)} {_e(_WU_LAB[sp])} games ›</a></p>'))

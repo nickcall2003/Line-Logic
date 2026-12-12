@@ -144,13 +144,33 @@ def _summarize_record(rows, min_n):
     return out
 
 
-def track_record(sport, session_factory):
+def track_record(sport, session_factory, kind=None):
     days = int(os.environ.get("TRACKREC_DAYS", "90"))
     min_n = int(os.environ.get("TRACKREC_MIN_N", "10"))
     base = {"n": 0, "wins": 0, "losses": 0, "min_n": min_n,
-            "enough": False, "days": days}
+            "enough": False, "days": days, "kind": kind}
     if not sport or session_factory is None:
         return base
+    if kind == "spread":
+        # A spread pick cites the model's record against the spread, not its
+        # straight-up hit rate (which counts heavy favorites and runs ~20
+        # points higher).
+        try:
+            from models import ATSResult
+            cutoff = dt.datetime.utcnow() - dt.timedelta(days=days)
+            with session_factory() as db:
+                rows = (db.query(ATSResult.result)
+                        .filter(ATSResult.sport == sport, ATSResult.settled_date >= cutoff,
+                                ATSResult.result.in_(("cover", "no"))).all())
+            w = sum(1 for r in rows if r[0] == "cover")
+            n = len(rows)
+            out = dict(base, n=n, wins=w, losses=n - w, enough=n >= min_n)
+            if n:
+                out["pct"] = round(100 * w / n, 1)
+            return out
+        except Exception as e:
+            base["error"] = str(e)
+            return base
     try:
         from models import PickResult
         cutoff = dt.datetime.utcnow() - dt.timedelta(days=days)
@@ -200,7 +220,10 @@ def _render(play, facts):
         out.append(f"Suggested stake: {ustr} ({sk.get('basis')}).")
 
     # track record
-    if rc.get("enough"):
+    if rc.get("enough") and rc.get("kind") == "spread":
+        out.append(f"Against the spread over the last {rc.get('days', 90)} days, the model's {sport} picks "
+                   f"have covered {rc['wins']}-{rc['losses']} ({rc.get('pct')}%; 52.4% breaks even at -110).")
+    elif rc.get("enough"):
         out.append(f"Over its last {rc['n']} settled {sport} picks "
                    f"({rc.get('days', 90)}d), the model is "
                    f"{rc['wins']}-{rc['losses']} ({rc.get('pct')}%).")
@@ -221,7 +244,7 @@ def premium_facts(play, all_plays, session_factory):
     facts = {
         "standing": slate_standing(play, all_plays),
         "stake": stake_suggestion(play),
-        "record": track_record(play.get("sport"), session_factory),
+        "record": track_record(play.get("sport"), session_factory, play.get("kind")),
     }
     facts["text"] = _render(play, facts)
     return facts
