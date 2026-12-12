@@ -147,7 +147,7 @@ def _service_worker():
     so every client fetches the new shell once and the redesign finally appears.
     """
     js = """
-const CACHE = "ll-shell-v227";   // bumped: ATS-led team sports (spread picks, verdict, record)
+const CACHE = "ll-shell-v228";   // bumped: ATS-led team sports (spread picks, verdict, record)
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["/"])).catch(()=>{}));

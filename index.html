@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=93">
+<link rel="stylesheet" href="/app.css?v=94">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -521,7 +521,7 @@ font-family:var(--body);color:var(--fg)}
 </defs></svg>
 <div class="shell">
   <header class="top">
-    <h1 id="home-link"><span class="brand-lock"><svg class="ll-mark" role="img" aria-label="Line Logic"><use href="#ll-mark"/></svg><span class="wm">Line Logic<span class="dot">.</span></span></span> <span class="sport-tag" id="sport-tag"></span></h1>
+    <h1 id="home-link"><span class="brand-lock"><svg class="ll-mark" role="img" aria-label="Line Logic"><use href="#ll-mark"/></svg><span class="wm">Line Logic<span class="dot">.</span></span></span> <span class="sport-tag" id="sport-tag"></span><button type="button" class="pro-pill" id="pro-pill" hidden onclick="event.stopPropagation();llOpenPro('header')">&#11088; Go Pro</button></h1>
     <nav class="topnav" aria-label="Main">
       <button type="button" onclick="openPlays()">Today’s Plays</button>
       <button type="button" onclick="openPicks('free')">Free Picks</button>
@@ -7290,6 +7290,7 @@ function homeHeroHTML(ov){
     '</div>'+
     '<a class="hh-howread" onclick="openRecord(true)">'+llIcon('eye')+'What\u2019s the difference? Filter every result in the Command Center &rsaquo;</a>'+
     '<a class="hh-playsbtn" onclick="openPlays()">See today\u2019s plays'+_hhPlaysCount()+' &rsaquo;</a>'+
+    (typeof llProCTA==="function"&&llProCTA()?llHomeProHTML():'')+
     '<a class="hh-wubtn" onclick="openWriteups()">'+llIcon('news')+'<span><b>Read today\u2019s writeups</b><em>Every play, broken down: form, stats, the market and the other side</em></span> &rsaquo;</a>'+
     '<a class="hh-atsbtn" onclick="openATSLog()">Every graded pick &rsaquo;</a>';
   function cell(v,k,cls,key){return '<div class="hh-stat'+(key?' key':'')+'"><div class="hh-v'+(cls?' '+cls:'')+'">'+v+'</div><div class="hh-k">'+k+'</div></div>';}
@@ -8404,7 +8405,16 @@ async function llProLoad(){
     llProMenu();llPreviewBar();
     if(was!==null&&was!==[LLPRO.pro,LLPRO.paywall,LLPRO.preview].join())llRefreshView();
   }catch(e){}}
-function llProMenu(){
+function llProCTA(){return !!((LLPRO.paywall||LLPRO.admin||LLPRO.preview)&&!LLPRO.member);}
+function llHomeProHTML(){return '<div class="hh-pro" onclick="llOpenPro(\'home\')"><div class="hh-pro-k">\u2B50 Line Logic Pro</div>'+
+  '<div class="hh-pro-t">Get every play before the line moves.</div>'+
+  '<div class="hh-pro-s">Every official play the second it posts: the side, the stake and the number it\u2019s playable to, with instant alerts. '+esc2(LLPRO.price||"$10/month")+', cancel anytime.</div>'+
+  '<div class="hh-pro-row"><span class="pro-btn">Go Pro \u203A</span><a class="hh-pro-free" onclick="event.stopPropagation();openPicks(\'free\')">or grab today\u2019s free play</a></div></div>';}
+function llProPill(){var b=document.getElementById("pro-pill");if(!b)return;
+  if(LLPRO.member){b.hidden=false;b.className="pro-pill on";b.innerHTML="\u2B50 PRO";}
+  else if(llProCTA()){b.hidden=false;b.className="pro-pill";b.innerHTML="\u2B50 Go Pro";}
+  else b.hidden=true;}
+function llProMenu(){llProPill();
   var on=llProShown(),f=document.querySelector('.menu-item[data-view="free"]'),b=document.querySelector('.menu-item[data-view="best"]');
   if(f)f.innerHTML=on?"\u2B50 Free Play of the Day":"\u2B50 Free Picks";
   if(b)b.innerHTML=on?"\u{1F451} Best Bets"+(LLPRO.pro?"":" <span class='menu-lock'>\u{1F512} Pro</span>"):"\u{1F451} Best Bets";
