@@ -3808,7 +3808,7 @@ function openPicks(which){view=which;if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
   document.getElementById("main").style.display="";toTop();
   document.getElementById("detail").style.display="none";
-  document.getElementById("sport-tag").textContent=which==="free"?"Free Picks":"Best Bets";
+  document.getElementById("sport-tag").textContent=which==="free"?((typeof llProShown==="function"&&llProShown())?"Free Play":"Free Picks"):"Best Bets";
   document.querySelectorAll(".menu-item").forEach(it=>it.classList.toggle("active",it.dataset.view===which));
   var _ab1=document.getElementById("acc-badge");if(_ab1)_ab1.style.display="none";var _tb=document.getElementById("today-badge");if(_tb)_tb.style.display="none";
   document.getElementById("side").style.display="none";
