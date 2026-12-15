@@ -48,6 +48,14 @@ SGO_SOCCER = {
     "worldcup": "FIFA_WORLD_CUP",
 }
 
+# The free plan is 2,500 objects a MONTH (one per event returned). Boards and page
+# views pulling up to 40 events per league every 10 minutes used that up within
+# hours, and the props sweep then ran on 429s: no prices, no closing numbers.
+# So the quota is reserved for the sweep (fetch=True); everyone else reads its
+# cached slate and otherwise uses The Odds API. SGO_GAME_LINES=1 restores the old
+# behaviour (only sensible on a bigger SGO plan).
+GAME_LINES = os.environ.get("SGO_GAME_LINES", "0").strip() == "1"
+
 _events_cache = {}   # league -> (ts, [events])
 # The slate is also saved to the volume, so a deploy doesn't start cold: a cold
 # start used to fire every league at once, trip SGO's 429, and leave the boards
@@ -93,8 +101,13 @@ SGO_COOLDOWN = int(os.environ.get("SGO_COOLDOWN_SECONDS", "1800"))  # back off 3
 
 def available():
     """True only if SGO has a key AND isn't in a 429 cooldown. Callers use this
-    to decide whether to lean on SGO or fall back to another odds source."""
-    return bool(API_KEY) and time.time() >= _cooldown_until
+    to decide whether to lean on SGO or fall back to another odds source.
+    Always False while the free quota is reserved for the props sweep."""
+    return GAME_LINES and bool(API_KEY) and not cooling()
+
+
+def cooling():
+    return time.time() < _cooldown_until
 
 
 def _trip_cooldown():
@@ -151,7 +164,15 @@ def _format_player(player_id):
     return " ".join(w.capitalize() for w in name_parts) or player_id
 
 
-def _league_events(league):
+def _slate_window():
+    """Games still to start on the current Central day (the sweep's slate)."""
+    import datetime as dt
+    now = dt.datetime.utcnow()
+    end = dt.datetime.combine((now - dt.timedelta(hours=6)).date() + dt.timedelta(days=1), dt.time(6))
+    return now.strftime("%Y-%m-%dT%H:%M:%SZ"), end.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _league_events(league, fetch=False):
     """Fetch (and cache) the league's events-with-odds slate. One request per
     league per CACHE_TTL, reused for every game in that window. Honors a 429
     cooldown so we don't keep hammering SGO when it's rate-limited."""
@@ -162,17 +183,22 @@ def _league_events(league):
             _events_cache[league] = c
     if c and time.time() - c[0] < CACHE_TTL:
         return c[1]
-    if time.time() < _cooldown_until:        # in 429 backoff — serve stale/empty
-        return c[1] if c else []
+    if not (fetch or GAME_LINES):
+        return []                            # quota is reserved for the props sweep
+    if cooling():                            # in 429 backoff
+        # the sweep must never log an old slate as a fresh closing number
+        return c[1] if (c and not fetch) else []
+    params = {"leagueID": league, "finalized": "false",
+              "oddsAvailable": "true", "limit": EVENT_LIMIT}
+    if not GAME_LINES:
+        params["startsAfter"], params["startsBefore"] = _slate_window()
     try:
         import httpx
-        r = httpx.get(f"{BASE}/events",
-                      params={"leagueID": league, "finalized": "false",
-                              "oddsAvailable": "true", "limit": EVENT_LIMIT},
+        r = httpx.get(f"{BASE}/events", params=params,
                       headers={"x-api-key": API_KEY}, timeout=6)
         if r.status_code == 429:
             _trip_cooldown()
-            return c[1] if c else []
+            return c[1] if (c and not fetch) else []
         r.raise_for_status()
         events = (r.json() or {}).get("data") or []
         _events_cache[league] = (time.time(), events)
@@ -180,7 +206,7 @@ def _league_events(league):
         return events
     except Exception as ex:
         print(f"[sgo] events {league} failed: {ex}")
-        return c[1] if c else []
+        return c[1] if (c and not fetch) else []
 
 
 def _match_event(events, home, away):
@@ -200,7 +226,13 @@ def _match_event(events, home, away):
     return None
 
 
-def get_player_props(sport, home, away, league=None):
+# Same stat names as The Odds API, so a prop first seen there and refreshed here
+# stays ONE tracked row with an opening and a closing number.
+_STAT_NAMES = {"nfl": {"Passing Yards": "Pass Yds", "Rushing Yards": "Rush Yds",
+                       "Receiving Yards": "Rec Yds"}}
+
+
+def get_player_props(sport, home, away, league=None, fetch=False):
     """Player props for one game, aggregated across books (median line,
     de-vigged over probability, median over/under price). `league` overrides
     the sport->league lookup (used for soccer, which has one league per match).
@@ -208,7 +240,7 @@ def get_player_props(sport, home, away, league=None):
     lg = league or SGO_LEAGUE.get(sport)
     if not API_KEY or not lg:
         return []
-    events = _league_events(lg)
+    events = _league_events(lg, fetch=fetch)
     if not events:
         return []
     ev = _match_event(events, home, away)
@@ -262,6 +294,7 @@ def get_player_props(sport, home, away, league=None):
         else:
             over_prob = 0.5
         label = stat_id.replace("_", " ").title()
+        label = _STAT_NAMES.get(sport, {}).get(label, label)
         out.append({
             "player": _format_player(player_id),
             "stat": label, "label": label,

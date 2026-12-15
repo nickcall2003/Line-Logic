@@ -73,7 +73,7 @@ def _check_sgo():
         return _fail("sgo", f"module import failed: {e}")
     if not sgo_api.enabled():
         return _warn("sgo", "no SPORTSGAMEODDS_KEY set")
-    cooling = not sgo_api.available()
+    cooling = sgo_api.cooling()
     if cooling:
         until = getattr(sgo_api, "_cooldown_until", 0)
         secs = max(0, int(until - time.time()))
