@@ -391,17 +391,28 @@ def free_looks(sport, day, games=None) -> list:
         except Exception:
             games = []
     posted = posted_game_refs()
-    cands = []
+    cands, soft = [], []
     for g in games or []:
         if not isinstance(g, dict) or g.get("id") is None or _ct_day_of(g) != day:
             continue
         st = str(g.get("status") or "").lower()
         if done_status(st) or st in ("live", "in", "inprogress", "in progress", "halftime"):
             continue
-        if (sport, str(g["id"])) in posted or is_free_ref(sport, g["id"]) or _has_value_read(g):
+        if (sport, str(g["id"])) in posted or is_free_ref(sport, g["id"]):
             continue
-        cands.append(g)
+        (soft if _has_value_read(g) else cands).append(g)
     cands.sort(key=lambda g: -float(g.get("prominence") or 0))
+    if not cands and soft:
+        # a small slate where the model disagrees with every line: still show
+        # one game, the one it disagrees with least (never a posted play)
+        def _gap(g):
+            o = g.get("odds") or {}
+            try:
+                return abs(float(g.get("exp_margin")) + float(o.get("spread_home")))
+            except Exception:
+                return 99.0
+        soft.sort(key=lambda g: (_gap(g), -float(g.get("prominence") or 0)))
+        cands = soft[:1]
     pick = [{"id": str(g["id"]), "label": _game_label(g)} for g in cands[:FREE_LOOKS]]
     if pick:
         _LOOKS["d"].setdefault(day + _LOOKS_V, {})[sport] = pick
