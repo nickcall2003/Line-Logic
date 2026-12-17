@@ -541,13 +541,32 @@ def redact_writeup(d: dict) -> dict:
     d.pop("ruler", None)
     d["keys"] = [k for k in (d.get("keys") or []) if not re.search(
         r"model|gap|edge|cover|cushion|no-vig|fair|verdict|pick|value|line", str(k.get("k", "")), re.I)][:4]
+    # The projection (our number, projected total, ratings) is Pro too, except
+    # on the day's free looks.
+    proj_open = False
+    try:
+        proj_open = is_free_look(d.get("sport"), d.get("ref"))
+    except Exception:
+        pass
+    if not proj_open:
+        d["keys"] = [k for k in d["keys"] if not re.search(r"proj|total|margin|rating|our number|model",
+                                                           str(k.get("k", "")) + " " + str(k.get("s", "")), re.I)]
+
+    def _noproj(p):
+        if proj_open or not p:
+            return p
+        return " ".join(x for x in re.split(r"(?<=[.!?])\s+", str(p))
+                        if not (_PROJ_RX.search(x) or re.search(r"our number|power rating|move the line", x, re.I))).strip()
     secs = []
     for s in d.get("sections") or []:
         if s.get("id") in ("bottom", "verdict", "angles", "other-side"):
             continue
         s = dict(s)
         if s.get("paras"):
-            s["paras"] = [x for x in (scrub_text(p) for p in s["paras"]) if x]
+            s["paras"] = [x for x in (_noproj(scrub_text(p)) for p in s["paras"]) if x]
+            if not proj_open and s.get("id") == "market":
+                s["paras"].append("Our number on this game (the projected margin and total, and what moves them) "
+                                  "is for Line Logic Pro members. Three games a day per sport are free looks.")
         if s.get("items"):
             s["items"] = [x for x in s["items"] if not _LEAN_RX.search(json.dumps(x, ensure_ascii=False))]
         secs.append(s)

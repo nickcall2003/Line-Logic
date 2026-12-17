@@ -35,7 +35,10 @@ async def main():
         if fl: await shot("s4_game_free_look", f"#game-nba-{fl}", 11000, 520)
         await shot("s5_props_hub", "#", 6000, 0, "openPropsHub('nba')")
         await shot("s6_props_hub2", "#", 6000, 900, "openPropsHub('nba')")
-        if lk: await shot("s7_game_props_locked", f"#game-nba-{lk}", 11000, 300, "setTeamTab('props')")
+        if lk:
+            await shot("s7_game_props_locked", f"#game-nba-{lk}", 11000, 300, "setTeamTab('props')")
+            await p.wait_for_timeout(8000); await p.screenshot(path="shots/s7b_game_props_locked.png")
+            await shot("s9_game_writeup_locked", f"#game-nba-{lk}", 14000, 900)
         await shot("s8_pro", "#pro", 6000, 900)
         print("errors:", errs[:5])
         await b.close()
