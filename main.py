@@ -10306,7 +10306,9 @@ def _book_props(sport, g, allow_paid=True):
     try:
         import sgo_api
         if sgo_api.enabled():
-            b = sgo_api.get_player_props(sport, home, away, league=sgo_league)
+            # only the background sweep may spend the free monthly quota
+            b = sgo_api.get_player_props(sport, home, away, league=sgo_league,
+                                         fetch=not allow_paid)
             if sport == "mlb" and b:
                 b = [p for p in b
                      if (p.get("stat") or "").strip().lower() != "points"]
