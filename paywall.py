@@ -252,6 +252,168 @@ def is_free_ref(sport, ref) -> bool:
     return (str(sport or ""), str(ref or "")) in free_play_refs()
 
 
+# ------------------------------------------------------------- free looks
+# Free visitors get every game's matchup, market line, injuries and model win %;
+# the projection (score, margin, total, model lines, ratings, factors) is Pro,
+# except on FREE_LOOKS games per sport per day: the most prominent games that
+# carry no value read and no posted play. The first free look of a sport is
+# also its featured props game (projections and Player Edge open there).
+FREE_LOOKS = 3
+_LOOKS: dict = {"t": 0.0, "d": {}}
+_LOOKS_PATH = "/data/free_looks.json" if os.path.isdir("/data") else os.path.join(os.path.dirname(__file__), "free_looks.json")
+_POSTED: dict = {"t": 0.0, "refs": set()}
+_LOOKS_MISS: dict = {}
+try:
+    from zoneinfo import ZoneInfo
+    _CT = ZoneInfo("America/Chicago")
+except Exception:                                   # pragma: no cover
+    _CT = None
+
+
+def _ct_today() -> str:
+    return (dt.datetime.now(_CT) if _CT else dt.datetime.utcnow() - dt.timedelta(hours=6)).date().isoformat()
+
+
+def _ct_day_of(g) -> str:
+    """The CT date a game is played on (its start), else today."""
+    for k in ("start_ts", "kickoff_iso", "bout_iso"):
+        v = (g or {}).get(k) if isinstance(g, dict) else None
+        if v:
+            try:
+                t = dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+                if t.tzinfo is None:
+                    t = t.replace(tzinfo=dt.timezone.utc)
+                return (t.astimezone(_CT) if _CT else t - dt.timedelta(hours=6)).date().isoformat()
+            except Exception:
+                pass
+    return _ct_today()
+
+
+def _looks_load():
+    if time.time() - _LOOKS["t"] < 30:
+        return _LOOKS["d"]
+    try:
+        with open(_LOOKS_PATH) as f:
+            d = json.load(f)
+        d = d if isinstance(d, dict) else {}
+    except Exception:
+        d = _LOOKS["d"] or {}
+    keep = sorted(d)[-10:]                           # ten days is plenty
+    _LOOKS.update(t=time.time(), d={k: d[k] for k in keep})
+    return _LOOKS["d"]
+
+
+def _looks_save():
+    try:
+        with open(_LOOKS_PATH + ".tmp", "w") as f:
+            json.dump(_LOOKS["d"], f)
+        os.replace(_LOOKS_PATH + ".tmp", _LOOKS_PATH)
+    except Exception as e:
+        print(f"[paywall] free looks save: {e}")
+
+
+def posted_game_refs() -> set:
+    """(sport, game ref) of every play posted in the last few days (props by
+    their game). Cached a minute."""
+    if time.time() - _POSTED["t"] < 60:
+        return _POSTED["refs"]
+    refs = set()
+    try:
+        from models import PostedPlay
+        since = dt.datetime.combine(dt.date.today() - dt.timedelta(days=3), dt.time.min)
+        with SessionLocal() as db:
+            for sp, ref, kind in db.query(PostedPlay.sport, PostedPlay.ref, PostedPlay.kind).filter(
+                    PostedPlay.play_date >= since).all():
+                r = str(ref)
+                if kind == "prop":
+                    r = re.sub(r"-p\d+$", "", r)
+                refs.add((str(sp), r))
+    except Exception as e:
+        print(f"[paywall] posted refs: {e}")
+    _POSTED.update(t=time.time(), refs=refs)
+    return refs
+
+
+def _game_label(g) -> str:
+    a, h = (g.get("away") or {}), (g.get("home") or {})
+    return f"{a.get('abbr') or a.get('name', '')} @ {h.get('abbr') or h.get('name', '')}"
+
+
+def _has_value_read(g) -> bool:
+    try:
+        for k in ("is_play", "posted", "best_bet", "play", "value_pick"):
+            if g.get(k):
+                return True
+        for k in ("edge_pct", "pick_edge", "ml_edge", "model_edge", "edge"):
+            v = g.get(k)
+            if isinstance(v, (int, float)) and v >= 2.0:
+                return True
+        a = g.get("ats_pick") or {}
+        if isinstance(a, dict):
+            e = a.get("edge_pct")
+            if isinstance(e, (int, float)) and e >= 2.0:
+                return True
+            if (a.get("now") or {}).get("edge_pct") is not None and float(a["now"]["edge_pct"]) >= 2.0:
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def free_looks(sport, day, games=None) -> list:
+    """[{"id", "label"}] free looks for sport on CT date `day` (chosen once,
+    from `games` or the day's board, and kept for the day)."""
+    sport, day = str(sport or ""), str(day or _ct_today())
+    d = _looks_load()
+    got = (d.get(day) or {}).get(sport)
+    if got:
+        return got
+    if games is None and time.time() - _LOOKS_MISS.get((sport, day), 0) < 600:
+        return []                                    # nothing to choose from a moment ago
+    if games is None:
+        try:
+            import main as _m
+            games = _m._board_games(sport, dt.date.fromisoformat(day)) or []
+        except Exception:
+            games = []
+    posted = posted_game_refs()
+    cands = []
+    for g in games or []:
+        if not isinstance(g, dict) or g.get("id") is None or _ct_day_of(g) != day:
+            continue
+        st = str(g.get("status") or "").lower()
+        if done_status(st) or st in ("live", "in", "inprogress", "in progress", "halftime"):
+            continue
+        if (sport, str(g["id"])) in posted or is_free_ref(sport, g["id"]) or _has_value_read(g):
+            continue
+        cands.append(g)
+    cands.sort(key=lambda g: -float(g.get("prominence") or 0))
+    pick = [{"id": str(g["id"]), "label": _game_label(g)} for g in cands[:FREE_LOOKS]]
+    if pick:
+        _LOOKS["d"].setdefault(day, {})[sport] = pick
+        _looks_save()
+    else:
+        _LOOKS_MISS[(sport, day)] = time.time()
+    return pick
+
+
+def is_free_look(sport, ref, g=None) -> bool:
+    """A free look stops being one the moment a play is posted on it."""
+    ref = str(ref or "")
+    if (str(sport), ref) in posted_game_refs():
+        return False
+    day = _ct_day_of(g) if g else _ct_today()
+    return any(x.get("id") == ref for x in free_looks(sport, day))
+
+
+def featured_props_game(sport, day=None):
+    """The free look whose props, projections and Player Edge stay open."""
+    for x in free_looks(sport, day or _ct_today()):
+        if (str(sport), x["id"]) not in posted_game_refs():
+            return x
+    return None
+
+
 # ------------------------------------------------------------------ finality
 _DONE = {"final", "finished", "post", "closed", "complete", "completed", "ft", "ended", "status_final",
          "full time", "aet", "after penalties", "final/ot", "f/ot", "cancelled", "canceled", "postponed"}
@@ -408,9 +570,21 @@ _BOARD_PICK_KEYS = ("ats_pick", "pick_edge", "edge", "edge_pct", "best_bet", "va
                     "is_play", "hot", "ml_edge", "model_edge", "value_side", "plays", "value_pick")
 
 
+# The projection: who wins by how much and the total, plus everything it is
+# built from (ratings, factors, model lines). Pro outside the free looks.
+_PROJ_KEYS = ("exp_margin", "avg_total", "model_margin_raw", "anchored", "home_rating", "away_rating",
+              "home_rating_base", "home_edge_pts", "site_edge", "factors", "proj_score", "exp_goals_home",
+              "exp_goals_away", "lines", "prob_home_model", "ml_blended", "method", "proj_total",
+              "proj_home", "proj_away", "model_total", "model_line", "exp_runs_home", "exp_runs_away")
+_PROJ_RX = re.compile(r"(projects?|projected|projection|fair line|model line|model total|\bby \d|"
+                      r"rating|total of|points? (better|worse))", re.I)
+
+
 def redact_game(g: dict) -> dict:
-    """A game for a free visitor: the projection, win %, market line, splits
-    and injuries stay; the spread pick, cover %, edges and any posted play go."""
+    """A game for a free visitor: matchup, market line, splits, injuries and
+    the model's win % stay; the spread pick, cover %, edges and any posted play
+    go, and so does the projection (margin, total, ratings, factors) unless the
+    game is one of the day's free looks."""
     if not isinstance(g, dict):
         return g
     sp, ref = g.get("sport"), g.get("id")
@@ -424,16 +598,49 @@ def redact_game(g: dict) -> dict:
     had = any(q.get(k) is not None for k in _BOARD_PICK_KEYS)
     for k in _BOARD_PICK_KEYS:
         q.pop(k, None)
+    look = is_free_look(sp, ref, g)
     if q.get("analysis"):
-        q["analysis"] = "\n\n".join(x for x in (scrub_text(p) for p in str(q["analysis"]).split("\n\n")) if x)
+        paras = (scrub_text(p) for p in str(q["analysis"]).split("\n\n"))
+        if not look:
+            paras = (" ".join(x for x in re.split(r"(?<=[.!?])\s+", p or "") if not _PROJ_RX.search(x)).strip()
+                     for p in paras)
+        q["analysis"] = "\n\n".join(x for x in paras if x)
     if had:
         q["pro_locked"] = True
+    if look:
+        q["free_look"] = True
+        return q
+    hid = False
+    for k in _PROJ_KEYS:
+        if q.get(k) is not None:
+            hid = True
+        q.pop(k, None)
+    if isinstance(q.get("model"), dict):        # UFC: keep the win %, not the reasons
+        q["model"] = {k: v for k, v in q["model"].items() if k in ("p_a", "p_b")}
+        hid = True
+    if hid:
+        q["proj_locked"] = True
     return q
+
+
+def _pick_looks(games):
+    """Choose the day's free looks from a board before it is redacted."""
+    try:
+        by = {}
+        for g in games or []:
+            if isinstance(g, dict) and g.get("sport") and g.get("id") is not None:
+                by.setdefault((g["sport"], _ct_day_of(g)), []).append(g)
+        for (sp, day), gs in by.items():
+            free_looks(sp, day, gs)
+    except Exception as e:
+        print(f"[paywall] free looks: {e}")
 
 
 def redact_games(games, request: Request | None = None, locked=None):
     if not (locked if locked is not None else locked_for(request)):
         return games
+    _pick_looks(games if isinstance(games, list) else
+                (games.get("games") if isinstance(games, dict) and isinstance(games.get("games"), list) else []))
     if isinstance(games, list):
         return [redact_game(g) for g in games]
     if isinstance(games, dict) and isinstance(games.get("games"), list):
@@ -590,6 +797,105 @@ def _f_game(d, m):
     return redact_game(d) if isinstance(d, dict) else d
 
 
+# Props: lines, prices, best books and hit rates are free everywhere; the
+# model's projection, lean, probability and edge are Pro, except in the day's
+# featured props game (a sport's first free look).
+_PROP_MODEL_KEYS = ("over_prob", "under_prob", "lean", "projection", "proj", "p", "p_over", "p_under",
+                    "edge_pp", "edge", "side", "price", "model_prob", "prob", "fair", "fair_odds",
+                    "logic_score", "score", "suspect", "moved", "value", "hit_prob", "ev", "tilt",
+                    "best_bet", "proj_note")
+
+
+def _strip_prop(r, keep_proj=False):
+    if not isinstance(r, dict):
+        return r
+    q = {k: v for k, v in r.items() if k not in _PROP_MODEL_KEYS}
+    if keep_proj:
+        for k in ("proj", "projection"):
+            if r.get(k) is not None:
+                q[k] = r[k]
+    q["locked"] = True
+    return q
+
+
+def _f_props_board(d, m):
+    if not isinstance(d, dict) or not isinstance(d.get("props"), list):
+        return d
+    d = dict(d)
+    sp = d.get("sport") or ""
+    feat = featured_props_game(sp) if sp else None
+    lab = (feat or {}).get("label")
+    rows = [_strip_prop(r, keep_proj=bool(lab) and isinstance(r, dict) and r.get("game") == lab)
+            for r in d["props"]]
+    rows.sort(key=lambda r: (0 if (lab and r.get("game") == lab) else 1, str(r.get("game")),
+                             str(r.get("player")), str(r.get("stat"))))
+    d["props"] = rows
+    d["pro_locked"] = True
+    d["featured_game"], d["featured_id"] = lab, (feat or {}).get("id")
+    return d
+
+
+def _props_open(sport, gid):
+    if game_final(sport, gid):
+        return True
+    feat = featured_props_game(sport)
+    return bool(feat) and str(feat.get("id")) == str(gid)
+
+
+def _f_game_props(d, m):
+    if not isinstance(d, dict):
+        return d
+    sp, gid = m.group("sport"), m.group("gid")
+    if _props_open(sp, gid):
+        return dict(d, free_look=True) if not game_final(sp, gid) else d
+    d = dict(d)
+    if isinstance(d.get("props"), list):
+        d["props"] = [_strip_prop(r) for r in d["props"]]
+    for k in ("first_basket", "first_td", "anytime_td", "scorers"):
+        if isinstance(d.get(k), list):
+            d[k] = [_strip_prop(r) for r in d[k]]
+    d["pro_locked"] = True
+    feat = featured_props_game(sp) or {}
+    d["featured_game"], d["featured_id"] = feat.get("label"), feat.get("id")
+    return d
+
+
+def _f_props_live(d, m):
+    """Live props: the box-score progress stays; the model's side on a game in
+    progress is Pro (outside the featured props game). Finished ones stay."""
+    if not isinstance(d, dict) or not isinstance(d.get("live"), list):
+        return d
+    d = dict(d)
+    lab = (featured_props_game(d.get("sport") or "") or {}).get("label") if d.get("sport") else None
+    out = []
+    for r in d["live"]:
+        if not isinstance(r, dict) or r.get("result") or (lab and r.get("game") == lab):
+            out.append(r)
+            continue
+        q = {k: v for k, v in r.items() if k not in ("side", "need", "pace", "status", "p", "edge_pp", "proj")}
+        q["locked"] = True
+        out.append(q)
+    d["live"] = out
+    d["pro_locked"] = True
+    return d
+
+
+def _f_venom(d, m):
+    if not isinstance(d, dict):
+        return d
+    sp, gid = m.group("sport"), m.group("gid")
+    if _props_open(sp, gid):
+        return dict(d, free_look=True) if not game_final(sp, gid) else d
+    out = {k: d.get(k) for k in ("game_id", "home_team", "away_team") if k in d}
+    out["count"] = len(d.get("cards") or [])
+    out["cards"] = []
+    out["props"] = [_strip_prop(r) for r in (d.get("props") or []) if isinstance(r, dict)]
+    out["pro_locked"] = True
+    feat = featured_props_game(sp) or {}
+    out["featured_game"], out["featured_id"] = feat.get("label"), feat.get("id")
+    return out
+
+
 def _f_live(d, m):
     if isinstance(d, dict) and isinstance(d.get("sports"), dict):
         d = dict(d)
@@ -638,6 +944,10 @@ _RULES = [
     (re.compile(r"^/api/writeup/(?P<sport>[a-z]+)/[^/]+$"), _f_writeup),
     (re.compile(r"^/api/writeups/today$"), _f_writeups_today),
     (re.compile(r"^/api/live/scores$"), _f_live),
+    (re.compile(r"^/api/props/board$"), _f_props_board),
+    (re.compile(r"^/api/props/live$"), _f_props_live),
+    (re.compile(r"^/api/(?P<sport>nba|wnba|nfl|mlb|soccer|ncaab|ncaaf|nhl)/props/(?P<gid>[^/]+)$"), _f_game_props),
+    (re.compile(r"^/api/(?P<sport>[a-z]+)/venom/(?P<gid>[^/]+)$"), _f_venom),
     (re.compile(r"^/api/(?P<sport>ncaabb|mlb|soccer|ufc|nhl|nba|wnba|nfl|ncaaf|ncaab|wncaab)/games$"), _f_games),
     (re.compile(r"^/api/(?P<sport>ncaabb|mlb|soccer|ufc|nhl|nba|wnba|nfl|ncaaf|ncaab|wncaab)/game/[^/]+$"), _f_game),
 ]
@@ -760,6 +1070,18 @@ def tip_options() -> list:
     if other.startswith("https://"):
         out.append({"label": "Tip", "handle": "", "url": other})
     return out
+
+
+@router.get("/api/pro/looks")
+def pro_looks(sport: str, date: str | None = None):
+    """Today's free looks for a sport (full projection open) and its featured
+    props game, for the lock panels."""
+    day = date or _ct_today()
+    posted = posted_game_refs()
+    looks = [x for x in free_looks(sport, day) if (sport, x["id"]) not in posted]
+    return JSONResponse({"sport": sport, "date": day, "looks": looks,
+                         "props_game": featured_props_game(sport, day)},
+                        headers={"Cache-Control": "private, max-age=60"})
 
 
 @router.get("/api/pro/status")

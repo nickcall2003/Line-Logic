@@ -4978,6 +4978,10 @@ PICKEM_ODDS = (-150, 150)
 # days): at least PROP_SEG_MIN_N with a positive edge, ROI of PROP_SEG_MIN_ROI%+.
 CARD_PROPS_MAX = 2
 PROP_STAKE_U = 0.5
+# Daily risk: game plays stop at CARD_GAME_RISK_U of stake, props add at most
+# CARD_PROPS_MAX x PROP_STAKE_U, so a day never risks more than about 6u. Fewer,
+# firmer bets keep a bad night to a bad night (Dec 15-16 risked 10.5u, -7.7u).
+CARD_GAME_RISK_U = 5.0
 PROP_MIN_EDGE = 1.5
 PROP_MAX_EDGE = 12.0
 PROP_ODDS = (-140, 125)
@@ -5137,6 +5141,22 @@ def _pickem_ml(p, snaps=None, force=False):
         return False
 
 
+def _play_stake_estimate(p):
+    """The stake _post_plays would give this play (quarter-Kelly, halved on a
+    caution), for the card's daily risk limit."""
+    if p.get("kind") == "prop":
+        return PROP_STAKE_U
+    try:
+        st = _play_stake_units(float(p.get("cal_prob") or p.get("prob") or 0), float(p.get("market_odds")))
+        why = p.get("_caution_text") if p.get("_caution_override") else _play_caution(p)
+        if why:
+            import clv_board
+            st = max(0.5, round(st * clv_board.CAUTION_STAKE * 2) / 2)
+        return float(st)
+    except Exception:
+        return 1.0
+
+
 def _card_pregame(p, now=None, day=None):
     if str(p.get("status") or "").lower() not in ("", "scheduled", "pre", "pregame", "upcoming", "ns"):
         return False
@@ -5160,6 +5180,7 @@ def _card_select(plays, target):
         rows = []
     posted = {(r.sport, str(r.ref)) for r in rows}
     n_total = len(rows)
+    risk = sum(float(r.stake_u or 0) for r in rows)
     by_sport = {}
     for r in rows:
         by_sport[r.sport] = by_sport.get(r.sport, 0) + 1
@@ -5193,6 +5214,11 @@ def _card_select(plays, target):
                 if _card_big_dog(q) and big >= CARD_BIG_DOG_MAX:
                     q["card_note"] = "Today's one big-underdog slot is taken"
                     continue
+                st = _play_stake_estimate(q)
+                if risk + st > CARD_GAME_RISK_U + 1e-9:
+                    q["card_note"] = f"Today's risk limit ({CARD_GAME_RISK_U:g}u on game plays) is reached"
+                    continue
+                risk += st
                 q["is_play"] = True
                 n_total += 1
                 by_sport[sp] = by_sport.get(sp, 0) + 1
@@ -8247,12 +8273,14 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
         "rules": "A play needs a 2-15 point edge at a real price: spreads vs -110, moneylines only "
                  "between -150 and +200 (-250 to +250 before Dec 12, 2026). From Dec 17, 2026 the day is a "
                  "card: at most 10 game plays, 3 per sport (NFL 5, NHL 2), sports taken in turn by their "
-                 "best edge, one big underdog a day (+10 or more on a spread, +150 or longer on a moneyline), "
+                 "best edge, game plays stop at 5u of stake a day, one big underdog a day (+10 or more on a "
+                 "spread, +150 or longer on a moneyline), "
                  "no college spread dogs of 20+, college plays need 2.5+ points, college favorites count "
                  "(big-gap favorites are flagged), a close game's side can go out on the moneyline, and up to "
                  "2 player props (flat 0.5u) from prop markets that have made money as plays over 90 days. "
                  "Locked when first posted; graded at that price; stake = quarter-Kelly, 1u = 1% of bankroll.",
-        "card": {"max_plays": CARD_MAX_PLAYS, "per_sport": dict(CARD_SPORT_MAX, default=CARD_SPORT_MAX_DEFAULT),
+        "card": {"max_plays": CARD_MAX_PLAYS, "game_risk_u": CARD_GAME_RISK_U,
+                 "per_sport": dict(CARD_SPORT_MAX, default=CARD_SPORT_MAX_DEFAULT),
                  "big_dog_max": CARD_BIG_DOG_MAX, "props_max": CARD_PROPS_MAX,
                  "prop_markets": sorted(f"{a}|{b}" for a, b in _PROP_SEG.get("ok", {}))}},
         headers={"Cache-Control": "no-store"})

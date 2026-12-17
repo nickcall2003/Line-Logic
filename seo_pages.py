@@ -367,7 +367,7 @@ def _predictions_page(sport):
 <p>{blurb}</p>
 <ul>
   <li><b>Model line first.</b> Each {lab} game is projected from team ratings, matchup and situation — before looking at the odds — so the number isn't anchored to the book.</li>
-  <li><b>Edge vs. the market.</b> The projection is compared to the live spread, total and moneyline. The disagreement is the edge, and it's shown on every game card.</li>
+  <li><b>Edge vs. the market.</b> The projection is compared to the live spread, total and moneyline. The disagreement is the edge. Every game shows the model's win % for free; the full projection opens on three free-look games a day, and on every game with Line Logic Pro.</li>
   <li><b>Injuries &amp; trades baked in.</b> A ruled-out starter re-runs the matchup and can flip the side or the margin; in-season trades update the rosters the model reads.</li>
   <li><b>Posted plays carry a stake.</b> When a {lab} game clears the bar it is posted before the game with a stake set by the model (most are 1u, half stake when reads like it have lost to the closing line) and the worst number it is still playable to.</li>
 </ul>
@@ -549,8 +549,9 @@ total and win probability — from team ratings, the matchup, rest and situation
 the model's honest opinion of the game, un-anchored to what the book is offering.</p>
 <h2>2. It compares that price to the market</h2>
 <p>Then it lines the projection up against the live sportsbook number. When the model and the market
-disagree, that gap is the edge — and it's shown right on every game card, so you're never guessing
-why a pick is a pick.</p>
+disagree, that gap is the edge. Pro members see it on every game card, so they're never guessing
+why a pick is a pick; free visitors get the model's win % on every game and the full projection on
+three free-look games a day.</p>
 <h2>3. Injuries and trades change the number</h2>
 <p>A ruled-out starter re-runs the matchup and can flip the side or the margin — and boosts the
 backups who inherit the role in the player props. In-season trades move players to their new team

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=96">
+<link rel="stylesheet" href="/app.css?v=97">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -678,7 +678,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.6</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.7</span>
   </footer>
 </div>
 <script>
@@ -845,7 +845,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v4.6";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v4.7";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -1723,7 +1723,7 @@ function ncaabbLivePred(g){
   else if(d.indexOf("end")>=0) completed=n*2;
   else completed=(n-1)*2;                       // top / unknown -> top half underway
   var frac=Math.max(0,Math.min(1,(18-completed)/18));
-  var expMargin=g.exp_margin||0, curMargin=(g.score.home||0)-(g.score.away||0);
+  var expMargin=_emOf(g), curMargin=(g.score.home||0)-(g.score.away||0);
   var projMargin=curMargin+expMargin*frac, sigma=4.0*Math.sqrt(frac)+0.4;
   var scoreWP=normCDF(projMargin/sigma);
   var homeWP=frac*g.prob_home+(1-frac)*scoreWP;
@@ -1754,7 +1754,7 @@ function nflLivePred(g){
   var rem=(per<=4)?(4-per)*900+secLeft:secLeft;
   var frac=(per<=4)?rem/3600:Math.min(0.12, secLeft/600*0.12);
   frac=Math.max(0,Math.min(1,frac));
-  var expMargin=g.exp_margin||0, curMargin=(g.score.home||0)-(g.score.away||0);
+  var expMargin=_emOf(g), curMargin=(g.score.home||0)-(g.score.away||0);
   var projMargin=curMargin+expMargin*frac, sigma=13.5*Math.sqrt(frac)+0.6;
   var scoreWP=normCDF(projMargin/sigma);
   var homeWP=frac*g.prob_home+(1-frac)*scoreWP;
@@ -1814,7 +1814,7 @@ function _clockWP(g, regPeriods, periodSec, sigmaFull){
   var rem=(per<=regPeriods)?(regPeriods-per)*periodSec+secLeft:secLeft;
   var frac=(per<=regPeriods)?rem/total:Math.min(0.10, secLeft/periodSec*0.10);
   frac=Math.max(0,Math.min(1,frac));
-  var expMargin=g.exp_margin||0, curMargin=(g.score.home||0)-(g.score.away||0);
+  var expMargin=_emOf(g), curMargin=(g.score.home||0)-(g.score.away||0);
   var projMargin=curMargin+expMargin*frac, sigma=sigmaFull*Math.sqrt(frac)+0.5;
   var scoreWP=normCDF(projMargin/sigma);
   var homeWP=frac*g.prob_home+(1-frac)*scoreWP;
@@ -2033,7 +2033,8 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   else if(live)mark='<span class="live-tag"><span class="pulse"></span>Live</span>';
   // sport-specific middle line under the matchup
   let proj="";
-  if(sport==="mlb")proj='<div class="proj-line"><span class="pr">'+g.away.abbr+' <b>'+g.exp_runs_away+'</b></span> proj runs <span class="pr"><b>'+g.exp_runs_home+'</b> '+g.home.abbr+'</span></div>';
+  if(llProjLocked(g))proj=llProjLockHTML(g);
+  else if(sport==="mlb")proj='<div class="proj-line"><span class="pr">'+g.away.abbr+' <b>'+g.exp_runs_away+'</b></span> proj runs <span class="pr"><b>'+g.exp_runs_home+'</b> '+g.home.abbr+'</span></div>';
   else if(g.exp_margin!=null){const fav=(g.exp_margin>0||(g.exp_margin===0&&g.prob_home>=0.5))?g.home.abbr:g.away.abbr;
     var _mk="";
     if(isAtsSport(sport)&&g.odds&&g.odds.spread_home!=null){var _sh=g.odds.spread_home,_mf=_sh<=0?g.home.abbr:g.away.abbr;
@@ -2042,12 +2043,12 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
     proj='<div class="proj-line">proj margin <span class="pr"><b>'+(Math.abs(g.exp_margin)<0.5?"Pick\u2019em":fav+" by "+Math.abs(g.exp_margin))+'</b></span>'+_mk+'</div>';}
   // moneyline sports: model price, market and edge. Spread sports: the spread
   // line above IS the bet, so no competing moneyline "edge" on the card.
-  const edgeLine=isAtsSport(sport)?(g.exp_margin==null||!g.odds||g.odds.spread_home==null?'<div class="edge-line"><span class="el-none">Awaiting market</span></div>':''):edgeLineHTML(g,g.prob_home);
+  const edgeLine=isAtsSport(sport)?((g.exp_margin==null&&!g.proj_locked)||!g.odds||g.odds.spread_home==null?'<div class="edge-line"><span class="el-none">Awaiting market</span></div>':''):edgeLineHTML(g,g.prob_home);
   var _ap=g.ats_pick,_chip;
   if(isAtsSport(sport)){var _sh=atsShown(g);_chip=(_ap&&!fin&&atsIsPlay(g))?'<span class="wchip w-'+((_sh&&_sh.edge>=5)?"high":"medium")+'" title="'+(_ap.posted?"Posted spread play":"Qualifies as a spread play at the current line")+'">Play</span>':'';}
   else{var _fh=g.prob_home>=0.5,_mk=g.odds?(_fh?g.odds.ml_home:g.odds.ml_away):null,_pp=_fh?g.prob_home:1-g.prob_home,_e=mlPlayEdge(_pp,_mk);
     _chip=(!fin&&g.status!=="live"&&mlIsPlay(sport,_e,_mk)&&!llLockedG(g))?stakeChipHTML({stake_u:kellyUnits(_pp,_mk)}):'';}   // a stake chip only on a real, postable edge
-  return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+(g.neutral?' \u00b7 neutral'+(g.site_edge?' ('+esc2(g.site_edge.side==="home"?g.home.abbr:g.away.abbr)+' crowd +'+g.site_edge.pts+')':''):'')+'</span>'+lc+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
+  return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+(g.neutral?' \u00b7 neutral'+(g.site_edge?' ('+esc2(g.site_edge.side==="home"?g.home.abbr:g.away.abbr)+' crowd +'+g.site_edge.pts+')':''):'')+'</span>'+lc+llFreeLookBadge(g)+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
     '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+
     ((live||fin)?'<div class="lv-sw-slot"'+lvAttr("sweat",sport,g)+'>'+lvSweatHTML(sport,g.id)+'</div>':'')+
     (live?'<div class="lv-hot-slot"'+lvAttr("hot",sport,g)+'>'+lvHotHTML(sport,g.id,1)+'</div>':'')+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g)+
@@ -2513,7 +2514,7 @@ function heroStatHTML(g,sp){
     var ph=Math.round(g.prob_home*100);
     var lead=(ph>=50)?H:A, lp=(ph>=50)?ph:100-ph;
     return '<div class="proj-line">model favors <span class="pr">'+lead+
-      ' <b>'+lp+'%</b></span></div>';
+      ' <b>'+lp+'%</b></span></div>'+(llProjLocked(g)?llProjLockHTML(g):'');
   }
   return "";
 }
@@ -2774,9 +2775,9 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
   else if(teamDetailTab==="plays"){body=playsHTML(teamPlays,g,sp);}
   else if(teamDetailTab==="box"){body=boxscoreHTML(teamBox);}
   else if(teamDetailTab==="props"){var _gs=String(g.status||"").toLowerCase(),_lvp=(sp==="nba"||sp==="wnba"||sp==="nfl")&&(_gs==="live"||_gs==="finished"||_gs==="in"||_gs==="final");
-    body=(sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div class="panel">'+(_lvp?'<div id="gp-live-props" data-sp="'+sp+'" data-ref="'+_attr(g.id)+'">'+((window._gpLP&&window._gpLP.ref===String(g.id))?window._gpLP.html:'')+'</div>':'')+gameScriptHTML(g)+'<div id="pe-mount" class="pew"><div class="pe-empty">Loading Player Edge&hellip;</div></div></div>':propsPanelHTML(teamProps);}
+    body=(sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div class="panel">'+(_lvp?'<div id="gp-live-props" data-sp="'+sp+'" data-ref="'+_attr(g.id)+'">'+((window._gpLP&&window._gpLP.ref===String(g.id))?window._gpLP.html:'')+'</div>':'')+gameScriptHTML(g)+'<div id="pe-mount" class="pew"><div class="pe-empty">Loading Player Edge&hellip;</div></div></div>':(llPropsLockHTML(teamProps&&teamProps!=="loading"?teamProps:null,sp)+propsPanelHTML(teamProps));}
   else{const mp=writeupHTML(g.analysis);
-    body='<div class="panel">'+verdictBadgeHTML(g,sp)+threeIndicatorsHTML(g,sp)+modelVsMarketHTML(g,sp)+predictionReportHTML(g,sp)+((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div id="ga-impact" class="ga-impact"></div>':"")+gameScriptHTML(g)+whyChipsHTML(g)+insideTheModelHTML(g,sp)+
+    body='<div class="panel">'+llProjPanelHTML(g,sp)+verdictBadgeHTML(g,sp)+threeIndicatorsHTML(g,sp)+modelVsMarketHTML(g,sp)+predictionReportHTML(g,sp)+((sp==="nfl"||sp==="nhl"||sp==="nba"||sp==="wnba")?'<div id="ga-impact" class="ga-impact"></div>':"")+gameScriptHTML(g)+whyChipsHTML(g)+insideTheModelHTML(g,sp)+
     (WU_SPORTS[sp]?'<button class="pl-wu" onclick="setTeamTab(\'writeup\')"><span class="pl-wu-lg">'+llIcon("news")+'</span><span class="pl-wu-t"><em>The writeup</em><b>Form, stats and ranks, the market, and the case for each side</b></span><span class="pl-wu-go">&rsaquo;</span></button>'
       :'<details class="itm"><summary><span class="itm-n">¶</span><span class="itm-t">Full write-up</span><span class="itm-tag">Prose</span></summary><div class="itm-body wu">'+mp+'</div></details>')+
     teamFactorsHTML(g,sp)+
@@ -3219,7 +3220,7 @@ function ufcModelHTML(g,pickName,pickPct){
     return '<li><span class="ufm-dot '+(r.side==="a"?"h":"a")+'"></span>'+esc(r.text)+'</li>';}).join("");
   const deb=[g.home,g.away].filter(function(f,i){return (i===0?m.home:m.away)&&(i===0?m.home:m.away).debut;}).map(function(f){return esc(f.name);});
   body='<div class="ufm-rows">'+rows+'</div>'+
-    (rs?'<div class="ufm-sub">What moves the number</div><ul class="ufm-list">'+rs+'</ul>':"")+
+    (rs?'<div class="ufm-sub">What moves the number</div><ul class="ufm-list">'+rs+'</ul>':(llProjLocked(g)?llProjLockHTML(g).replace("Projected score &amp; total","What moves the number"):""))+
     (deb.length?'<div class="ufm-note">'+deb.join(" and ")+(deb.length>1?" are":" is")+' making a UFC debut \u2014 the model treats a debut as a small negative and has no fight data to scout.</div>':"")+
     '<div class="ufm-note">'+"Rates weight recent fights more, so they can differ from the career numbers in the tale of the tape. "+'UFC fights through '+esc(m.through||"the last card")+'.</div>';
   return '<div class="panel" style="margin-top:12px"><div class="el-lab">How the model read this</div>'+body+'</div>';
@@ -3349,7 +3350,7 @@ function soccerCardHTML(g){
   const tcol=(side,winSide)=>'<div class="soc-team'+(winSide?" win":"")+'"><img src="'+(side.logo||"")+'" onerror="this.style.visibility=\'hidden\'"><div class="nm">'+(side.name||"")+'</div>'+(side.record?'<div class="rec">'+side.record+'</div>':"")+'</div>';
   return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR.soccer||"#2f9e6f")+'">'+(g.league_label||"Soccer")+'</span><span class="tourn">'+(g.venue||"")+'</span><span class="status">'+mark+'</span></div>'+
     '<div class="soc-row">'+tcol(g.away,winAway)+'<div class="soc-mid"><div class="rs">'+midTop+'</div><div class="t'+(live?" live":"")+'">'+midBot+'</div></div>'+tcol(g.home,winHome)+'</div>'+
-    soccerBarHTML(g,false)+soccerCallHTML(g)+soccerProjHTML(g)+soccerEdgeLineHTML(g)+
+    soccerBarHTML(g,false)+soccerCallHTML(g)+(llProjLocked(g)?llProjLockHTML(g):soccerProjHTML(g))+soccerEdgeLineHTML(g)+
     shareRowHTML(soccerCardUrl(g),soccerShareText(g));
 }
 function soccerDrawEdge(g){var o=g.odds||{};if(o.ml_draw==null||o.ml_home==null||o.ml_away==null)return null;
@@ -4731,7 +4732,10 @@ function phSeg(k){_phSeg=k;_phSegSet=true;var segs=document.getElementById("ph-s
 function _phSegsHTML(){var d=_phLive[_phSport]||{},L=(d.live||[]).length,F=(d.final||[]).length,U=((_phData[_phSport]||{}).props||[]).length;
   var b=function(k,lab,n,cls){return '<button class="'+(_phSeg===k?"on ":"")+(cls||"")+'" onclick="phSeg(\''+k+'\')">'+lab+(n!=null?' <em>'+n+'</em>':'')+'</button>';};
   return '<div class="ph-segs" id="ph-segs">'+b("up","Upcoming",U)+b("live",(L?'<i class="ph-dot"></i>':'')+"Live",L,L?"lv":"")+b("final","Final",F)+'</div>';}
-function _phLiveRowHTML(x){var nm=String(x.stat||""),cur=x.cur,ln=Number(x.line),o=x.side==="OVER";
+function _phLiveRowHTML(x){if(x&&x.locked&&!x.result){var hs0=x.headshot?'<img class="ph-hs" src="'+_attr(x.headshot)+'" alt="" loading="lazy" onerror="this.remove()">':'';
+    return '<div class="ph-row ph-live"><div class="ph-main">'+hs0+'<div class="ph-pl">'+esc2(x.player)+'</div><div class="ph-st">'+esc2(String(x.stat||"").replace(/_/g," "))+' \u00b7 line '+x.line+' \u00b7 '+esc2(x.game||'')+'</div></div>'+
+      '<div class="ph-num"><span>Now</span><b>'+(x.cur!=null?x.cur:'\u2014')+'</b></div><div class="ph-num ph-lock" onclick="llOpenPro(\'props\')"><span>Model side</span><b>\u{1F512}</b><em>Pro</em></div></div>';}
+  var nm=String(x.stat||""),cur=x.cur,ln=Number(x.line),o=x.side==="OVER";
   var hs=x.headshot?'<img class="ph-hs" src="'+_attr(x.headshot)+'" alt="" loading="lazy" onerror="this.remove()">':'';
   var st,cls;
   if(x.result){cls=x.result==="win"?"s-hit":x.result==="loss"?"s-lost":"s-push";
@@ -4771,7 +4775,12 @@ function _phMatch(x){if(_phF.stat!=="all"&&String(x.stat)!==_phF.stat)return fal
   if(_phF.game!=="all"&&String(x.game)!==_phF.game)return false;
   if(_phF.q){var q=_phF.q.toLowerCase().trim();if(q&&(String(x.player)+" "+String(x.game)+" "+String(x.stat)).toLowerCase().indexOf(q)<0)return false;}
   return true;}
-function _phRowHTML(x){var nm=String(x.stat||"").replace(/_/g," "),sg=function(v){return (v>=0?'+':'')+v;};
+function _phRowLockedHTML(x){var nm=String(x.stat||"").replace(/_/g," "),f=x.form,hasP=x.proj!=null;
+  var form=f&&f.l5&&f.l5.n?'<div class="ph-fm"><span>'+(f.l5.n>=5?'L5':'Last '+f.l5.n)+' <b>'+f.l5.over+'/'+f.l5.n+'</b> over</span>'+(f.l10&&f.l10.n>f.l5.n?'<span>L10 <b>'+f.l10.over+'/'+f.l10.n+'</b></span>':'')+'<span>avg <b>'+f.all.avg+'</b> in '+f.all.n+' tracked</span></div>':'';
+  return '<div class="ph-row"><div class="ph-main"><div class="ph-pl">'+esc2(x.player)+'</div><div class="ph-st">'+esc2(nm)+' \u00b7 line '+x.line+' \u00b7 '+esc2(x.game||'')+(x.updated?' \u00b7 <span class="ph-up">updated '+_agoTxt(x.updated)+'</span>':'')+'</div>'+form+'</div>'+
+    '<div class="ph-num"><span>Over</span><b>'+fmtOdds(x.over)+'</b></div><div class="ph-num"><span>Under</span><b>'+fmtOdds(x.under)+'</b></div>'+
+    (hasP?'<div class="ph-num"><span>Proj</span><b>'+x.proj+'</b><em>free look</em></div>':'<div class="ph-num ph-lock" onclick="llOpenPro(\'props\')"><span>Model</span><b>\u{1F512}</b><em>Pro</em></div>')+'</div>';}
+function _phRowHTML(x){if(x&&x.locked)return _phRowLockedHTML(x);var nm=String(x.stat||"").replace(/_/g," "),sg=function(v){return (v>=0?'+':'')+v;};
   var diff=Math.round((Number(x.proj)-Number(x.line))*10)/10,fair=_phFair(x.p),f=x.form;
   var form=f&&f.l5&&f.l5.n?'<div class="ph-fm" title="What the player did in the games we tracked this stat, against today\u2019s line">'+
     '<span>'+(f.l5.n>=5?'L5':'Last '+f.l5.n)+' <b>'+f.l5.over+'/'+f.l5.n+'</b> over</span>'+(f.l10&&f.l10.n>f.l5.n?'<span>L10 <b>'+f.l10.over+'/'+f.l10.n+'</b></span>':'')+
@@ -4809,8 +4818,8 @@ function propsHubHTML(d){
     (recRows.length?'<div class="sx-row ph-rec sx-head"><span>Prop</span><span>Graded</span><span>Hit</span><span>Line moved our way</span></div>'+
       recRows.map(function(b){var c=cs[String(b.label).toLowerCase()];return '<div class="sx-row ph-rec"><span>'+esc2(b.label)+'</span><span>'+b.n.toLocaleString()+'</span><span class="'+(b.hit_pct>=52.4?'pos':'neg')+'">'+pct(b.hit_pct)+'</span><span>'+(c&&c.moved?pct(c.beat_pct)+'<em>'+c.moved+'</em>':'\u2014')+'</span></div>';}).join(""):'')+
     '<div class="sx-note">'+esc2(d.note||'')+' Hit rate needs 52.4% to profit at \u2212110. Closing-line tracking for props started Dec 6, 2026.</div></div>';
-  return '<div class="ph-wrap"><div class="cl-h">Player Props</div><div class="cl-lead">Today\u2019s priced props, ranked by the model\u2019s edge. Once a game tips, its props move to <b>Live</b> and follow ESPN\u2019s box score (the player\u2019s number, what he still needs, his pace), and they\u2019re graded the moment the game ends. For each prop: its projection, the side it prefers, the price and its probability. Lines and prices are the consensus of major US sportsbooks (via SportsGameOdds); the model\u2019s projection is recalculated each refresh, and \u201copened\u201d shows where a line started when it has moved.</div>'+
-    tabs+_phSegsHTML()+_phFiltersHTML(d)+'<div class="ph-list" id="ph-list">'+_phListHTML(d)+'</div>'+
+  return '<div class="ph-wrap"><div class="cl-h">Player Props</div><div class="cl-lead">'+((d.pro_locked&&llLocked())?'Today\u2019s priced props with lines, best prices and hit rates.':'Today\u2019s priced props, ranked by the model\u2019s edge.')+' Once a game tips, its props move to <b>Live</b> and follow ESPN\u2019s box score (the player\u2019s number, what he still needs, his pace), and they\u2019re graded the moment the game ends. For each prop: its projection, the side it prefers, the price and its probability. Lines and prices are the consensus of major US sportsbooks (via SportsGameOdds); the model\u2019s projection is recalculated each refresh, and \u201copened\u201d shows where a line started when it has moved.</div>'+
+    tabs+llPropsLockHTML(d,_phSport)+_phSegsHTML()+_phFiltersHTML(d)+'<div class="ph-list" id="ph-list">'+_phListHTML(d)+'</div>'+
     '<div class="sx-note">Proj = the model\u2019s projected stat. Gap = projection minus the line, in the stat\u2019s units; it is not an edge on its own. Model = the model\u2019s probability for its side (from the no-vig market price, tilted by the projection), the edge in points over the price, and the fair odds that probability implies. L5/L10 = how often the player went over today\u2019s line in the last games we tracked.</div></div>'+recHTML;}
 function openStatSheets(){view="statsheets";statSport=null;if(detailId)closeDetail();
   document.getElementById("home").classList.remove("show");
@@ -6297,7 +6306,7 @@ function renderTransparency(){
   h+=sec("What counts as a play","<p>The model rates every game. Only a few become <b>posted plays</b>, and those are what our betting record is built on:</p>"+
     li(["<b>A real price.</b> Spreads at \u2212110, moneylines only between \u2212150 and +200 \u2014 no heavy chalk, no lottery tickets.",
         "<b>A real edge at that price.</b> 2 to 15 points of win (or cover) probability above what the price implies. Bigger \u201Cedges\u201D are almost always a stale line, so we skip them.",
-        "<b>A card, not a list.</b> At most 10 game plays a day and 3 per sport (NFL 5, NHL 2), sports taken in turn by their best edge, and one big underdog a day (+10 or more on a spread, +150 or longer on a moneyline). No college spread plays on underdogs of 20+ points; college plays need 2.5+ points of edge.",
+        "<b>A card, not a list.</b> Game plays stop at 5 units of stake a day (props add at most 1u), at most 3 per sport (NFL 5, NHL 2), sports taken in turn by their best edge, and one big underdog a day (+10 or more on a spread, +150 or longer on a moneyline). No college spread plays on underdogs of 20+ points; college plays need 2.5+ points of edge.",
         "<b>Player props, only where they\u2019ve paid.</b> Up to 2 a day at a flat 0.5u, from prop markets that have made money as plays over the last 90 days (60+ graded, 3%+ return). They count in the record and void if the player sits.",
         "<b>The right market.</b> Spreads for football and basketball (in a game with a spread of 2.5 or less, the moneyline when it pays more for the same read); moneylines for MLB, NHL and UFC. Soccer has no value plays: its probabilities are the market\u2019s own no-vig 3-way price, which beat every goals model we tested over four seasons, so there\u2019s no honest edge to post. Tennis is paused until the model beats the closing line.",
         "<b>The number you can bet.</b> Spread plays lock the line on the board when they\u2019re posted, not the opener \u2014 if the line has moved, the play is graded at the moved number.",
@@ -6323,6 +6332,11 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"4.7", date:"2026-12-17", items:[
+    "Dec 17: a daily risk limit. Game plays stop at 5 units of stake a day, and the two prop plays add at most 1 more, so a day never risks more than about 6u. Dec 15\u201316 risked 10.5u between them.",
+    "Dec 17: free and Pro, drawn clearly. Free: every game\u2019s matchup, market line, injuries and the model\u2019s win %, the full projection on three \u201cfree look\u201d games per sport each day, prop lines, best prices and hit rates, one official play a day, and the full public record. Pro: the projected score, margin and total on every game, the spread pick and cover chance, the model\u2019s side and edge on every prop, Player Edge, and every official play the moment it posts.",
+    "Free looks are the day\u2019s most prominent games that carry no posted play, picked once each morning. If a play posts on one later, it locks like any other game. The first free look in each sport is also its free props game.",
+    "Checked, no change needed: plays already go out at the opening number. Over the last 30 days the posted spread matched the opener on 55% of spread plays and was within a tenth of a point of it on average."]},
   {v:"4.6", date:"2026-12-17", items:[
     "Dec 17: Today\u2019s Plays is now a card, not a list. In the 30 days before, 84 of 115 plays were college basketball spreads and every one of them was an underdog (41\u201343\u20131, \u22125.2u), with 25 plays on a single day. From today: at most 10 game plays a day and 3 per sport (NFL 5, NHL 2), sports taken in turn by their best edge, and one big underdog a day (+10 or more on a spread, +150 or longer on a moneyline).",
     "Dec 17: college basketball favorites can be plays again. They had been pulled to 50% on an early sample, which left every college play on the underdog. Over 1,000+ graded games, favorites with a 3\u20136 point gap to the line covered 58% (53 of 91), the same as underdogs (57%); favorites with a 6+ point gap covered 43% and are flagged, never played.",
@@ -7752,6 +7766,7 @@ function whyChipsHTML(g){
   if(isAtsSport(sport)&&g.ats_pick){var _s=atsShown(g);
     if(_s&&_s.k!=="open"){var _e=Math.round(((_s.cp||0)-0.5238)*1000)/10;
       chips.push('<span class="why-chip '+(_e>=2?"good":(_e<0?"warn":""))+'">'+(_e>=0?"+":"")+_e+'% cover edge</span>');}}
+  else if(typeof llLockedG==="function"&&llLockedG(g)&&!g.free_look){if(o&&(o.ml_home!=null||o.ml_away!=null))chips.push('<span class="why-chip" style="cursor:pointer" onclick="event.stopPropagation();llOpenPro(\'edge\')">\u{1F512} edge \u00b7 Pro</span>');}
   else{const mkt=o?(favHome?o.ml_home:o.ml_away):null,edge=mlPlayEdge(mp,mkt);
     if(edge!=null&&edge>0)chips.push('<span class="why-chip good">+'+edge+'% edge</span>');
     else if(edge!=null&&edge<0)chips.push('<span class="why-chip warn">'+edge+'% vs mkt</span>');}
@@ -8154,6 +8169,7 @@ function gameCardUrl(g,sp){
   var book=o?(favHome?o.ml_home_book:o.ml_away_book):null;
   var edge=null;
   if(mkt!=null){var mImp=mkt>0?100/(mkt+100):Math.abs(mkt)/(Math.abs(mkt)+100);edge=Math.round((modelProb-mImp)*1000)/10;}
+  if(typeof llLockedG==="function"&&llLockedG(g)&&!g.free_look)edge=null;   /* the edge is Pro */
   var pickName=favHome?((g.home&&(g.home.name||g.home.abbr))||"Home"):((g.away&&(g.away.name||g.away.abbr))||"Away");
   // model spread = the pick side laying the projected margin; market spread + its
   // best book from the oriented odds record.
@@ -8437,9 +8453,31 @@ window.llOpenPro=llOpenPro;
 function llLockBtn(src,label){return '<button class="pro-btn" onclick="event.stopPropagation();llOpenPro(\''+_attr(src||"")+'\')">'+(label||("Unlock with Pro · "+esc2(LLPRO.price||"$10/month")))+'</button>';}
 function llGateHTML(src,title,sub){return '<div class="pro-gate"><div class="pro-gate-k">\u{1F512} Line Logic Pro</div><div class="pro-gate-t">'+esc2(title)+'</div><div class="pro-gate-s">'+esc2(sub)+'</div>'+llLockBtn(src)+'</div>';}
 function llLockLineHTML(g){return '<div class="ats-line pro-lock-line" onclick="event.stopPropagation();llOpenPro(\'board\')"><span class="ats-k">Spread pick</span><b>\u{1F512} Pro</b><span class="ats-cp">side &amp; cover chance</span></div>';}
+function llProjLocked(g){return !!(g&&g.proj_locked&&llLocked());}
+function llProjLockHTML(g){return '<div class="proj-line proj-lock" onclick="event.stopPropagation();llOpenPro(\'proj\')">\u{1F512} Projected score &amp; total <b>Pro</b><span class="pl-note"> \u00b7 3 free looks a day</span></div>';}
+function llFreeLookBadge(g){return (g&&g.free_look&&llLocked())?'<span class="fl-badge" title="One of today\u2019s free looks: the full projection is open on this game">Free look</span>':'';}
+function llProjPanelHTML(g,sp){
+  if(g&&g.free_look&&llLocked())return '<div class="fl-note"><b>Free look.</b> The full projection is open on this game today. Pro opens it on every game, plus the spread pick and every official play.</div>';
+  if(!llProjLocked(g))return "";
+  setTimeout(function(){llFillLooks(sp,"fl-list");},0);
+  return '<div class="pro-gate proj-gate"><div class="pro-gate-k">\u{1F512} Line Logic Pro</div><div class="pro-gate-t">The projection is Pro on this game</div>'+
+    '<div class="pro-gate-s">The projected score, margin and total, the model\u2019s own lines and the reasons behind them, on every game. The win % above stays free.</div>'+
+    '<div class="fl-list" id="fl-list"></div>'+llLockBtn("proj")+'</div>';}
+async function llFillLooks(sp,id){var el=document.getElementById(id);if(!el)return;
+  var d;try{d=await getJSON("/api/pro/looks?sport="+encodeURIComponent(sp)+(typeof selected!=="undefined"&&typeof ymd==="function"?"&date="+ymd(selected):""));}catch(e){return;}
+  el=document.getElementById(id);if(!el||!d||!(d.looks||[]).length)return;
+  el.innerHTML='<span class="fl-k">Today\u2019s free looks:</span> '+d.looks.map(function(x){return '<a onclick="openGameFromPlay(\''+_attr(sp)+'\',\''+_attr(x.id)+'\')">'+esc2(x.label)+'</a>';}).join(" \u00b7 ");}
+function llPropsLockHTML(d,sp,what){if(!d||!d.pro_locked||!llLocked())return "";
+  var fg=d.featured_game?(' Today\u2019s free props game: '+(d.featured_id?'<a onclick="event.stopPropagation();openGameFromPlay(\''+_attr(sp)+'\',\''+_attr(d.featured_id)+'-p0\')">'+esc2(d.featured_game)+'</a>':esc2(d.featured_game))+'.'):'';
+  return '<div class="pro-gate props-gate"><div class="pro-gate-k">\u{1F512} Line Logic Pro</div>'+
+    '<div class="pro-gate-s">'+(what||'Lines, best prices and hit rates are free.')+' The model\u2019s projections, leans and edges on props are Pro, and so are the daily prop plays.'+fg+'</div>'+llLockBtn("props")+'</div>';}
+function _emOf(g){if(g&&g.exp_margin!=null&&!isNaN(g.exp_margin))return Number(g.exp_margin);
+  var p=g&&g.prob_home;if(p==null||!(p>0&&p<1))return 0;
+  var sp=g.sport||(typeof sport!=="undefined"?sport:"");   /* the win % stands in for the margin when it's Pro-only */
+  return Math.round(marginSigma(sp)*Math.log(p/(1-p))/1.702*10)/10;}
 function llRecLockHTML(g){return '<div class="pr-rec pro-rec" onclick="llOpenPro(\'game\')"><span class="pr-rec-lab">\u{1F512} Pro</span><span class="pr-rec-v">The model’s play on this game (or its pass) is for Pro members. It unlocks for everyone when the game ends.</span></div>';}
 function _llPosted(p){try{return new Date(p.posted_at).toLocaleString("en-US",{timeZone:"America/Chicago",weekday:"short",hour:"numeric",minute:"2-digit"})+" CT";}catch(e){return "";}}
-function _llKind(k){return k==="spread"?"Spread":k==="draw"?"Draw":k?"Moneyline":"";}
+function _llKind(k){return k==="spread"?"Spread":k==="draw"?"Draw":k==="prop"?"Player prop":k?"Moneyline":"";}
 function llPlayLockCardHTML(p){var lab=(typeof SPORT_LABEL!=="undefined"&&SPORT_LABEL[p.sport])||(p.sport||"").toUpperCase();
   return '<div class="pl-card pro-locked"><div class="pl-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[p.sport])||"#3f7fc4")+'">'+esc2(lab)+'</span>'+
     (p.kind?'<span class="pick-kind">'+_llKind(p.kind)+'</span>':'')+'<span class="pl-badge pro">\u{1F512} PRO</span></div>'+
@@ -8516,8 +8554,12 @@ function renderPro(){
       '<div class="pro-cta-note">Cancel anytime from your account. Secure checkout by Stripe.'+(authToken?'':' Already have an account? <a onclick="window._llAfterAuth=\'pro\';openAuth(\'login\')">Sign in</a>.')+'</div></div>';}
   var row=function(a,f,p){return '<tr><td>'+a+'</td><td class="c">'+(f===true?'✓':f||'\u2014')+'</td><td class="c pro">'+(p===true?'✓':p||'\u2014')+'</td></tr>';};
   var table='<table class="pro-table"><thead><tr><th></th><th class="c">Free</th><th class="c pro">Pro</th></tr></thead><tbody>'+
-    row('Every game’s projection: model line, score and win %',true,true)+
-    row('Live scores, live props tracker, injuries and news',true,true)+
+    row('Every game’s matchup, market line, injuries and the model’s win %',true,true)+
+    row('The full projection: score, margin, total, model lines and the reasons','3 free looks a day',true)+
+    row('Player props: lines, best prices and hit rates',true,true)+
+    row('Player props: projections, the model’s side and edge, Player Edge','1 free game a day',true)+
+    row('The daily prop plays (up to 2, from markets that have paid)','after the game',true)+
+    row('Live scores, injuries and news',true,true)+
     row('<b>One official play a day</b>, in full',true,true)+
     row('The full public record: every play, graded at its posted price',true,true)+
     row('<b>Every official play the moment it posts</b>: side, price, stake, playable-to number','after the game',true)+
@@ -8541,7 +8583,7 @@ function renderPro(){
   var top3='<div class="pro-top3"><div class="pro-top3-h">What Pro adds</div>'+
     '<div class="pro-t3"><b>Every official play the moment it posts</b><span>The side, the price, the stake and the number it\u2019s still playable to. Free visitors see it after the game.</span></div>'+
     '<div class="pro-t3"><b>Instant alerts when plays post</b><span>On your phone and in the Pro Discord channel, so you get the number before the line moves.</span></div>'+
-    '<div class="pro-t3"><b>Best Bets and every model verdict</b><span>Every game ranked, with its cover chance, plus the full writeup verdicts, Hot Pick and parlays.</span></div></div>';
+    '<div class="pro-t3"><b>The full projection on every game, and every prop edge</b><span>Projected score, margin and total, the spread pick and cover chance, Player Edge and the model\u2019s side on every prop. Free gets the win % and three free looks a day.</span></div></div>';
   var mine=have?'<div class="pro-mine"><div class="pro-mine-h">Your Pro</div><div class="pro-mine-g">'+
       '<button class="hq" onclick="openPlays()">'+llIcon('target')+'<span>Today\u2019s Plays</span></button>'+
       '<button class="hq" onclick="openPicks(\'best\')">'+llIcon('crown')+'<span>Best Bets</span></button>'+
@@ -10199,6 +10241,8 @@ function loadGameImpact(gid,sport,params){
   var dateq=(typeof selected!=="undefined"&&typeof ymd==="function")?("date="+ymd(selected)):"";
   var qs=[dateq,params].filter(Boolean).join("&");
   getJSON("/api/"+sport+"/venom/"+gid+(qs?("?"+qs):"")).then(function(d){
+    if(d&&d.pro_locked&&!(d.cards&&d.cards.length)&&llLocked()){var mI=document.getElementById(mountId);
+      if(mI)mI.innerHTML='<div class="ga-h">Impact players \u00b7 biggest edges</div><div class="proj-line proj-lock" onclick="llOpenPro(\'impact\')">\u{1F512} Player projections and prop edges <b>Pro</b></div>';return;}
     if(!d||d.error||!(d.cards&&d.cards.length))return;
     d._sport=sport; _peData[key]=d; renderGameImpact(mountId,d);
   }).catch(function(){});}
@@ -10210,6 +10254,8 @@ function loadPlayerEdge(gid,sport,params){
   var dateq=(typeof selected!=="undefined"&&typeof ymd==="function")?("date="+ymd(selected)):"";
   var qs=[dateq,params].filter(Boolean).join("&");
   getJSON("/api/"+sport+"/venom/"+gid+(qs?("?"+qs):"")).then(function(d){
+    if(d&&d.pro_locked&&!(d.cards&&d.cards.length)){var mL=document.getElementById("pe-mount");
+      if(mL)mL.innerHTML=llPropsLockHTML(d,sport,"Player Edge is Pro on this game: every player\u2019s projections, Logic Score and the edge on each prop. Lines and best prices are free on the board.")||'<div class="pe-empty">Player Edge is for Pro members.</div>';return;}
     if(!d||d.error||!(d.cards&&d.cards.length)){
       var m0=document.getElementById("pe-mount");
       if(m0)m0.innerHTML='<div class="pe-empty">Player Edge fills in once lineups / profiles are available.'+((d&&d.error)?(" ("+d.error+")"):"")+'</div>';return;}

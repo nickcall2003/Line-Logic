@@ -3267,3 +3267,16 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .pro-admin-chip{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;color:var(--muted)}
 .pro-admin-chip.warn{border-color:#ef6a5b;color:#ef6a5b}
 .pro-admin-m a{color:var(--gold,#c9a86a);margin-left:6px;font-size:12px}
+/* Free vs Pro split (Dec 17, 2026): projection locks, free looks, prop locks */
+.proj-line.proj-lock{cursor:pointer;color:var(--muted)}
+.proj-line.proj-lock b{color:var(--gold,#c9a86a);margin-left:4px}
+.fl-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#1a1408;background:var(--gold,#c9a86a)}
+.fl-note{border:1px solid rgba(201,168,106,.45);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.45;background:rgba(201,168,106,.08)}
+.fl-note b{color:var(--gold,#c9a86a)}
+.fl-list{font-size:13px;line-height:1.6}
+.fl-list .fl-k{color:var(--muted)}
+.fl-list a{color:var(--gold,#c9a86a);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.props-gate a{color:var(--gold,#c9a86a);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.proj-gate .pro-btn,.props-gate .pro-btn{align-self:flex-start}
+.ph-num.ph-lock{cursor:pointer}
+.ph-num.ph-lock b,.ph-num.ph-lock em{color:var(--gold,#c9a86a)}
