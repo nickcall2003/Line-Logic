@@ -1,7 +1,16 @@
 import asyncio, os, time, httpx
 from playwright.async_api import async_playwright
 S = "https://www.thelinelogic.com"; c = httpx.Client(timeout=90)
-gs = c.get(S + "/api/nba/games", params={"ll_view": "free"}).json(); gs = gs if isinstance(gs, list) else gs["games"]
+gs = []
+for _ in range(6):
+    try:
+        r = c.get(S + "/api/nba/games", params={"ll_view": "free"}).json()
+        gs = r if isinstance(r, list) else (r.get("games") or [])
+        if gs: break
+        print("retry:", str(r)[:200])
+    except Exception as e:
+        print("retry:", e)
+    time.sleep(10)
 lk = next((g["id"] for g in gs if g.get("proj_locked")), None)
 fl = next((g["id"] for g in gs if g.get("free_look")), None)
 print("nba:", len(gs), "locked", lk, "free look", fl)
