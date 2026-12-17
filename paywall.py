@@ -259,6 +259,7 @@ def is_free_ref(sport, ref) -> bool:
 # carry no value read and no posted play. The first free look of a sport is
 # also its featured props game (projections and Player Edge open there).
 FREE_LOOKS = 3
+_LOOKS_V = "#2"                                     # bump to re-choose a day's looks under new rules
 _LOOKS: dict = {"t": 0.0, "d": {}}
 _LOOKS_PATH = "/data/free_looks.json" if os.path.isdir("/data") else os.path.join(os.path.dirname(__file__), "free_looks.json")
 _POSTED: dict = {"t": 0.0, "refs": set()}
@@ -340,7 +341,20 @@ def _game_label(g) -> str:
 
 
 def _has_value_read(g) -> bool:
+    """A game the model disagrees with the market on: a posted or postable
+    play, a 3+ point gap to the spread, or 3+ points of win % against the
+    no-vig moneyline. Those are what Pro is for, so they are never free looks."""
     try:
+        o = g.get("odds") or {}
+        em, sh = g.get("exp_margin"), o.get("spread_home")
+        if isinstance(em, (int, float)) and isinstance(sh, (int, float)) and abs(em + sh) >= 3.0:
+            return True
+        ph, mh, ma = g.get("prob_home"), o.get("ml_home"), o.get("ml_away")
+        if all(isinstance(x, (int, float)) for x in (ph, mh, ma)) and mh and ma:
+            imp = lambda a: (100.0 / (a + 100.0)) if a > 0 else (abs(a) / (abs(a) + 100.0))
+            ih, ia = imp(mh), imp(ma)
+            if ih + ia > 0 and abs(ph - ih / (ih + ia)) >= 0.03:
+                return True
         for k in ("is_play", "posted", "best_bet", "play", "value_pick"):
             if g.get(k):
                 return True
@@ -365,7 +379,7 @@ def free_looks(sport, day, games=None) -> list:
     from `games` or the day's board, and kept for the day)."""
     sport, day = str(sport or ""), str(day or _ct_today())
     d = _looks_load()
-    got = (d.get(day) or {}).get(sport)
+    got = (d.get(day + _LOOKS_V) or {}).get(sport)
     if got:
         return got
     if games is None and time.time() - _LOOKS_MISS.get((sport, day), 0) < 600:
@@ -390,7 +404,7 @@ def free_looks(sport, day, games=None) -> list:
     cands.sort(key=lambda g: -float(g.get("prominence") or 0))
     pick = [{"id": str(g["id"]), "label": _game_label(g)} for g in cands[:FREE_LOOKS]]
     if pick:
-        _LOOKS["d"].setdefault(day, {})[sport] = pick
+        _LOOKS["d"].setdefault(day + _LOOKS_V, {})[sport] = pick
         _looks_save()
     else:
         _LOOKS_MISS[(sport, day)] = time.time()
