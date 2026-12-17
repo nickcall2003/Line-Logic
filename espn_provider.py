@@ -1136,6 +1136,20 @@ _LOG_NFL_CAT = {
 }
 
 
+# Normalized NFL stat label -> the one gamelog column (lowercased `names`) it means.
+_LOG_NFL_NAME = {
+    "passyds": "passingyards", "passingyards": "passingyards",
+    "rushyds": "rushingyards", "rushingyards": "rushingyards",
+    "recyds": "receivingyards", "receivingyards": "receivingyards",
+    "receptions": "receptions", "rec": "receptions",
+    "passingtouchdowns": "passingtouchdowns", "passingtds": "passingtouchdowns",
+    "rushingtouchdowns": "rushingtouchdowns", "rushingtds": "rushingtouchdowns",
+    "receivingtouchdowns": "receivingtouchdowns", "receivingtds": "receivingtouchdowns",
+    "interceptions": "interceptions", "completions": "completions",
+    "rushingattempts": "rushingattempts", "carries": "rushingattempts",
+}
+
+
 def _athlete_id_by_name(sport, name):
     """Find an ESPN athlete id from a display name via the search endpoint.
     WNBA subtitles frequently omit the league, so we also match on ESPN's league
@@ -1474,11 +1488,19 @@ def get_prop_history(sport, date, game_id, player_name, stat, line):
             if lab in cands or nm in cands:
                 col = i
                 break
+    nfl_cat = _LOG_NFL_CAT.get((stat or "").lower())
+    if sport == "nfl":
+        # NFL logs repeat YDS / TD / AVG per category, in the player's own order, so
+        # the first "yds" is passing for a QB and rushing for a back ("Rush Yds" read
+        # his passing yards). The full `names` are unique: use that column or none.
+        exact = _LOG_NFL_NAME.get(re.sub(r"[^a-z]", "", (stat or "").lower()))
+        if exact:
+            col = names.index(exact) if exact in names else None
+            nfl_cat = None               # the column already identifies the category
     games = []
     events = data.get("events") or {}
     seasontypes = data.get("seasonTypes") or []
     rows = []
-    nfl_cat = _LOG_NFL_CAT.get((stat or "").lower())
     for stp in seasontypes:
         for cat in stp.get("categories", []):
             # For NFL yards, only read events from the matching category
