@@ -11189,11 +11189,33 @@ def ats_calibration(days: int = 0):
                          "claimed_pct": round(100 * b["claim"] / b["n"], 1),
                          "units": round(b["cov"] * 0.909 - (b["n"] - b["cov"]), 2)}
                    for lab, b in bs.items()}
+    # By the SIZE of the line the model took (Dec 17): is a +20 underdog the
+    # same bet as a +3 one? Only reads that would be plays (gap >= 3 pts).
+    lb = [(0, 0.1, "pk"), (0.5, 3, "0.5-2.5"), (3, 5, "3-4.5"), (5, 7.5, "5-7"), (7.5, 10, "7.5-9.5"),
+          (10, 15, "10-14.5"), (15, 20, "15-19.5"), (20, 99, "20+")]
+    line_out = {}
+    for r in rows:
+        if r.result not in ("cover", "no") or r.open_spread is None:
+            continue
+        if abs(r.model_margin + r.open_spread) < 3:
+            continue
+        L = abs(float(r.open_spread))
+        fav = "home" if r.open_spread < 0 else ("away" if r.open_spread > 0 else None)
+        who = "pick'em" if fav is None else ("favorite" if r.pick_side == fav else "underdog")
+        lab3 = next((l for lo, hi, l in lb if lo <= L < hi), None)
+        if lab3 is None:
+            continue
+        b = line_out.setdefault(r.sport, {}).setdefault(who, {}).setdefault(lab3, {"n": 0, "cov": 0})
+        b["n"] += 1
+        b["cov"] += 1 if r.result == "cover" else 0
+    by_line = {sp: {who: {lab: {"n": b["n"], "cover_pct": round(100 * b["cov"] / b["n"], 1),
+                                 "units": round(b["cov"] * 0.909 - (b["n"] - b["cov"]), 2)}
+                          for lab, b in bs.items()} for who, bs in ws.items()} for sp, ws in line_out.items()}
     by_side = {sp: {who: {lab: {"n": b["n"], "cover_pct": round(100 * b["cov"] / b["n"], 1),
                                  "units": round(b["cov"] * 0.909 - (b["n"] - b["cov"]), 2)}
                           for lab, b in sorted(bs.items(), key=lambda kv: float(kv[0].split("-")[0].rstrip("+")))}
                     for who, bs in ws.items()} for sp, ws in side_out.items()}
-    return {"buckets": res, "by_side": by_side}
+    return {"buckets": res, "by_side": by_side, "by_line": by_line}
 
 
 @app.get("/api/clv")
