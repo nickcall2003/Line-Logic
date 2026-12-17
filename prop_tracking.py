@@ -390,6 +390,48 @@ def value_test(db, days=60, sport=None):
             "note": "Edge = calibrated probability minus the price's implied probability, in points."}
 
 
+def segments(db, days=60, sport=None):
+    """Props as POSTED plays, by sport+stat and edge band: the side
+    prop_value.evaluate picks at the FIRST priced sighting (open number and
+    open prices, no look-ahead), graded at that number and price. This is the
+    evidence that decides which prop markets may join Today's Plays."""
+    import prop_value as PV
+    since = dt.datetime.now() - dt.timedelta(days=days)
+    q = select(PropResult).where(PropResult.settled_date >= since, PropResult.actual.isnot(None),
+                                 PropResult.open_line.isnot(None), PropResult.open_over.isnot(None),
+                                 PropResult.open_under.isnot(None), PropResult.open_proj.isnot(None))
+    if sport:
+        q = q.where(PropResult.sport == sport)
+    rows = db.execute(q).scalars().all()
+
+    def dec(o):
+        return 1 + o / 100 if o > 0 else 1 + 100 / abs(o)
+    bands = [(-99, 0, "no edge"), (0, 3, "0-3"), (3, 6, "3-6"), (6, 10, "6-10"), (10, 99, "10+")]
+    acc = {}
+    for r in rows:
+        ev = PV.evaluate(r.open_proj, r.open_line, r.stat, r.open_over, r.open_under)
+        if not ev or float(r.actual) == float(r.open_line):
+            continue
+        side = ev["side"]
+        price = r.open_over if side == "OVER" else r.open_under
+        win = (float(r.actual) > float(r.open_line)) == (side == "OVER")
+        lab = next((l for lo, hi, l in bands if lo <= ev["edge_pp"] < hi), "10+")
+        key = f"{r.sport}|{_stat_label(r.stat)}"
+        for k in (key, f"{r.sport}|all", "all|all"):
+            for b in (lab, "all"):
+                d = acc.setdefault(k, {}).setdefault(b, {"n": 0, "w": 0, "units": 0.0})
+                d["n"] += 1
+                d["w"] += 1 if win else 0
+                d["units"] += (dec(price) - 1) if win else -1.0
+    out = {}
+    for k, bs in acc.items():
+        out[k] = {b: {"n": d["n"], "win_pct": round(100 * d["w"] / d["n"], 1),
+                      "units": round(d["units"], 1), "roi_pct": round(100 * d["units"] / d["n"], 1)}
+                  for b, d in bs.items()}
+    return {"days": days, "segments": out,
+            "how": "Side = prop_value.evaluate at the first priced sighting; graded at that number and price."}
+
+
 # ---------- props against the closing line ----------
 PROP_CLV_MIN_N = 120     # props whose number moved, before a verdict
 

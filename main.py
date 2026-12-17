@@ -10553,6 +10553,17 @@ def props_record(sport: str | None = None, days: int = 30):
         return {"error": str(e)[:200], "graded": 0}
 
 
+@app.get("/api/props/segments")
+def props_segments(days: int = 60, sport: str | None = None):
+    """Which prop markets have made money as posted plays (sport+stat x edge)."""
+    try:
+        import prop_tracking as PT
+        with SessionLocal() as db:
+            return PT.segments(db, max(7, min(int(days), 180)), sport)
+    except Exception as e:
+        return {"error": str(e)[:200]}
+
+
 @app.get("/api/props/value-test")
 def props_value_test(days: int = 60, sport: str = ""):
     """Graded props re-priced at both sides: win % and ROI by edge band."""
