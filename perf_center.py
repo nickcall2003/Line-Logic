@@ -96,11 +96,11 @@ def build(db, posted_result, posted_clv, play_units, is_push):
                 cn = None
             if cn is not None and pp.line is not None:
                 clv = round(float(pp.line) - cn, 1)
-        else:
+        elif pp.kind != "prop":
             pc = _nv_close(snaps.get((pp.sport, str(pp.ref))), pp.side)
             if pc is not None:
                 clv = round(100.0 * (pc * _dec(pp.price) - 1.0), 1)
-        rows.append(["P", pp.sport, "sp" if pp.kind == "spread" else "ml", _d(pp.play_date),
+        rows.append(["P", pp.sport, "sp" if pp.kind == "spread" else ("pr" if pp.kind == "prop" else "ml"), _d(pp.play_date),
                      int(pp.price), float(pp.stake_u), {"win": "W", "loss": "L"}.get(res, "P"),
                      round(u, 2), (None if beat is None else int(bool(beat))), clv,
                      round(float(pp.edge_pct), 1) if pp.edge_pct is not None else None,
@@ -285,7 +285,7 @@ def health(data, days=HEALTH_DAYS):
                 flags.append(f"average no-vig CLV {clv}% on {g['cn']}")
             if mk != "ml" and clv < HEALTH_SP_CLV_MIN:
                 flags.append(f"lines moved {clv} pts against on average ({g['cn']})")
-        out.append({"group": pops.get(pop, pop), "sport": sp, "market": {"sp": "spread", "ml": "moneyline"}.get(mk, mk),
+        out.append({"group": pops.get(pop, pop), "sport": sp, "market": {"sp": "spread", "ml": "moneyline", "pr": "player prop"}.get(mk, mk),
                     "n": g["n"], "record": f"{g['w']}-{g['l']}", "units": round(g["u"], 2),
                     "beat_close_pct": beat, "beat_n": g["bn"],
                     "avg_clv": clv, "clv_unit": "%" if mk == "ml" else "pts", "clv_n": g["cn"],

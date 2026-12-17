@@ -213,7 +213,7 @@ def free_plays() -> dict:
         from models import PostedPlay
         with SessionLocal() as db:
             rows = db.query(PostedPlay.id, PostedPlay.play_date, PostedPlay.posted_at, PostedPlay.edge_pct,
-                            PostedPlay.sport, PostedPlay.ref).all()
+                            PostedPlay.sport, PostedPlay.ref).filter(PostedPlay.kind != "prop").all()
         alive = {r[0] for r in rows}
         best: dict = {}
         for pid, day, at, edge, sp, ref in rows:
@@ -281,6 +281,8 @@ def _iso_dt(s):
 def game_final(sport, ref, status=None, start=None, hours=6.0) -> bool:
     """True once a game is over. Status words first, then the live engine,
     then (for sports the live engine doesn't watch) a long-past start time."""
+    import re as _re
+    ref = _re.sub(r"-p\d+$", "", str(ref or ""))      # a prop play's ref: '<game>-p<id>'
     if done_status(status):
         return True
     st = _live_state(sport, ref)
@@ -315,7 +317,7 @@ def _play_open(p: dict, free_ids=None, key="id") -> bool:
         return True
     if p.get(key) in (free_ids if free_ids is not None else free_play_ids()):
         return True
-    return game_final(p.get("sport"), p.get("ref"), p.get("status"))
+    return game_final(p.get("sport"), p.get("game_ref") or p.get("ref"), p.get("status"))
 
 
 def redact_plays(plays: list, request: Request | None = None, key="id", locked=None) -> list:

@@ -4604,12 +4604,18 @@ ATS_MAX_EDGE = {"nba": 14.0, "wnba": 8.0, "nfl": 7.0, "ncaab": 9.0,
 # were the model on the market FAVORITE; 69 of 72 winning historical big gaps
 # had the model on the underdog — so a big gap on the favorite is flagged.
 ATS_GAP_CURVE = {"nba": (5.0, 6.0, 0.10)}     # (no-edge gap, ramp width, max lift)
-ATS_FAV_SUSPECT = {}
+# Model on the market FAVORITE with a big gap: flagged, never a play. College
+# hoops (Dec 17, 2026, /api/ats/calibration): favorites with a 6-12 pt gap covered
+# 21 of 49 (43%), while favorites with a 3-6 pt gap covered 53 of 91 (58%), the
+# same rate as underdogs at 3-6 (102 of 179, 57%).
+ATS_FAV_SUSPECT = {"ncaab": 6.0}
 # Model on the market FAVORITE: no measured edge, so the cover % is pulled to 50%
 # (no play, no warning). NBA: 69 of 72 winning big gaps over three seasons were
-# the model on the underdog. College hoops this season, 3-9 pt gaps: model on the
-# underdog 74-48 (61%), on the favorite 36-34 (51%).
-ATS_FAV_DAMP = {"nba": 0.0, "ncaab": 0.0}
+# the model on the underdog. College hoops used to be damped the same way (Dec 6
+# sample: favorites 36-34 at 3-9 pts), which made EVERY college play an underdog;
+# with 1,000+ graded games the favorite side holds up below a 6 pt gap, so from
+# Dec 17 college favorites are calibrated like underdogs (big gaps flagged above).
+ATS_FAV_DAMP = {"nba": 0.0}
 
 
 def _ats_fav_damp(sport, side, line_home, cp):
@@ -4943,6 +4949,42 @@ PLAY_EXCLUDE = {"tennis"}    # wagers paused: the model hasn't beaten the close
 SOCCER_DRAW_MIN_EDGE = 4.0
 SOCCER_DRAW_MAX_ODDS = 330
 
+# ---- Today's Plays: the daily card (Dec 17, 2026) ---------------------------
+# The card had become one bet repeated: 84 of 115 plays in 30 days were college
+# basketball spreads and every one was an underdog (41-43-1, -5.2u), with 25
+# plays on a single day. Value is still the entry ticket (_is_value_play); the
+# card then keeps a mix: a cap per sport, one big underdog a day, a day total,
+# sports taken in turn by their best edge, and player props from proven markets.
+CARD_MAX_PLAYS = 10                      # game plays (spreads + moneylines) a day
+CARD_SPORT_MAX = {"ncaab": 3, "nfl": 5, "nhl": 2}
+CARD_SPORT_MAX_DEFAULT = 3
+# A "big underdog": a spread dog getting 10+ points, or a moneyline at +150 or
+# longer. At most one a day (spread dogs of 15+ went 11-14, -4.0u, Dec 5-16).
+CARD_BIG_DOG_LINE = 10.0
+CARD_BIG_DOG_PRICE = 150
+CARD_BIG_DOG_MAX = 1
+# No spread plays on underdogs past these numbers. College hoops dogs of 20+ have
+# covered 69 of 133 games all season (51.9%), under the 52.4% it takes at -110.
+SPREAD_DOG_MAX = {"ncaab": 19.5, "nba": 14.5, "wnba": 14.5, "nfl": 14.5, "ncaaf": 21.5}
+# Spread plays need this edge (cover % minus 52.4%). College hoops plays at
+# 2.0-2.5 went 24-25 at the posted number; the card takes fewer, firmer reads.
+SPREAD_MIN_EDGE = {"ncaab": 2.5}
+# Pick'em moneylines: in a game whose spread is 2.5 or less, the model's side
+# goes out on the moneyline when that pays more at the same read.
+PICKEM_MAX_LINE = 2.5
+PICKEM_ODDS = (-150, 150)
+# Player props join the card only from markets that have made money as
+# posted-style plays (evaluate's side at its price, graded props of the last 90
+# days): at least PROP_SEG_MIN_N with a positive edge, ROI of PROP_SEG_MIN_ROI%+.
+CARD_PROPS_MAX = 2
+PROP_STAKE_U = 0.5
+PROP_MIN_EDGE = 1.5
+PROP_MAX_EDGE = 12.0
+PROP_ODDS = (-140, 125)
+PROP_SEG_MIN_N = 60
+PROP_SEG_MIN_ROI = 3.0
+PROP_SPORTS = ("nba", "nfl", "wnba", "mlb")
+
 
 def _is_value_play(p):
     try:
@@ -4964,6 +5006,12 @@ def _is_value_play(p):
             return False                     # UFC: fighter-model reads only, 3+ pts
         if not (PLAY_MIN_EDGE <= float(e) <= PLAY_MAX_EDGE):
             return False
+        if p.get("kind") == "spread":
+            if float(e) < SPREAD_MIN_EDGE.get(p.get("sport"), PLAY_MIN_EDGE):
+                return False
+            ln = (p.get("ats") or {}).get("line")
+            if ln is not None and float(ln) > SPREAD_DOG_MAX.get(p.get("sport"), 99):
+                return False                 # a dog this big hasn't paid: never a play
         if mo < 0 and mo < PLAY_ODDS_RANGE[0]:
             return False
         if mo > 0 and mo > PLAY_ODDS_RANGE[1]:
@@ -5005,6 +5053,284 @@ def _play_caution(p):
         return clv_board.caution(SessionLocal, sp, "moneyline", p.get("edge_pct"))
     except Exception:
         return None
+
+
+def _card_big_dog(p):
+    """A spread underdog getting CARD_BIG_DOG_LINE+ points, or a moneyline at
+    +CARD_BIG_DOG_PRICE or longer."""
+    try:
+        if p.get("kind") == "spread":
+            ln = (p.get("ats") or {}).get("line")
+            return ln is not None and float(ln) >= CARD_BIG_DOG_LINE
+        if p.get("kind") in ("moneyline", None):
+            mo = p.get("market_odds")
+            return mo is not None and float(mo) >= CARD_BIG_DOG_PRICE
+    except Exception:
+        pass
+    return False
+
+
+def _card_row_big_dog(r):
+    """_card_big_dog for a PostedPlay row."""
+    try:
+        if r.kind == "spread":
+            return r.line is not None and float(r.line) >= CARD_BIG_DOG_LINE
+        if r.kind == "moneyline":
+            return r.price is not None and float(r.price) >= CARD_BIG_DOG_PRICE
+    except Exception:
+        pass
+    return False
+
+
+def _pickem_ml(p, snaps=None, force=False):
+    """Pick'em moneyline: in a game with a spread of PICKEM_MAX_LINE or less,
+    play the model's side on the moneyline when it pays more than the spread at
+    the same read. The model's edge over the market at the spread (cover % - 50%)
+    carries over to the no-vig moneyline, since near pick'em the two bets differ
+    only by the few results inside the number. force=True converts regardless
+    (the game was already posted on the moneyline). In place; True if converted."""
+    try:
+        if p.get("kind") != "spread" or p.get("sport") not in ATS_SPORTS:
+            return False
+        ap = p.get("ats") or {}
+        ln, side, cp = ap.get("line"), ap.get("side"), p.get("prob")
+        if ln is None or side not in ("home", "away") or cp is None:
+            return False
+        if abs(float(ln)) > PICKEM_MAX_LINE and not force:
+            return False
+        sn = (snaps or {}).get((p["sport"], str(p.get("id"))))
+        if sn is None:
+            from models import OddsSnapshot
+            with SessionLocal() as db:
+                sn = db.query(OddsSnapshot).filter_by(sport=p["sport"], ref=str(p.get("id"))).first()
+        if sn is None:
+            return False
+        mine = sn.ml_home_last if side == "home" else sn.ml_away_last
+        other = sn.ml_away_last if side == "home" else sn.ml_home_last
+        if mine is None or other is None:
+            return False
+        from clv import american_to_prob
+        im, io = american_to_prob(mine), american_to_prob(other)
+        if not im or not io:
+            return False
+        nv = im / (im + io)
+        pw = max(0.02, min(0.98, nv + (float(cp) - 0.5)))
+        dec = 1 + (mine / 100.0 if mine > 0 else 100.0 / abs(mine))
+        ev_ml, ev_sp = pw * dec - 1, float(cp) * (1 + 100 / 110.0) - 1
+        edge = (pw - im) * 100
+        if not force:
+            if not (PICKEM_ODDS[0] <= mine <= PICKEM_ODDS[1]):
+                return False
+            if edge < PLAY_MIN_EDGE or ev_ml < ev_sp + 0.005:
+                return False
+        team = ap.get("team") or ""
+        p.update({"kind": "moneyline", "pick": f"{team} to win", "pick_side": side,
+                  "prob": round(pw, 3), "cal_prob": round(pw, 3), "market_odds": int(mine),
+                  "edge_pct": round(edge, 1), "pickem_ml": True,
+                  "fair_odds": (-round(100 * pw / (1 - pw)) if pw >= 0.5 else round(100 * (1 - pw) / pw))})
+        p.setdefault("ctx", {})
+        if isinstance(p["ctx"], dict):
+            p["ctx"]["pick_side"] = side
+        return True
+    except Exception as e:
+        print(f"[card] pickem {p.get('sport')}/{p.get('id')}: {e}")
+        return False
+
+
+def _card_pregame(p, now=None, day=None):
+    if str(p.get("status") or "").lower() not in ("", "scheduled", "pre", "pregame", "upcoming", "ns"):
+        return False
+    return _play_pregame_ok(p, now or dt.datetime.utcnow(), day if isinstance(day, dt.date) else None)
+
+
+def _card_select(plays, target):
+    """Today's Plays as a card, not a list: of the value plays (is_play from
+    _is_value_play), keep what's already posted, then fill the day's open slots
+    sport by sport in turn (each sport's best edge first) under CARD_SPORT_MAX,
+    CARD_BIG_DOG_MAX and CARD_MAX_PLAYS. A value play left off says why
+    (card_note). Posted plays are never touched."""
+    try:
+        from models import PostedPlay
+        d0 = dt.datetime.combine(target, dt.time.min)
+        with SessionLocal() as db:
+            rows = [r for r in db.query(PostedPlay).filter(PostedPlay.play_date == d0).all()
+                    if r.kind not in ("draw", "prop")]
+    except Exception as e:
+        print(f"[card] posted read failed: {e}")
+        rows = []
+    posted = {(r.sport, str(r.ref)) for r in rows}
+    n_total = len(rows)
+    by_sport = {}
+    for r in rows:
+        by_sport[r.sport] = by_sport.get(r.sport, 0) + 1
+    big = sum(1 for r in rows if _card_row_big_dog(r))
+    now = dt.datetime.utcnow()
+    pool = {}
+    for p in plays:
+        if not p.get("is_play"):
+            continue
+        if (p.get("sport"), str(p.get("id"))) in posted:
+            continue                              # already on the card
+        if p.get("kind") == "draw" or not _card_pregame(p, now, target):
+            p["is_play"] = False
+            continue
+        p["is_play"] = False                      # until it wins a slot
+        pool.setdefault(p["sport"], []).append(p)
+    for lst in pool.values():
+        lst.sort(key=lambda q: -float(q.get("edge_pct") or 0))
+    order = sorted(pool, key=lambda sp: -float(pool[sp][0].get("edge_pct") or 0))
+    took = True
+    while took and n_total < CARD_MAX_PLAYS:
+        took = False
+        for sp in order:
+            if n_total >= CARD_MAX_PLAYS:
+                break
+            if by_sport.get(sp, 0) >= CARD_SPORT_MAX.get(sp, CARD_SPORT_MAX_DEFAULT):
+                continue
+            lst = pool[sp]
+            while lst:
+                q = lst.pop(0)
+                if _card_big_dog(q) and big >= CARD_BIG_DOG_MAX:
+                    q["card_note"] = "Today's one big-underdog slot is taken"
+                    continue
+                q["is_play"] = True
+                n_total += 1
+                by_sport[sp] = by_sport.get(sp, 0) + 1
+                big += 1 if _card_big_dog(q) else 0
+                took = True
+                break
+    for sp, lst in pool.items():
+        for q in lst:
+            if q.get("card_note"):
+                continue
+            if by_sport.get(sp, 0) >= CARD_SPORT_MAX.get(sp, CARD_SPORT_MAX_DEFAULT):
+                q["card_note"] = f"Today's {str(sp).upper()} slots are full"
+            elif n_total >= CARD_MAX_PLAYS:
+                q["card_note"] = "Today's card is full"
+    return plays
+
+
+_PROP_SEG = {"t": 0.0, "ok": {}, "all": {}}
+
+
+def _prop_segments(max_age=6 * 3600):
+    """{(sport, stat label): {...}} for prop markets proven as plays: the side
+    prop_value.evaluate picks, priced at the stored line and prices, graded
+    props of the last 90 days with a positive edge. Cached 6 hours."""
+    if time.time() - _PROP_SEG["t"] < max_age:
+        return _PROP_SEG["ok"]
+    ok, every = {}, {}
+    try:
+        import prop_value as PV
+        import prop_tracking as PT
+        from models import PropResult
+        since = dt.datetime.now() - dt.timedelta(days=90)
+        with SessionLocal() as db:
+            rows = (db.query(PropResult.sport, PropResult.stat, PropResult.line, PropResult.projection,
+                             PropResult.lean, PropResult.actual, PropResult.odds, PropResult.other_odds)
+                    .filter(PropResult.settled_date >= since, PropResult.actual.isnot(None),
+                            PropResult.odds.isnot(None), PropResult.other_odds.isnot(None)).all())
+        acc = {}
+        for sp, stat, line, proj, lean, act, odds, oth in rows:
+            if line is None or proj is None or float(act) == float(line):
+                continue
+            ov, un = (odds, oth) if lean == "OVER" else (oth, odds)
+            ev = PV.evaluate(proj, line, stat, ov, un)
+            if not ev or ev["edge_pp"] <= 0:
+                continue
+            price = ov if ev["side"] == "OVER" else un
+            win = (float(act) > float(line)) == (ev["side"] == "OVER")
+            d = acc.setdefault((sp, PT._stat_label(stat)), {"n": 0, "w": 0, "u": 0.0})
+            d["n"] += 1
+            d["w"] += 1 if win else 0
+            d["u"] += ((price / 100.0 if price > 0 else 100.0 / abs(price)) if win else -1.0)
+        for k, d in acc.items():
+            row = {"n": d["n"], "win_pct": round(100 * d["w"] / d["n"], 1),
+                   "roi_pct": round(100 * d["u"] / d["n"], 1)}
+            every[k] = row
+            if d["n"] >= PROP_SEG_MIN_N and row["roi_pct"] >= PROP_SEG_MIN_ROI:
+                ok[k] = row
+    except Exception as e:
+        print(f"[card] prop segments failed: {e}")
+    _PROP_SEG.update(t=time.time(), ok=ok, all=every)
+    return ok
+
+
+def _prop_card(target, room):
+    """Up to `room` prop plays for the day: today's priced props, pregame, in a
+    proven market (_prop_segments), edge PROP_MIN_EDGE-PROP_MAX_EDGE at a price
+    inside PROP_ODDS; one per game and per player, biggest edge first."""
+    if room <= 0:
+        return []
+    segs = _prop_segments()
+    if not segs:
+        return []
+    out = []
+    try:
+        import prop_value as PV
+        import prop_tracking as PT
+        from models import PropResult, PostedPlay
+        d0 = dt.datetime.combine(target, dt.time.min)
+        cands = []
+        now = dt.datetime.utcnow()
+        with SessionLocal() as db:
+            taken = db.query(PostedPlay.ref, PostedPlay.pick).filter(PostedPlay.play_date == d0,
+                                                                     PostedPlay.kind == "prop").all()
+            games_used = {str(r[0]).rsplit("-p", 1)[0] for r in taken}
+            players_used = {str(r[1]).split(" Over ")[0].split(" Under ")[0].strip().lower() for r in taken}
+            for sp in sorted({k[0] for k in segs}):
+                if sp not in PROP_SPORTS:
+                    continue
+                games = {}
+                try:
+                    for g in _board_games(sp, target) or []:
+                        if _card_pregame(g, now, target):
+                            games[str(g.get("id"))] = g
+                except Exception as e:
+                    print(f"[card] prop games {sp}: {e}")
+                if not games:
+                    continue
+                rows = (db.query(PropResult).filter(PropResult.sport == sp, PropResult.actual.is_(None),
+                                                    PropResult.game_ref.in_(list(games))).all())
+                for r in rows:
+                    lab = PT._stat_label(r.stat)
+                    if (sp, lab) not in segs or r.line is None or r.projection is None:
+                        continue
+                    ov = r.odds if r.lean == "OVER" else r.other_odds
+                    un = r.other_odds if r.lean == "OVER" else r.odds
+                    if ov is None or un is None:
+                        continue
+                    if r.close_at is not None and (dt.datetime.now() - r.close_at) > dt.timedelta(hours=8):
+                        continue                  # a stale quote isn't a number you can bet
+                    ev = PV.evaluate(r.projection, r.line, r.stat, ov, un)
+                    if not ev or ev.get("suspect"):
+                        continue
+                    e = float(ev["edge_pp"])
+                    price = ov if ev["side"] == "OVER" else un
+                    if not (PROP_MIN_EDGE <= e <= PROP_MAX_EDGE) or not (PROP_ODDS[0] <= price <= PROP_ODDS[1]):
+                        continue
+                    g = games[str(r.game_ref)]
+                    cands.append((e, r, ev, price, g, lab))
+        cands.sort(key=lambda c: -c[0])
+        for e, r, ev, price, g, lab in cands:
+            if len(out) >= room:
+                break
+            gref = str(r.game_ref)
+            if gref in games_used or r.player.strip().lower() in players_used:
+                continue
+            games_used.add(gref)
+            players_used.add(r.player.strip().lower())
+            side = "over" if ev["side"] == "OVER" else "under"
+            a, h = (g.get("away") or {}).get("name", ""), (g.get("home") or {}).get("name", "")
+            out.append({"sport": r.sport, "id": f"{gref}-p{r.id}", "kind": "prop", "side": side,
+                        "pick": f"{r.player} {'Over' if side == 'over' else 'Under'} {float(r.line):g} {lab}",
+                        "match": f"{a} @ {h}", "event_time": g.get("event_time"), "status": g.get("status"),
+                        "tournament": lab, "market_odds": int(price), "prob": float(ev["p"]),
+                        "cal_prob": float(ev["p"]), "edge_pct": round(e, 1), "prop_line": float(r.line),
+                        "proj": round(float(r.projection), 1), "game_ref": gref, "is_play": True})
+    except Exception as e:
+        print(f"[card] props failed: {e}")
+    return out
 
 
 def _play_stake_units(prob, odds, max_u=3.0):
@@ -5157,7 +5483,7 @@ def _post_plays(target, plays):
         new = []
         with SessionLocal() as db:
             for p in plays:
-                kind = p.get("kind") if p.get("kind") in ("spread", "draw") else "moneyline"
+                kind = p.get("kind") if p.get("kind") in ("spread", "draw", "prop") else "moneyline"
                 ref = str(p.get("id"))
                 # Never post once the game has started: the odds feed shows LIVE
                 # lines after kickoff, and a play locked at a live number is not
@@ -5168,8 +5494,26 @@ def _post_plays(target, plays):
                     continue
                 if db.query(PostedPlay.id).filter_by(sport=p["sport"], ref=ref, kind=kind).first():
                     continue
+                if kind in ("spread", "moneyline") and db.query(PostedPlay.id).filter(
+                        PostedPlay.sport == p["sport"], PostedPlay.ref == ref,
+                        PostedPlay.kind.in_(("spread", "moneyline"))).first():
+                    continue                     # one play per game: its spread OR its moneyline
                 price = p.get("market_odds")
                 if price is None:
+                    continue
+                if kind == "prop":
+                    prob = float(p.get("prob") or 0)
+                    db.add(PostedPlay(
+                        play_date=day, sport=p["sport"], ref=ref, kind="prop", side=p.get("side"),
+                        pick=str(p.get("pick") or "")[:160], match=(p.get("match") or "")[:200],
+                        event_time=p.get("event_time"), league=(p.get("tournament") or None),
+                        price=int(round(float(price))), line=p.get("prop_line"), prob=prob,
+                        edge_pct=float(p.get("edge_pct") or 0), stake_u=PROP_STAKE_U, posted_at=now,
+                        buy_line=None, buy_price=None, model_line=p.get("proj"), caution=None))
+                    p["_stake_u"] = PROP_STAKE_U
+                    p["_buy_to"] = None
+                    p["_caution"] = None
+                    new.append(p)
                     continue
                 ap = p.get("ats") or {}
                 prob = float(p.get("cal_prob") or p.get("prob") or 0)
@@ -5306,9 +5650,40 @@ def _pp_side(db, pp, names=None):
     return pp.side
 
 
+def _game_ref(pp):
+    """The game a posted play belongs to (a prop's ref is '<game>-p<id>')."""
+    ref = str(getattr(pp, "ref", None) if not isinstance(pp, dict) else pp.get("ref"))
+    kind = getattr(pp, "kind", None) if not isinstance(pp, dict) else pp.get("kind")
+    return ref.rsplit("-p", 1)[0] if kind == "prop" else ref
+
+
+def _prop_row(db, pp):
+    """The PropResult row behind a posted prop play (ref '<game>-p<id>')."""
+    try:
+        from models import PropResult
+        return db.get(PropResult, int(str(pp.ref).rsplit("-p", 1)[1]))
+    except Exception:
+        return None
+
+
 def _posted_result(db, pp):
     """'win'/'loss'/'push'/None for a posted play, graded at what was posted."""
     from models import ATSResult, PickResult
+    if pp.kind == "prop":
+        r = _prop_row(db, pp)
+        if r is None or pp.line is None:
+            return None
+        if r.actual is None:
+            # no stat line once the game is long over = the player didn't play:
+            # books void the bet, so it's a push (no action)
+            t0 = r.close_at or pp.posted_at
+            if t0 and dt.datetime.now() - t0 > dt.timedelta(hours=30):
+                return "push"
+            return None
+        a = float(r.actual)
+        if a == float(pp.line):
+            return "push"
+        return "win" if (a > float(pp.line)) == (pp.side == "over") else "loss"
     if pp.kind == "spread" and pp.sport == "tennis":
         from models import TennisLine
         t = db.query(TennisLine).filter_by(ref=pp.ref, market="spread").first()
@@ -5342,6 +5717,23 @@ def _posted_clv(db, pp):
     """Did the posted price/line beat the closing (last pre-game) number?
     Returns (close_str, beat: True/False/None)."""
     from models import OddsSnapshot
+    if pp.kind == "prop":
+        r = _prop_row(db, pp)
+        if r is None or r.line is None or pp.line is None:
+            return None, None
+        cl = float(r.line)
+        txt = f"{'o' if pp.side == 'over' else 'u'}{cl:g}"
+        if cl != float(pp.line):
+            # over: a higher closing number means we got the better one
+            return txt, (cl > float(pp.line)) == (pp.side == "over")
+        mine = r.odds if (r.lean or "").upper() == (pp.side or "").upper() else r.other_odds
+        if mine is None:
+            return txt, None
+        from clv import american_to_prob
+        a, b = american_to_prob(pp.price), american_to_prob(mine)
+        if a is None or b is None or a == b:
+            return txt, None
+        return f"{txt} {'+' if mine > 0 else ''}{mine}", a < b
     if pp.sport == "tennis" and pp.kind == "spread":
         from models import TennisLine
         t = db.query(TennisLine).filter_by(ref=pp.ref, market="spread").first()
@@ -7412,13 +7804,16 @@ def _posted_ledger(max_age=90):
                     cn = _num_or_none(cl)
                     if cn is not None and pp.line is not None:
                         clv = round(float(pp.line) - cn, 1)
+                elif pp.kind == "prop":
+                    imp = _pc._imp(pp.price)
+                    sn = None
                 else:
                     imp = _pc._imp(pp.price)
                     nv = _pc._nv_close(sn, pp.side)
                     if nv is not None:
                         clv = round(100.0 * (nv * _pc._dec(pp.price) - 1.0), 1)
                 has_wu = False
-                if _WU is not None and pp.sport in getattr(_WU, "LEAGUE", {}):
+                if _WU is not None and pp.kind != "prop" and pp.sport in getattr(_WU, "LEAGUE", {}):
                     try:
                         has_wu = bool(_WU.load(pp.sport, pp.ref))
                     except Exception:
@@ -7427,6 +7822,7 @@ def _posted_ledger(max_age=90):
                     "id": pp.id, "date": pp.play_date.date().isoformat(), "sport": pp.sport, "ref": str(pp.ref),
                     "kind": pp.kind, "side": pp.side, "pick": pp.pick, "match": pp.match, "league": pp.league,
                     "event_time": _event_time_fixed(pp), "posted_at": pp.posted_at.isoformat() + "Z",
+                    "game_ref": _game_ref(pp),
                     "lead_min": _play_lead_min(pp), "price": pp.price, "line": pp.line,
                     "prob": round(pp.prob, 3), "fair": _am_from_prob(pp.prob), "edge_pct": round(pp.edge_pct, 1),
                     "stake_u": pp.stake_u, "caution": pp.caution, "buy_line": pp.buy_line,
@@ -7454,7 +7850,9 @@ def plays_recent(days: int = 7, sport: str = "", market: str = ""):
             continue
         if market == "spread" and x["kind"] != "spread":
             continue
-        if market == "ml" and x["kind"] == "spread":
+        if market == "ml" and x["kind"] in ("spread", "prop"):
+            continue
+        if market == "prop" and x["kind"] != "prop":
             continue
         by.setdefault(x["date"], []).append(x)
     out = []
@@ -7778,14 +8176,14 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
             res = _posted_result(db, pp)
             cl, beat = _posted_clv(db, pp)
             out.append({"id": pp.id, "close": cl, "close_num": _num_or_none(cl), "beat_close": beat, "closed": res is not None,
-                        "sport": pp.sport, "ref": pp.ref, "kind": pp.kind, "side": pp.side,
+                        "sport": pp.sport, "ref": pp.ref, "game_ref": _game_ref(pp), "kind": pp.kind, "side": pp.side,
                         "pick": pp.pick, "match": pp.match, "event_time": _event_time_fixed(pp),
                         "league": pp.league, "price": pp.price, "line": pp.line,
                         "prob": round(pp.prob, 3), "edge_pct": round(pp.edge_pct, 1),
                         "stake_u": pp.stake_u, "posted_at": pp.posted_at.isoformat() + "Z",
                         "buy_line": pp.buy_line,
                         "buy_price": (pp.buy_price if pp.buy_price is not None else
-                                      (_ml_buy_to(pp.sport, pp.kind, pp.prob, pp.price) if pp.kind != "spread" else None)),
+                                      (_ml_buy_to(pp.sport, pp.kind, pp.prob, pp.price) if pp.kind not in ("spread", "prop") else None)),
                         "model_line": pp.model_line, "caution": pp.caution,
                         "lead_min": _play_lead_min(pp),
                         "result": res, "units": _play_units(pp, res) if res else None})
@@ -7847,8 +8245,16 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
                    "clv_n": clv_n, "beat_close_pct": round(100 * clv_b / clv_n, 1) if clv_n else None,
                    "since": "2026-12-05", "by_sport": by},
         "rules": "A play needs a 2-15 point edge at a real price: spreads vs -110, moneylines only "
-                 "between -150 and +200 (-250 to +250 before Dec 12, 2026). Locked when first posted; "
-                 "graded at that price; stake = quarter-Kelly, 1u = 1% of bankroll."},
+                 "between -150 and +200 (-250 to +250 before Dec 12, 2026). From Dec 17, 2026 the day is a "
+                 "card: at most 10 game plays, 3 per sport (NFL 5, NHL 2), sports taken in turn by their "
+                 "best edge, one big underdog a day (+10 or more on a spread, +150 or longer on a moneyline), "
+                 "no college spread dogs of 20+, college plays need 2.5+ points, college favorites count "
+                 "(big-gap favorites are flagged), a close game's side can go out on the moneyline, and up to "
+                 "2 player props (flat 0.5u) from prop markets that have made money as plays over 90 days. "
+                 "Locked when first posted; graded at that price; stake = quarter-Kelly, 1u = 1% of bankroll.",
+        "card": {"max_plays": CARD_MAX_PLAYS, "per_sport": dict(CARD_SPORT_MAX, default=CARD_SPORT_MAX_DEFAULT),
+                 "big_dog_max": CARD_BIG_DOG_MAX, "props_max": CARD_PROPS_MAX,
+                 "prop_markets": sorted(f"{a}|{b}" for a, b in _PROP_SEG.get("ok", {}))}},
         headers={"Cache-Control": "no-store"})
 
 
@@ -7909,7 +8315,7 @@ def _health_alert():
 def _writeup_play(db, sport, ref):
     from models import PostedPlay
     pp = (db.query(PostedPlay).filter(PostedPlay.sport == sport, PostedPlay.ref == str(ref),
-                                      PostedPlay.kind != "draw")
+                                      PostedPlay.kind.notin_(("draw", "prop")))
           .order_by(PostedPlay.posted_at.desc()).first())
     if pp is None:
         return None, None
@@ -7919,7 +8325,8 @@ def _writeup_play(db, sport, ref):
     d["play_date"] = pp.play_date.date().isoformat() if pp.play_date else None
     # its place in the day's posts: gives each writeup on a slate its own headline
     try:
-        same = (db.query(PostedPlay.ref).filter(PostedPlay.play_date == pp.play_date, PostedPlay.kind != "draw")
+        same = (db.query(PostedPlay.ref).filter(PostedPlay.play_date == pp.play_date,
+                                                PostedPlay.kind.notin_(("draw", "prop")))
                 .order_by(PostedPlay.posted_at, PostedPlay.id).all())
         refs = [str(x[0]) for x in same]
         d["slot"] = refs.index(str(pp.ref)) + 1 if str(pp.ref) in refs else 0
@@ -8063,7 +8470,7 @@ def _writeups_today_rows(day=None):
     lo = dt.datetime.combine(day, dt.time())
     with SessionLocal() as db:
         pps = (db.query(PostedPlay).filter(PostedPlay.play_date >= lo, PostedPlay.play_date < lo + dt.timedelta(days=1),
-                                           PostedPlay.kind != "draw").order_by(PostedPlay.posted_at).all())
+                                           PostedPlay.kind.notin_(("draw", "prop"))).order_by(PostedPlay.posted_at).all())
         rows = [{"sport": pp.sport, "ref": pp.ref, "pick": pp.pick, "match": pp.match, "price": pp.price,
                  "stake": pp.stake_u, "event_time": _event_time_fixed(pp)} for pp in pps if pp.sport in W.LEAGUE or pp.sport == "ufc"]
     for r in rows:
@@ -8610,7 +9017,7 @@ def hot_pick(date: str | None = None):
                 pick = dict(cur)
                 _hot_attach_result(pick)
                 return {"date": iso, "pick": pick, "locked": True}
-            pend = [r for r in rows if _posted_result(db, r) is None]
+            pend = [r for r in rows if r.kind != "prop" and _posted_result(db, r) is None]
             if not pend:
                 return {"date": iso, "pick": None, "locked": False}
             best = max(pend, key=lambda r: r.edge_pct)
@@ -8839,12 +9246,30 @@ def best_bets(date: str | None = None, sport: str | None = None,
         return hit[1]
     _ensure_day(target)
     plays = [p for p in _gather_plays(target) if _as_spread_play(p)]
+    posted_kind = {}
+    try:
+        from models import PostedPlay
+        with SessionLocal() as db:
+            for sp_, ref_, k_ in db.query(PostedPlay.sport, PostedPlay.ref, PostedPlay.kind).filter(
+                    PostedPlay.play_date == dt.datetime.combine(target, dt.time.min)).all():
+                if k_ not in ("draw", "prop"):
+                    posted_kind[(sp_, str(ref_))] = k_
+    except Exception as e:
+        print(f"[best] posted kinds: {e}")
     for p in plays:
         try:
             _enrich_odds(p)
         except Exception:
             pass
+        # a close game's spread play may go out on the moneyline (pick'em ML);
+        # a game already posted keeps the market it was posted in
+        pk_ = posted_kind.get((p.get("sport"), str(p.get("id"))))
+        if pk_ == "moneyline" and p.get("kind") == "spread":
+            _pickem_ml(p, force=True)
+        elif pk_ is None:
+            _pickem_ml(p)
         p["is_play"] = _is_value_play(p)
+    _card_select(plays, target)
     _merge_posted(plays, target)
     # value plays first (by edge at the price), then everything else by edge
     plays.sort(key=lambda p: (not p.get("is_play"), -float(p.get("edge_pct") if p.get("edge_pct") is not None else -99)))
@@ -8876,6 +9301,15 @@ def best_bets(date: str | None = None, sport: str | None = None,
     if not sport and min_prob == 0.0 and min_edge == 0.0:
         _log_shown_picks("best", target, [p for p in out if p.get("is_play")])
         _post_plays(target, [p for p in out if p.get("is_play")])
+        try:
+            from models import PostedPlay
+            with SessionLocal() as db:
+                n_props = db.query(PostedPlay.id).filter(
+                    PostedPlay.play_date == dt.datetime.combine(target, dt.time.min),
+                    PostedPlay.kind == "prop").count()
+            _post_plays(target, _prop_card(target, CARD_PROPS_MAX - n_props))
+        except Exception as e:
+            print(f"[best] prop plays failed: {e}")
     res = {"date": target.isoformat(), "count": len(out), "picks": out,
            "plays": sum(1 for p in out if p.get("is_play"))}
     _best_cache[ck] = (_tm.time(), res)

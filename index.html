@@ -678,7 +678,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.5</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.6</span>
   </footer>
 </div>
 <script>
@@ -845,7 +845,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v4.5";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v4.6";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -3928,7 +3928,7 @@ function _pccToUrl(){try{if(view!=="record")return;history.replaceState(null,"",
 function _pccFromUrl(){try{var sp=new URLSearchParams(location.search);if(!sp.get("group"))return false;
   var g=sp.get("group"),pm={posted:"P",spreads:"S",moneylines:"M",props:"X"};
   _pcc.pop=pm[g]||"P";_pcc.sport=sp.get("sport")||"all";
-  var mk=sp.get("market");_pcc.mk=mk?({spread:"sp",fav:"fav",dog:"dog"}[mk]||"all"):"all";
+  var mk=sp.get("market");_pcc.mk=mk?({spread:"sp",fav:"fav",dog:"dog",pr:"pr"}[mk]||"all"):"all";
   var r=sp.get("range");_pcc.days=!r?"all":(r==="season"?"season":(/^\d+d?$/.test(r)?String(parseInt(r,10)):"all"));
   _pcc.odds=sp.get("price")||"all";_pcc.stake=sp.get("stake")||"all";_pcc.clv=sp.get("clv")||"all";_pcc.ver=sp.get("since")||"all";
   return true;}catch(e){return false;}}
@@ -3960,6 +3960,7 @@ function _pccCut(){return (_pcc.days==="all"||_pcc.days==="season")?null:ymd(new
 function _pccKeep(sp,mk,date,odds,stake,beat){
   if(_pcc.sport!=="all"&&sp!==_pcc.sport)return false;
   if(_pcc.mk==="sp"&&mk!=="sp")return false;
+  if(_pcc.mk==="pr"&&mk!=="pr")return false;
   if(_pcc.mk==="fav"&&!(mk==="ml"&&odds<0))return false;
   if(_pcc.mk==="dog"&&!(mk==="ml"&&odds>0))return false;
   var cut=_pccCut();if(cut&&String(date)<cut)return false;
@@ -4039,7 +4040,7 @@ function _pccCalChart(rs){var B=[[0,.45],[.45,.5],[.5,.55],[.55,.6],[.6,.65],[.6
     '<div class="pcc-chart-note">Each dot groups results by the probability the pick was made at (calibrated). On the diagonal = the probabilities are honest.</div>';}
 // ---- the posted-play ledger (receipts) ----
 function _pccLedgerRows(){var L=_pcc.ledger;if(!L||!L.rows)return null;
-  return L.rows.filter(function(x){var mk=x.kind==="spread"?"sp":"ml",beat=x.beat_close==null?null:(x.beat_close?1:0);
+  return L.rows.filter(function(x){var mk=x.kind==="spread"?"sp":x.kind==="prop"?"pr":"ml",beat=x.beat_close==null?null:(x.beat_close?1:0);
     return _pccKeep(x.sport,mk,x.date,x.price,x.stake_u,beat);});}
 function _pccLoadLedger(){if(_pcc.ledger||_pcc.ledgerReq)return;_pcc.ledgerReq=true;
   getJSON("/api/perf/ledger").then(function(d){_pcc.ledger=d||{rows:[]};_pcc.ledgerReq=false;_pccRepaint();}).catch(function(){_pcc.ledgerReq=false;_pcc.ledger={rows:[],err:1};_pccRepaint();});}
@@ -4083,7 +4084,7 @@ function pccHTML(){var d=_pcc.data;if(!d||d.error||!d.rows)return "";
   var cnt={};all.forEach(function(r){cnt[r[1]]=(cnt[r[1]]||0)+1;});
   var sports=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a];});
   if(_pcc.sport!=="all"&&sports.indexOf(_pcc.sport)<0)_pcc.sport="all";
-  var mkOpts=_pcc.pop==="P"?[["all","All markets"],["sp","Spreads"],["fav","Moneyline favorites"],["dog","Moneyline underdogs"]]:
+  var mkOpts=_pcc.pop==="P"?[["all","All markets"],["sp","Spreads"],["fav","Moneyline favorites"],["dog","Moneyline underdogs"],["pr","Player props"]]:
     _pcc.pop==="M"?[["all","All moneylines"],["fav","Favorites"],["dog","Underdogs"]]:null;
   if(!mkOpts||!mkOpts.some(function(o){return o[0]===_pcc.mk;}))_pcc.mk="all";
   if(_pcc.pop!=="P")_pcc.stake="all";
@@ -4662,6 +4663,7 @@ function wuGo(sp,ref,tab){try{if(detailId&&teamGame&&String(teamGame.id)===Strin
   window._wuWantTab=tab;openGameFromPlay(sp,ref);}catch(e){}return false;}
 function wuJump(id){var el=document.getElementById(id);if(el)el.scrollIntoView({behavior:"smooth",block:"start"});return false;}
 function openGameFromPlay(sp,ref){if(!sp||!ref)return;sport=sp;
+  if(/-p\d+$/.test(String(ref))){ref=String(ref).replace(/-p\d+$/,"");if(sp!=="mlb")window._wuWantTab="props";else mlbDetailTab="props";}
   if(sp==="mlb")openMLBDetail(ref);else if(sp==="soccer")openSoccerDetail(ref);else if(sp==="tennis")openDetail(parseInt(ref));
   else if(sp==="ufc"){window._wuWantTab=null;openUFCDetail(ref);}else openTeamDetail(ref);}
 function openWriteup(sport,ref){var list=_wuShell("Writeup");
@@ -6116,17 +6118,18 @@ function _plCard(p,bank){
   var stakeTxt=p.stake_u+"u"+(stake?' \u00b7 <b>'+_plMoney(stake)+'</b> to win '+_plMoney(stake*dec):'');
   return '<div class="pl-card '+cls+'">'+
     '<div class="pl-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[p.sport])||"#3f7fc4")+'">'+lab+'</span>'+
-      (p.kind==="spread"?'<span class="pick-kind">Spread</span>':p.kind==="draw"?'<span class="pick-kind" title="3-way result market: wins only if the match ends level">Draw \u00b7 3-way</span>':'<span class="pick-kind">Moneyline</span>')+
+      (p.kind==="spread"?'<span class="pick-kind">Spread</span>':p.kind==="draw"?'<span class="pick-kind" title="3-way result market: wins only if the match ends level">Draw \u00b7 3-way</span>':p.kind==="prop"?'<span class="pick-kind" title="Player prop from a market that has made money as posted plays. Flat 0.5u.">Player prop</span>':'<span class="pick-kind">Moneyline</span>')+
       ((p.free_play&&llProShown())?'<span class="pl-free" title="One play a day is free for everyone: the first play posted">FREE PLAY</span>':'')+
       '<span class="pl-badge '+cls+'">'+badge+(units?' '+units:'')+'</span></div>'+
     '<div class="pl-pick">'+esc2(p.pick)+' <span class="pl-price">'+fmtOdds(p.price)+'</span></div>'+
     '<a class="pl-match pl-go" onclick="openGameFromPlay(\''+_attr(p.sport)+'\',\''+_attr(p.ref)+'\')">'+esc2(p.match||"")+(p.event_time?' \u00b7 '+esc2(p.event_time):'')+' <span>Game page &rsaquo;</span></a>'+
-    ((LV_BALL[p.sport]&&p.kind!=="draw")?'<div class="lv-sw-slot" data-live-sweat="'+_attr(p.sport)+':'+_attr(p.ref)+'" data-sw-kind="'+_attr(p.kind)+'" data-sw-side="'+_attr(p.side||"")+'">'+lvSweatHTML(p.sport,p.ref,p.kind,p.side)+'</div>':'')+
+    ((LV_BALL[p.sport]&&p.kind!=="draw"&&p.kind!=="prop")?'<div class="lv-sw-slot" data-live-sweat="'+_attr(p.sport)+':'+_attr(p.ref)+'" data-sw-kind="'+_attr(p.kind)+'" data-sw-side="'+_attr(p.side||"")+'">'+lvSweatHTML(p.sport,p.ref,p.kind,p.side)+'</div>':'')+
     '<div class="pl-nums">'+
       '<span title="Model probability minus the price\u2019s implied probability, in percentage points"><em>Edge</em> +'+p.edge_pct+' pts</span>'+
-      '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':p.kind==="draw"?' draw':'')+'</span>'+
+      '<span><em>Model</em> '+Math.round(p.prob*100)+'%'+(p.kind==="spread"?' to cover':p.kind==="draw"?' draw':p.kind==="prop"?' to hit':'')+'</span>'+
       '<span><em>Stake</em> '+stakeTxt+'</span>'+
       (p.kind==="spread"&&p.model_line!=null?'<span><em>Model line</em> '+_lineTxt(p.model_line)+'</span>':'')+
+      (p.kind==="prop"&&p.model_line!=null?'<span><em>Projection</em> '+p.model_line+'</span>':'')+
     '</div>'+
     ((!res&&(p.buy_line!=null||p.buy_price!=null))?(function(){var past=_plPast(p),bt=(p.kind==="spread"&&p.buy_line!=null?_lineTxt(p.buy_line)+' (\u2212110)':(Math.abs(p.buy_price)===100?'EVEN':fmtOdds(p.buy_price)));
       return past?'<div class="pl-buy past" title="The market has moved beyond the worst number this play clears its minimum edge at.">'+llIcon("alert","pl-buy-ic")+
@@ -6138,7 +6141,7 @@ function _plCard(p,bank){
       (p.close?(p.closed
         ?' \u00b7 close '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2713 beat the close</span>':p.beat_close===false?' <span class="pl-clv no">closed better</span>':'')
         :' \u00b7 now '+esc2(p.close)+(p.beat_close===true?' <span class="pl-clv ok">\u2197 moving our way</span>':p.beat_close===false?' <span class="pl-clv no">\u2198 moving against</span>':'')):'')+'</div>'+
-    (WU_SPORTS[p.sport]&&p.kind!=="draw"?_plWuBanner(p):'')+
+    (WU_SPORTS[p.sport]&&p.kind!=="draw"&&p.kind!=="prop"?_plWuBanner(p):'')+
     '<button class="pl-sc-btn" onclick="toggleScore(this)" data-sp="'+_attr(p.sport)+'" data-kind="'+_attr(p.kind)+'" data-prob="'+(p.prob||'')+'" data-price="'+(p.price||'')+'" data-edge="'+(p.edge_pct!=null?p.edge_pct:'')+'" data-line="'+(p.line!=null?p.line:'')+'" data-ml="'+(p.model_line!=null?p.model_line:'')+'">'+llIcon("chart","pl-sc-ic")+'Scorecard<span>why this play, and how reads like it have done</span></button><div class="pl-sc" hidden></div>'+
     ((!res&&trackable(p.sport)&&(p.side==="home"||p.side==="away"||p.kind==="draw")&&(p.kind!=="spread"||p.line!=null))?(function(){var k=p.sport+"|"+p.ref+"|"+p.kind,mk=p.kind==="spread"?"spread":"moneyline",sd=p.kind==="draw"?"draw":p.side;
       var mine=_trkMine[p.sport+"|"+p.ref+"|"+mk+"|"+sd];
@@ -6157,7 +6160,7 @@ function scoreHTML(d,rel){
   var imp=isNaN(price)?null:_amToProb(price),fair=isNaN(prob)?null:_probToAm(prob);
   var row=function(k,v,sub){return '<div class="sc-row"><span>'+k+'</span><b>'+v+'</b>'+(sub?'<em>'+sub+'</em>':'')+'</div>';};
   var h='<div class="sc-sec">The numbers</div>'+
-    row('Model probability',isNaN(prob)?'\u2014':(prob*100).toFixed(1)+'%',kind==="spread"?'to cover at this line':'to win')+
+    row('Model probability',isNaN(prob)?'\u2014':(prob*100).toFixed(1)+'%',kind==="spread"?'to cover at this line':kind==="prop"?'to hit at this line':'to win')+
     row('Price',isNaN(price)?'\u2014':fmtOdds(price),imp!=null?'implies '+(imp*100).toFixed(1)+'% (vig included)':'')+
     row('Edge',isNaN(edge)?'\u2014':'+'+edge+' pts','model probability minus the price\u2019s')+
     row('Model fair price',fair==null?'\u2014':fmtOdds(fair),'what the model would make this side');
@@ -6294,7 +6297,9 @@ function renderTransparency(){
   h+=sec("What counts as a play","<p>The model rates every game. Only a few become <b>posted plays</b>, and those are what our betting record is built on:</p>"+
     li(["<b>A real price.</b> Spreads at \u2212110, moneylines only between \u2212150 and +200 \u2014 no heavy chalk, no lottery tickets.",
         "<b>A real edge at that price.</b> 2 to 15 points of win (or cover) probability above what the price implies. Bigger \u201Cedges\u201D are almost always a stale line, so we skip them.",
-        "<b>The right market.</b> Spreads for football and basketball; moneylines for MLB, NHL and UFC. Soccer has no value plays: its probabilities are the market\u2019s own no-vig 3-way price, which beat every goals model we tested over four seasons, so there\u2019s no honest edge to post. Tennis is paused until the model beats the closing line.",
+        "<b>A card, not a list.</b> At most 10 game plays a day and 3 per sport (NFL 5, NHL 2), sports taken in turn by their best edge, and one big underdog a day (+10 or more on a spread, +150 or longer on a moneyline). No college spread plays on underdogs of 20+ points; college plays need 2.5+ points of edge.",
+        "<b>Player props, only where they\u2019ve paid.</b> Up to 2 a day at a flat 0.5u, from prop markets that have made money as plays over the last 90 days (60+ graded, 3%+ return). They count in the record and void if the player sits.",
+        "<b>The right market.</b> Spreads for football and basketball (in a game with a spread of 2.5 or less, the moneyline when it pays more for the same read); moneylines for MLB, NHL and UFC. Soccer has no value plays: its probabilities are the market\u2019s own no-vig 3-way price, which beat every goals model we tested over four seasons, so there\u2019s no honest edge to post. Tennis is paused until the model beats the closing line.",
         "<b>The number you can bet.</b> Spread plays lock the line on the board when they\u2019re posted, not the opener \u2014 if the line has moved, the play is graded at the moved number.",
         "<b>Locked before the game.</b> Each play is stamped with the time it was posted and graded at that exact price and stake (quarter-Kelly, 1 unit = 1% of bankroll).",
         "<b>Checked against the close.</b> Every play shows whether it beat the closing line \u2014 the fastest honest signal that an edge is real."]));
@@ -6318,6 +6323,13 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"4.6", date:"2026-12-17", items:[
+    "Dec 17: Today\u2019s Plays is now a card, not a list. In the 30 days before, 84 of 115 plays were college basketball spreads and every one of them was an underdog (41\u201343\u20131, \u22125.2u), with 25 plays on a single day. From today: at most 10 game plays a day and 3 per sport (NFL 5, NHL 2), sports taken in turn by their best edge, and one big underdog a day (+10 or more on a spread, +150 or longer on a moneyline).",
+    "Dec 17: college basketball favorites can be plays again. They had been pulled to 50% on an early sample, which left every college play on the underdog. Over 1,000+ graded games, favorites with a 3\u20136 point gap to the line covered 58% (53 of 91), the same as underdogs (57%); favorites with a 6+ point gap covered 43% and are flagged, never played.",
+    "Dec 17: no college spread plays on underdogs of 20+ points (69 of 133 covered all season, 51.9%, under the 52.4% it takes at \u2212110), and college spread plays need 2.5+ points of edge.",
+    "Dec 17: pick\u2019em moneylines. When a game\u2019s spread is 2.5 or less, the model\u2019s side goes out on the moneyline if that pays more for the same read (between \u2212150 and +150). One play per game either way.",
+    "Dec 17: player props join Today\u2019s Plays: up to 2 a day at a flat 0.5u, only from prop markets that have made money as plays over the last 90 days (60+ graded with a 3%+ return). Right now that is NBA points and NFL receiving yards. They count in the record like every other play, and void if the player doesn\u2019t play.",
+    "Plays already posted keep their numbers and stay on the record."]},
   {v:"4.5", date:"2026-12-08", items:[
     "Dec 12: moneyline plays now post only between \u2212150 and +200: value favorites and live underdogs, no heavy chalk past \u2212150 and no longshots past +200 (it was \u2212250 to +250). Spreads are unchanged at \u2212110. Plays already posted keep their prices and stay on the record. Best Bets\u2019 write-ups for spread picks now cite the model\u2019s record against the spread, not its straight-up hit rate, which counts heavy favorites and ran about 20 points higher.",
     "Dec 10: live player props. Once a game tips, its props move to the Live tab on Player Props (and the game page\u2019s Props tab) and follow ESPN\u2019s box score every 20 seconds: the player\u2019s number, what he still needs, his pace, and whether the over has already hit or the under is already lost. Props are graded the moment the game ends (it used to take up to six hours), every stat is graded now (steals, blocks, turnovers, the combos, NFL yards and catches, where only points, rebounds, assists and threes were), and names match through Jr., III, accents and apostrophes.",
