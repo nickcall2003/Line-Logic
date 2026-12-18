@@ -265,6 +265,56 @@ def grade_props(db, sport, game_ref, actuals, when=None):
     return n
 
 
+def regrade_game(db, sport, game_ref, actuals, skip_ids=()):
+    """Re-check every GRADED prop of a finished game against the final box
+    score and correct any that were graded from a live stat line. Returns
+    (checked, changed, flips) where flips counts {"win->loss": n, ...}."""
+    if not actuals:
+        return 0, 0, {}
+    rows = db.execute(
+        select(PropResult).where(PropResult.sport == sport, PropResult.game_ref == str(game_ref),
+                                 PropResult.actual.isnot(None))
+    ).scalars().all()
+    try:
+        from espn_provider import pname
+    except Exception:
+        pname = lambda x: str(x or "").lower()
+    checked = changed = 0
+    flips = {}
+    for r in rows:
+        if r.id in skip_ids:
+            continue
+        lab = _stat_label(r.stat).lower()
+        val = None
+        for key in ((r.player.lower(), r.stat.lower()), (r.player.lower(), lab), (pname(r.player), lab)):
+            val = actuals.get(key)
+            if val is not None:
+                break
+        if val is None:
+            continue
+        try:
+            val = float(val)
+        except (TypeError, ValueError):
+            continue
+        checked += 1
+        if r.actual is not None and float(r.actual) == val:
+            continue
+        old = "push" if r.correct is None else ("win" if r.correct else "loss")
+        r.actual = val
+        if val == r.line:
+            r.correct = None
+        else:
+            went_over = val > r.line
+            r.correct = (went_over and r.lean == "OVER") or ((not went_over) and r.lean == "UNDER")
+        new = "push" if r.correct is None else ("win" if r.correct else "loss")
+        k = f"{old}->{new}"
+        flips[k] = flips.get(k, 0) + 1
+        changed += 1
+    if changed:
+        db.commit()
+    return checked, changed, flips
+
+
 # ---------- read (the scoreboard) ----------
 def prop_record(db, sport=None, days=30, priced=False):
     """How the projection model is doing: hit rate by stat, and overall.

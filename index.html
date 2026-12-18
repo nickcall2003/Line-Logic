@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=97">
+<link rel="stylesheet" href="/app.css?v=98">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -2051,8 +2051,10 @@ function teamCardHTML(g){const fin=g.status==="finished",live=g.status==="live";
   return '<div class="card-top"><span class="tier" style="background:'+(TIER_COLOR[sport]||"#3f7fc4")+'">'+SPORT_LABEL[sport]+'</span><span class="tourn">'+(g.venue||"")+(g.neutral?' \u00b7 neutral'+(g.site_edge?' ('+esc2(g.site_edge.side==="home"?g.home.abbr:g.away.abbr)+' crowd +'+g.site_edge.pts+')':''):'')+'</span>'+lc+llFreeLookBadge(g)+_chip+alertBadgeHTML(g)+watchBtnHTML(g.id)+'<span class="status">'+mark+'</span></div>'+
     '<div class="mlb-card">'+teamColHTML(g.away,winAway)+mid+teamColHTML(g.home,winHome)+'</div>'+
     ((live||fin)?'<div class="lv-sw-slot"'+lvAttr("sweat",sport,g)+'>'+lvSweatHTML(sport,g.id)+'</div>':'')+
-    (live?'<div class="lv-hot-slot"'+lvAttr("hot",sport,g)+'>'+lvHotHTML(sport,g.id,1)+'</div>':'')+proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g)+
-    '<div style="margin-top:11px">'+predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status)+'</div>'+
+    (live?'<div class="lv-hot-slot"'+lvAttr("hot",sport,g)+'>'+lvHotHTML(sport,g.id,1)+'</div>':'')+
+    (llMarquee(g)?llMarqueeHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g):
+      proj+(isAtsSport(sport)?atsPickLineHTML(g):"")+edgeLine+whyChipsHTML(g)+splitsLineHTML(g,sport)+injuryNoteHTML(g)+
+      '<div style="margin-top:11px">'+predBarHTML(g.away.abbr,pa,g.home.abbr,ph,g.status)+'</div>')+
     shareRowHTML(gameCardUrl(g,sport),gameShareText(g,sport));}
 function renderTabsTeam(){const liveCount=teamGames.filter(g=>g.status==="live").length;const savedCount=teamGames.filter(g=>isWatched(g.id)).length;const el=document.getElementById("tabs");el.innerHTML="";
   [["all","All games"],["live","Live "+(liveCount?'<span class="lv">('+liveCount+')</span>':"")],["saved","★ Saved"+(savedCount?' <span class="lv">('+savedCount+')</span>':"")]].forEach(p=>{
@@ -2081,7 +2083,7 @@ function renderTeam(){renderDatebar();renderTabsTeam();try{renderAccuracy();}cat
   if(sortMode==="edge")ordered=shown.slice().sort(_byEdge);
   if(sortMode==="time")ordered=shown.slice().sort(_byTime);
   if(sortMode==="featured"&&tabMode==="all"){const big=shown.filter(g=>g.status!=="finished").slice().sort((a,b)=>b.prominence-a.prominence).slice(0,3);
-    if(big.length){const h=document.createElement("div");h.className="section-h";h.textContent="\u2605 Biggest games today";list.appendChild(h);
+    if(big.length){const h=document.createElement("div");h.className="section-h";h.textContent="\u2605 Biggest games today"+(big.some(llMarquee)?" \u00b7 Pro":"");list.appendChild(h);
       big.forEach(g=>{const el=document.createElement("div");el.className="card big"+(g.status==="live"?" live":"");el.innerHTML=teamCardHTML(g);_paintGameCard(el,g);el.onclick=()=>openFn(g.id);list.appendChild(el);});
       const h2=document.createElement("div");h2.className="section-h";h2.textContent="All games";list.appendChild(h2);}}
   ordered.forEach(g=>{const el=document.createElement("div");const fin=g.status==="finished";
@@ -6333,6 +6335,8 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.7", date:"2026-12-17", items:[
+    "Dec 17: a prop grading bug, fixed. A game page opened while the game was still going wrote each player\u2019s running stat line as his final number, so props got graded at early-game totals: Unders won and Overs lost too often. Props are now graded only from the final box score. Every graded NBA, WNBA and NFL prop from the last 120 days is being re-checked against the final box score, and the daily prop plays are paused until that finishes, because the test for which prop markets qualify reads those grades.",
+    "Dec 17: the day\u2019s biggest games are Pro\u2019s showcase. Free visitors see their projection and win % blurred, with an Unlock with Pro button; the free looks come from the rest of the slate.",
     "Dec 17: a daily risk limit. Game plays stop at 5 units of stake a day, and the two prop plays add at most 1 more, so a day never risks more than about 6u. Dec 15\u201316 risked 10.5u between them.",
     "Dec 17: free and Pro, drawn clearly. Free: every game\u2019s matchup, market line, injuries and the model\u2019s win %, the full projection on three \u201cfree look\u201d games per sport each day, prop lines, best prices and hit rates, one official play a day, and the full public record. Pro: the projected score, margin and total on every game, the spread pick and cover chance, the model\u2019s side and edge on every prop, Player Edge, and every official play the moment it posts.",
     "Free looks are the day\u2019s most prominent games where the model and the market roughly agree (under a 3-point gap) and no play is posted, picked once each day. If a play posts on one later, it locks like any other game. The first free look in each sport is also its free props game.",
@@ -8475,6 +8479,13 @@ function _emOf(g){if(g&&g.exp_margin!=null&&!isNaN(g.exp_margin))return Number(g
   var p=g&&g.prob_home;if(p==null||!(p>0&&p<1))return 0;
   var sp=g.sport||(typeof sport!=="undefined"?sport:"");   /* the win % stands in for the margin when it's Pro-only */
   return Math.round(marginSigma(sp)*Math.log(p/(1-p))/1.702*10)/10;}
+function llMarquee(g){return !!(g&&g.marquee&&llLocked()&&g.status!=="finished"&&!g.free_look&&!g.free_play);}
+function llMarqueeHTML(g){var h=esc2((g.home||{}).abbr||"");
+  return '<div class="mq-wrap" onclick="event.stopPropagation();llOpenPro(\'big\')">'+
+    '<div class="mq-blur" aria-hidden="true"><div class="proj-line">proj margin <span class="pr"><b>'+h+' by 0.0</b></span> <span class="pl-note">\u00b7 total 000.0</span></div>'+
+    '<div class="edge-line"><span class="el-none">spread pick \u00b7 cover 00% \u00b7 edge 0.0</span></div>'+
+    '<div style="margin-top:11px">'+predBarHTML((g.away||{}).abbr||"",50,(g.home||{}).abbr||"",50,"scheduled")+'</div></div>'+
+    '<div class="mq-cta"><span class="mq-k">\u2605 Biggest game \u00b7 Pro</span><b>\u{1F512} Unlock with Pro</b><span class="mq-s">Projection, win %, spread pick and edge</span></div></div>';}
 function llRecLockHTML(g){return '<div class="pr-rec pro-rec" onclick="llOpenPro(\'game\')"><span class="pr-rec-lab">\u{1F512} Pro</span><span class="pr-rec-v">The model’s play on this game (or its pass) is for Pro members. It unlocks for everyone when the game ends.</span></div>';}
 function _llPosted(p){try{return new Date(p.posted_at).toLocaleString("en-US",{timeZone:"America/Chicago",weekday:"short",hour:"numeric",minute:"2-digit"})+" CT";}catch(e){return "";}}
 function _llKind(k){return k==="spread"?"Spread":k==="draw"?"Draw":k==="prop"?"Player prop":k?"Moneyline":"";}

@@ -1429,6 +1429,8 @@ async def lifespan(app: FastAPI):
         import threading as _thr_dvp
         _thr_dvp.Thread(target=_dvp_warmer, daemon=True).start()
         print("[dvp] warmer started")
+        if not _regrade_state().get("done"):
+            _thr_dvp.Thread(target=_regrade_props_job, daemon=True).start()
 
     if USE_REAL and run_bg and startup_build:
         def _startup_bg():
@@ -5288,6 +5290,8 @@ def _prop_card(target, room):
     inside PROP_ODDS; one per game and per player, biggest edge first."""
     if room <= 0:
         return []
+    if not _regrade_state().get("done"):
+        return []                                 # the market gate needs clean grades first
     segs = _prop_segments()
     if not segs:
         return []
@@ -10705,6 +10709,7 @@ def _props_boxscore(sport, game_id, date, league=None):
 
 _LIVE_OR_FINAL = ("live", "final", "finished", "in", "post",
                   "in_progress", "completed", "closed")
+_FINAL_ONLY = ("final", "finished", "post", "completed", "closed")
 
 
 def _enrich_props(sport, game_id, date, result, status, league=None):
@@ -10734,13 +10739,18 @@ def _enrich_props(sport, game_id, date, result, status, league=None):
                 pass
         _grade_prop(p)
     # Persist for model-quality tracking (separate from the betting record).
+    # Grades are written ONLY from a FINAL box score: during a live game
+    # `actual` is the running stat line, and writing it graded props at
+    # whatever the player had when someone opened the page (Dec 17, 2026:
+    # Zubac Under 14.5 graded at 2 points in the first quarter; he scored 16).
+    final = bool(status) and str(status).lower() in _FINAL_ONLY
     try:
         import prop_tracking as PT
         with SessionLocal() as _db:
             PT.log_props(_db, sport, game_id, props,
                          pregame=not (status and str(status).lower() in _LIVE_OR_FINAL))
             done = {}
-            for p in props:
+            for p in (props if final else []):
                 a = p.get("actual")
                 if a is None:
                     continue
@@ -11381,6 +11391,111 @@ def props_live(sport: str = "nba"):
     out["final"] = out["final"][:200]
     _PROPS_LIVE[sport] = (time.time(), out)
     return out
+
+
+# ---- one-time prop regrade (Dec 17, 2026) ---------------------------------
+# Until Dec 17 a game page opened DURING a game wrote the running stat line as
+# the final result, so many props were graded at an early-game number (Unders
+# won, Overs lost). This re-checks every graded NBA/WNBA/NFL prop of the last
+# 120 days against ESPN's final box score once, in the background, and the
+# prop plays wait for it (their market gate reads these grades).
+_REGRADE_PATH = "/data/props_regrade_v1.json" if os.path.isdir("/data") else "props_regrade_v1.json"
+# Left as graded on purpose (owner's call): the Dec 17 Zubac Under 14.5 prop play.
+_REGRADE_KEEP_GAMES = {("nba", "401910130")}
+_REGRADE = {"running": False}
+
+
+def _regrade_state():
+    try:
+        with open(_REGRADE_PATH) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _regrade_save(st):
+    try:
+        with open(_REGRADE_PATH + ".tmp", "w") as f:
+            json.dump(st, f)
+        os.replace(_REGRADE_PATH + ".tmp", _REGRADE_PATH)
+    except Exception as e:
+        print(f"[regrade] save failed: {e}")
+
+
+def _regrade_props_job(days=120):
+    if _REGRADE.get("running"):
+        return
+    _REGRADE["running"] = True
+    st = _regrade_state()
+    st.update(started=st.get("started") or dt.datetime.utcnow().isoformat() + "Z", done=False)
+    st.setdefault("games_done", [])
+    st.setdefault("checked", 0)
+    st.setdefault("changed", 0)
+    st.setdefault("flips", {})
+    st.setdefault("by_stat", {})
+    try:
+        import prop_tracking as PT
+        from espn_provider import final_player_stats
+        from models import PropResult, PostedPlay
+        since = dt.datetime.now() - dt.timedelta(days=days)
+        with SessionLocal() as db:
+            games = sorted({(r[0], str(r[1]), r[2].date() if r[2] else None) for r in
+                            db.query(PropResult.sport, PropResult.game_ref, PropResult.settled_date).filter(
+                                PropResult.settled_date >= since, PropResult.actual.isnot(None),
+                                PropResult.sport.in_(("nba", "wnba", "nfl"))).all()},
+                           key=lambda x: (x[2] or dt.date.min), reverse=True)
+            keep_ids = set()
+            for (ref,) in db.query(PostedPlay.ref).filter(PostedPlay.kind == "prop").all():
+                base, _, pid = str(ref).rpartition("-p")
+                if pid.isdigit() and any(base == g for _, g in _REGRADE_KEEP_GAMES):
+                    keep_ids.add(int(pid))
+        seen_games = set()
+        done = set(st["games_done"])
+        st["games_total"] = len({(a, b) for a, b, _ in games})
+        for sp, ref, day in games:
+            if (sp, ref) in seen_games or f"{sp}:{ref}" in done:
+                continue
+            seen_games.add((sp, ref))
+            try:
+                actuals = final_player_stats(sp, day, ref)
+            except Exception as e:
+                print(f"[regrade] {sp}:{ref} fetch failed: {e}")
+                actuals = {}
+            if actuals:
+                with SessionLocal() as db:
+                    before = {r.id: (r.stat, r.correct) for r in db.query(PropResult).filter(
+                        PropResult.sport == sp, PropResult.game_ref == ref, PropResult.actual.isnot(None)).all()}
+                    chk, chg, fl = PT.regrade_game(db, sp, ref, actuals, skip_ids=keep_ids)
+                    if chg:
+                        for r in db.query(PropResult).filter(PropResult.sport == sp, PropResult.game_ref == ref).all():
+                            b = before.get(r.id)
+                            if b and b[1] != r.correct:
+                                lab = f"{sp}|{PT._stat_label(r.stat)}"
+                                st["by_stat"][lab] = st["by_stat"].get(lab, 0) + 1
+                st["checked"] += chk
+                st["changed"] += chg
+                for k, v in fl.items():
+                    st["flips"][k] = st["flips"].get(k, 0) + v
+                st["games_done"].append(f"{sp}:{ref}")
+            if len(seen_games) % 20 == 0:
+                _regrade_save(st)
+            time.sleep(0.4)
+        st.update(done=True, finished=dt.datetime.utcnow().isoformat() + "Z")
+        _PROP_SEG["t"] = 0                       # the prop-market gate re-reads clean grades
+        print(f"[regrade] done: {st['checked']} checked, {st['changed']} corrected, {st['flips']}")
+    except Exception as e:
+        st["error"] = str(e)[:300]
+        print(f"[regrade] failed: {e}")
+    finally:
+        _regrade_save(st)
+        _REGRADE["running"] = False
+
+
+@app.get("/api/props/regrade-status")
+def props_regrade_status():
+    st = _regrade_state()
+    return {k: v for k, v in st.items() if k != "games_done"} | {
+        "games_checked": len(st.get("games_done") or []), "running": bool(_REGRADE.get("running"))}
 
 
 @app.get("/api/props/settle")

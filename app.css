@@ -3280,3 +3280,11 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .proj-gate .pro-btn,.props-gate .pro-btn{align-self:flex-start}
 .ph-num.ph-lock{cursor:pointer}
 .ph-num.ph-lock b,.ph-num.ph-lock em{color:var(--gold,#c9a86a)}
+/* Biggest games: Pro showcase for free visitors */
+.mq-wrap{position:relative;cursor:pointer;margin-top:10px;border-radius:12px;overflow:hidden;min-height:96px}
+.mq-blur{filter:blur(6px);opacity:.5;pointer-events:none;user-select:none}
+.mq-cta{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;background:linear-gradient(180deg,rgba(13,15,18,.05),rgba(13,15,18,.45))}
+.mq-cta b{background:var(--gold,#c9a86a);color:#1a1408;padding:7px 15px;border-radius:999px;font-size:13.5px}
+.mq-k{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold,#c9a86a)}
+.mq-s{font-size:11.5px;color:var(--muted)}
+.card:has(.mq-wrap){border-color:rgba(201,168,106,.45)}

@@ -259,7 +259,7 @@ def is_free_ref(sport, ref) -> bool:
 # carry no value read and no posted play. The first free look of a sport is
 # also its featured props game (projections and Player Edge open there).
 FREE_LOOKS = 3
-_LOOKS_V = "#2"                                     # bump to re-choose a day's looks under new rules
+_LOOKS_V = "#3"                                     # bump to re-choose a day's looks under new rules
 _LOOKS: dict = {"t": 0.0, "d": {}}
 _LOOKS_PATH = "/data/free_looks.json" if os.path.isdir("/data") else os.path.join(os.path.dirname(__file__), "free_looks.json")
 _POSTED: dict = {"t": 0.0, "refs": set()}
@@ -391,6 +391,12 @@ def free_looks(sport, day, games=None) -> list:
         except Exception:
             games = []
     posted = posted_game_refs()
+    # The day's biggest games are Pro's showcase (blurred for free visitors),
+    # never free looks: top 3 by prominence on a big slate, fewer on a small one.
+    day_games = [g for g in (games or []) if isinstance(g, dict) and g.get("id") is not None
+                 and _ct_day_of(g) == day and not done_status(str(g.get("status") or "").lower())]
+    nb = 3 if len(day_games) >= 8 else 2 if len(day_games) >= 5 else 1 if len(day_games) >= 3 else 0
+    big = [str(g["id"]) for g in sorted(day_games, key=lambda g: -float(g.get("prominence") or 0))[:nb]]
     cands, soft = [], []
     for g in games or []:
         if not isinstance(g, dict) or g.get("id") is None or _ct_day_of(g) != day:
@@ -398,7 +404,7 @@ def free_looks(sport, day, games=None) -> list:
         st = str(g.get("status") or "").lower()
         if done_status(st) or st in ("live", "in", "inprogress", "in progress", "halftime"):
             continue
-        if (sport, str(g["id"])) in posted or is_free_ref(sport, g["id"]):
+        if (sport, str(g["id"])) in posted or is_free_ref(sport, g["id"]) or str(g["id"]) in big:
             continue
         (soft if _has_value_read(g) else cands).append(g)
     cands.sort(key=lambda g: -float(g.get("prominence") or 0))
@@ -414,12 +420,23 @@ def free_looks(sport, day, games=None) -> list:
         soft.sort(key=lambda g: (_gap(g), -float(g.get("prominence") or 0)))
         cands = soft[:1]
     pick = [{"id": str(g["id"]), "label": _game_label(g)} for g in cands[:FREE_LOOKS]]
+    if day_games:
+        _LOOKS["d"].setdefault(day + _LOOKS_V, {})[sport + ":big"] = big
     if pick:
         _LOOKS["d"].setdefault(day + _LOOKS_V, {})[sport] = pick
         _looks_save()
     else:
         _LOOKS_MISS[(sport, day)] = time.time()
+        if day_games:
+            _looks_save()
     return pick
+
+
+def marquee_ids(sport, day=None) -> set:
+    """The day's biggest games for a sport (blurred for free visitors)."""
+    day = str(day or _ct_today())
+    free_looks(sport, day)
+    return set((_looks_load().get(day + _LOOKS_V) or {}).get(str(sport) + ":big") or [])
 
 
 def is_free_look(sport, ref, g=None) -> bool:
@@ -654,6 +671,11 @@ def redact_game(g: dict) -> dict:
     if look:
         q["free_look"] = True
         return q
+    try:
+        if str(ref) in marquee_ids(sp, _ct_day_of(g)):
+            q["marquee"] = True
+    except Exception:
+        pass
     hid = False
     for k in _PROJ_KEYS:
         if q.get(k) is not None:
