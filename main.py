@@ -1431,6 +1431,8 @@ async def lifespan(app: FastAPI):
         print("[dvp] warmer started")
         if not _regrade_state().get("done"):
             _thr_dvp.Thread(target=_regrade_props_job, daemon=True).start()
+        else:
+            _thr_dvp.Thread(target=_regrade_pending_loop, daemon=True).start()
 
     if USE_REAL and run_bg and startup_build:
         def _startup_bg():
@@ -11489,6 +11491,68 @@ def _regrade_props_job(days=120):
     finally:
         _regrade_save(st)
         _REGRADE["running"] = False
+
+
+def _regrade_pending_loop(tries=36, wait=1200):
+    """Games that were still going when the regrade ran (their props may have
+    been graded live before the fix) get re-checked once their box score is
+    final: every 20 minutes for up to 12 hours."""
+    try:
+        import prop_tracking as PT
+        from espn_provider import final_player_stats
+        from models import PropResult, PostedPlay
+        st = _regrade_state()
+        if not st.get("recent_checked"):
+            done = set(st.get("games_done") or [])
+            since = dt.datetime.now() - dt.timedelta(days=2)
+            with SessionLocal() as db:
+                rows = db.query(PropResult.sport, PropResult.game_ref, PropResult.settled_date).filter(
+                    PropResult.settled_date >= since, PropResult.actual.isnot(None),
+                    PropResult.sport.in_(("nba", "wnba", "nfl"))).all()
+            pend = {}
+            for sp, ref, sd in rows:
+                if f"{sp}:{ref}" not in done:
+                    pend[f"{sp}:{ref}"] = (sd.date().isoformat() if sd else None)
+            st["pending"] = [[k, v] for k, v in pend.items()]
+            st["recent_checked"] = True
+            _regrade_save(st)
+        with SessionLocal() as db:
+            keep_ids = set()
+            for (ref,) in db.query(PostedPlay.ref).filter(PostedPlay.kind == "prop").all():
+                base, _, pid = str(ref).rpartition("-p")
+                if pid.isdigit() and any(base == g for _, g in _REGRADE_KEEP_GAMES):
+                    keep_ids.add(int(pid))
+        for _ in range(tries):
+            st = _regrade_state()
+            pend = st.get("pending") or []
+            if not pend:
+                return
+            left = []
+            for key, day in pend:
+                sp, _, ref = key.partition(":")
+                try:
+                    actuals = final_player_stats(sp, dt.date.fromisoformat(day) if day else None, ref)
+                except Exception:
+                    actuals = {}
+                if not actuals:
+                    left.append([key, day])
+                    continue
+                with SessionLocal() as db:
+                    chk, chg, fl = PT.regrade_game(db, sp, ref, actuals, skip_ids=keep_ids)
+                st["checked"] = st.get("checked", 0) + chk
+                st["changed"] = st.get("changed", 0) + chg
+                for k, v in fl.items():
+                    st.setdefault("flips", {})[k] = st["flips"].get(k, 0) + v
+                st.setdefault("games_done", []).append(key)
+                time.sleep(0.4)
+            st["pending"] = left
+            _regrade_save(st)
+            _PROP_SEG["t"] = 0
+            if not left:
+                return
+            time.sleep(wait)
+    except Exception as e:
+        print(f"[regrade] pending loop failed: {e}")
 
 
 @app.get("/api/props/regrade-status")
