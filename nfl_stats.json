@@ -1,15 +1,15 @@
 {
   "season": 2026,
-  "updated": "2026-12-17T17:12:57.445243Z",
+  "updated": "2026-12-18T16:43:54.787923Z",
   "source": "nflverse pbp",
   "prior_plays": 400.0,
-  "lg_off": 0.0131,
-  "lg_def": 0.0131,
+  "lg_off": 0.0128,
+  "lg_def": 0.0128,
   "teams": {
     "ari": {
       "name": "ARI",
-      "off_epa": -0.0342,
-      "def_epa": 0.0826,
+      "off_epa": -0.0343,
+      "def_epa": 0.0825,
       "net_epa": -0.1168,
       "plays": 818,
       "raw_off_epa": -0.0529,
@@ -17,8 +17,8 @@
     },
     "atl": {
       "name": "ATL",
-      "off_epa": -0.0497,
-      "def_epa": 0.032,
+      "off_epa": -0.0498,
+      "def_epa": 0.0319,
       "net_epa": -0.0817,
       "plays": 765,
       "raw_off_epa": -0.0773,
@@ -36,7 +36,7 @@
     "buf": {
       "name": "BUF",
       "off_epa": 0.1,
-      "def_epa": 0.0047,
+      "def_epa": 0.0046,
       "net_epa": 0.0953,
       "plays": 815,
       "raw_off_epa": 0.1155,
@@ -62,8 +62,8 @@
     },
     "cin": {
       "name": "CIN",
-      "off_epa": 0.0681,
-      "def_epa": 0.0256,
+      "off_epa": 0.068,
+      "def_epa": 0.0255,
       "net_epa": 0.0425,
       "plays": 788,
       "raw_off_epa": 0.0992,
@@ -71,7 +71,7 @@
     },
     "cle": {
       "name": "CLE",
-      "off_epa": -0.0325,
+      "off_epa": -0.0326,
       "def_epa": -0.0258,
       "net_epa": -0.0067,
       "plays": 799,
@@ -82,7 +82,7 @@
       "name": "DAL",
       "off_epa": 0.0917,
       "def_epa": 0.1059,
-      "net_epa": -0.0142,
+      "net_epa": -0.0141,
       "plays": 849,
       "raw_off_epa": 0.1116,
       "raw_def_epa": 0.1189
@@ -107,8 +107,8 @@
     },
     "gb": {
       "name": "GB",
-      "off_epa": 0.0401,
-      "def_epa": 0.0024,
+      "off_epa": 0.04,
+      "def_epa": 0.0023,
       "net_epa": 0.0377,
       "plays": 772,
       "raw_off_epa": 0.0288,
@@ -117,7 +117,7 @@
     "hou": {
       "name": "HOU",
       "off_epa": 0.0259,
-      "def_epa": -0.0126,
+      "def_epa": -0.0127,
       "net_epa": 0.0385,
       "plays": 828,
       "raw_off_epa": 0.0404,
@@ -152,7 +152,7 @@
     },
     "la": {
       "name": "LA",
-      "off_epa": 0.0604,
+      "off_epa": 0.0603,
       "def_epa": -0.0415,
       "net_epa": 0.1018,
       "plays": 844,
@@ -161,17 +161,17 @@
     },
     "lac": {
       "name": "LAC",
-      "off_epa": -0.074,
-      "def_epa": 0.0254,
-      "net_epa": -0.0994,
-      "plays": 781,
-      "raw_off_epa": -0.1126,
-      "raw_def_epa": 0.0462
+      "off_epa": -0.0796,
+      "def_epa": 0.0303,
+      "net_epa": -0.1099,
+      "plays": 847,
+      "raw_off_epa": -0.1177,
+      "raw_def_epa": 0.0518
     },
     "lv": {
       "name": "LV",
       "off_epa": -0.0341,
-      "def_epa": 0.0771,
+      "def_epa": 0.077,
       "net_epa": -0.1111,
       "plays": 805,
       "raw_off_epa": -0.0169,
@@ -198,7 +198,7 @@
     "ne": {
       "name": "NE",
       "off_epa": 0.0254,
-      "def_epa": 0.0002,
+      "def_epa": 0.0001,
       "net_epa": 0.0253,
       "plays": 770,
       "raw_off_epa": 0.0138,
@@ -216,7 +216,7 @@
     "nyg": {
       "name": "NYG",
       "off_epa": 0.0049,
-      "def_epa": 0.0364,
+      "def_epa": 0.0363,
       "net_epa": -0.0314,
       "plays": 811,
       "raw_off_epa": 0.0003,
@@ -242,7 +242,7 @@
     },
     "pit": {
       "name": "PIT",
-      "off_epa": -0.0207,
+      "off_epa": -0.0208,
       "def_epa": -0.0233,
       "net_epa": 0.0025,
       "plays": 775,
@@ -260,17 +260,17 @@
     },
     "sf": {
       "name": "SF",
-      "off_epa": 0.1395,
-      "def_epa": -0.0069,
-      "net_epa": 0.1465,
-      "plays": 764,
-      "raw_off_epa": 0.1935,
-      "raw_def_epa": -0.029
+      "off_epa": 0.1383,
+      "def_epa": -0.0159,
+      "net_epa": 0.1542,
+      "plays": 832,
+      "raw_off_epa": 0.1873,
+      "raw_def_epa": -0.0405
     },
     "tb": {
       "name": "TB",
       "off_epa": -0.018,
-      "def_epa": -0.0237,
+      "def_epa": -0.0238,
       "net_epa": 0.0058,
       "plays": 826,
       "raw_off_epa": -0.03,
@@ -288,7 +288,7 @@
     "was": {
       "name": "WAS",
       "off_epa": 0.008,
-      "def_epa": 0.0347,
+      "def_epa": 0.0346,
       "net_epa": -0.0267,
       "plays": 783,
       "raw_off_epa": 0.0032,
