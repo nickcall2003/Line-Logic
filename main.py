@@ -1410,7 +1410,13 @@ async def lifespan(app: FastAPI):
                         print(f"[dvp] {_cs} ratings warm failed: {e}")
                 try:
                     import cbb_portal
-                    if cbb_portal._key():
+                    # CBBD's free tier is ~1,000 calls a month: rebuild the portal
+                    # board once a day, not on every restart (it was ~5 calls a deploy)
+                    _pf = getattr(cbb_portal, "OUT", "/data/cbb_portal.json")
+                    _fresh = os.path.exists(_pf) and (_t.time() - os.path.getmtime(_pf)) < 86400
+                    if cbb_portal._key() and _fresh:
+                        cbb_portal.board()                     # loads the saved board
+                    elif cbb_portal._key():
                         d = cbb_portal.build()   # synchronous warm (already in bg thread)
                         print(f"[cbb-portal] warmed: {len(d.get('teams') or [])} teams, "
                               f"season {d.get('season')}, {d.get('count_entries')} moves")

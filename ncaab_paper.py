@@ -33,6 +33,7 @@ import time
 _BASE = "https://api.collegebasketballdata.com"
 _TTL = 12 * 3600
 _PATH = "/data/ncaab_paper.json" if os.path.isdir("/data") else os.path.join(os.path.dirname(__file__), "ncaab_paper.json")
+_STATS = _PATH.replace("ncaab_paper.json", "ncaab_paper_stats.json")   # the scored teams, so a restart doesn't refetch
 
 # Pre-registered bar for the rule to switch on by itself: enough of OUR
 # underdog reads graded, the paper-agree group clearly over break-even and
@@ -88,6 +89,16 @@ def _load():
     with _lock:
         if time.time() - _cache["t"] < _TTL and _cache["teams"]:
             return _cache["teams"]
+        if time.time() < _cache.get("retry_at", 0):
+            return _cache["teams"] or {}
+        try:                                            # a fresh saved copy first (CBBD free tier is ~1,000 calls/month)
+            with open(_STATS) as f:
+                saved = json.load(f)
+            if time.time() - float(saved.get("t", 0)) < _TTL and saved.get("teams"):
+                _set_teams(saved["teams"], saved.get("season"), float(saved["t"]))
+                return _cache["teams"]
+        except Exception:
+            pass
         k = _key()
         if not k:
             _cache.update(t=time.time(), err="CBBD_API_KEY not set")
@@ -100,14 +111,16 @@ def _load():
             r.raise_for_status()
             rows = r.json() or []
         except Exception as e:
-            _cache.update(t=time.time() - _TTL + 900, err=f"fetch: {e}"[:200])   # retry in 15 min
+            # 429 = the monthly quota or a burst limit: wait 6 hours, not minutes
+            wait = 6 * 3600 if "429" in str(e) else 1800
+            _cache.update(retry_at=time.time() + wait, err=f"fetch: {e}"[:200])
             return _cache["teams"] or {}
         if rows and isinstance(rows[0], dict):
             _cache["sample_keys"] = {"top": sorted(rows[0].keys())[:40],
                                      "teamStats": sorted((rows[0].get("teamStats") or {}).keys())[:40]}
         rows = [x for x in rows if isinstance(x, dict) and (x.get("games") or 0) >= 3 and x.get("team")]
         if len(rows) < 100:
-            _cache.update(t=time.time() - _TTL + 900, err=f"only {len(rows)} teams with 3+ games")
+            _cache.update(retry_at=time.time() + 3 * 3600, err=f"only {len(rows)} teams with 3+ games")
             return _cache["teams"] or {}
         # percentile of every stat across D-I, then the weighted mean
         pct = {}
@@ -121,7 +134,7 @@ def _load():
                 pos.setdefault(v, []).append(i)
             pct[path] = (vals, pos, n, w, hib)
         if not pct:
-            _cache.update(t=time.time() - _TTL + 900, err="no usable stat columns")
+            _cache.update(retry_at=time.time() + 12 * 3600, err="no usable stat columns")
             return _cache["teams"] or {}
         teams = {}
         for x in rows:
@@ -137,15 +150,25 @@ def _load():
             if wsum:
                 teams[x["team"]] = {"name": x["team"], "score": round(100 * tot / wsum, 1),
                                     "games": x.get("games"), "conf": x.get("conference")}
+        _set_teams(teams, season, time.time())
         try:
-            import ncaab_provider as NP
-            idx = {}
-            for nm, v in teams.items():
-                idx.setdefault(NP._canon(nm), v)
-        except Exception:
-            idx = {}
-        _cache.update(t=time.time(), teams=teams, idx=idx, err=None, season=season)
+            with open(_STATS + ".tmp", "w") as f:
+                json.dump({"t": time.time(), "season": season, "teams": teams}, f)
+            os.replace(_STATS + ".tmp", _STATS)
+        except Exception as e:
+            print(f"[paper] stats save: {e}")
         return teams
+
+
+def _set_teams(teams, season, t):
+    try:
+        import ncaab_provider as NP
+        idx = {}
+        for nm, v in teams.items():
+            idx.setdefault(NP._canon(nm), v)
+    except Exception:
+        idx = {}
+    _cache.update(t=t, teams=teams, idx=idx, err=None, season=season)
 
 
 def _find(name):
@@ -224,7 +247,7 @@ def note(ref, day, home, away):
         d = _notes_load()
         if ref in d:
             return d[ref]
-        if not _cache["teams"] or time.time() - _cache["t"] >= _TTL:
+        if (not _cache["teams"] or time.time() - _cache["t"] >= _TTL) and time.time() >= _cache.get("retry_at", 0):
             _warm_async()
             if not _cache["teams"]:
                 return None
@@ -311,6 +334,7 @@ def gate(SessionLocal) -> bool:
 
 
 def status():
-    _load()
+    if not _cache["teams"]:
+        _warm_async()                                   # never blocks, never hammers (retry_at)
     return {"teams": len(_cache["teams"]), "season": _cache.get("season"), "error": _cache.get("err"),
             "sample_keys": _cache.get("sample_keys"), "notes": len(_notes_load())}
