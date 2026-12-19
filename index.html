@@ -678,7 +678,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.7</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.8</span>
   </footer>
 </div>
 <script>
@@ -845,7 +845,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v4.7";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v4.8";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -6334,6 +6334,8 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"4.8", date:"2026-12-19", items:[
+    "Dec 19: a shadow test for college basketball, \u201cbetter on paper.\u201d Every college game now gets a second, cruder read: which team is better on the plain season box score (points per 100 possessions, shooting, turnovers, rebounding and free throws on both ends, ranked across Division I). It changes nothing yet. It is graded against the opening line in the background, and if our underdog reads that it agrees with keep covering clearly more often (55%+ over 150+ games, with the rest under 52.4%), college underdog plays will need the dog to be the better team on paper. The idea came from another site\u2019s public picks, whose underdog leans covered 54\u201338 over Dec 2\u201318; 17 days is a lead, not proof. Live results: /api/ncaab/paper-test."]},
   {v:"4.7", date:"2026-12-17", items:[
     "Dec 17: a prop grading bug, fixed. A game page opened while the game was still going wrote each player\u2019s running stat line as his final number, so props got graded at early-game totals: Unders won and Overs lost too often. Props are now graded only from the final box score. Every graded NBA, WNBA and NFL prop from the last 120 days was re-checked against the final box score: 18,760 props checked, 2,620 corrected, and 1,194 of those flipped between win and loss. On the corrected grades NBA points no longer qualifies for prop plays (49%, \u22129% over 90 days); the markets that do are NFL receiving yards (64%, +20%, 78 props) and NBA assists (58.5%, +3%, 106 props).",
     "Dec 17: the day\u2019s biggest games are Pro\u2019s showcase. Free visitors see their projection and win % blurred, with an Unlock with Pro button; the free looks come from the rest of the slate.",

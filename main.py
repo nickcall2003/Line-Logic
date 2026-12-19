@@ -5017,6 +5017,8 @@ def _is_value_play(p):
         if p.get("kind") == "spread":
             if float(e) < SPREAD_MIN_EDGE.get(p.get("sport"), PLAY_MIN_EDGE):
                 return False
+            if p.get("sport") == "ncaab" and not _paper_ok(p):
+                return False                 # an underdog that isn't the better team on paper
             ln = (p.get("ats") or {}).get("line")
             if ln is not None and float(ln) > SPREAD_DOG_MAX.get(p.get("sport"), 99):
                 return False                 # a dog this big hasn't paid: never a play
@@ -5061,6 +5063,23 @@ def _play_caution(p):
         return clv_board.caution(SessionLocal, sp, "moneyline", p.get("edge_pct"))
     except Exception:
         return None
+
+
+def _paper_ok(p):
+    """College underdog spread plays need the dog to be the better team on
+    paper (raw season box score), but only once ncaab_paper's shadow test has
+    cleared its pre-set bar. Until then this always passes."""
+    try:
+        ap = p.get("ats") or {}
+        if ap.get("line") is None or float(ap["line"]) <= 0:
+            return True
+        import ncaab_paper
+        if not ncaab_paper.gate(SessionLocal):
+            return True
+        n = ncaab_paper.noted(p.get("id"))
+        return (not n) or n.get("side") == ap.get("side")
+    except Exception:
+        return True
 
 
 def _card_big_dog(p):
@@ -11027,6 +11046,20 @@ def props_record(sport: str | None = None, days: int = 30):
             return PT.prop_record(db, sport, days)
     except Exception as e:
         return {"error": str(e)[:200], "graded": 0}
+
+
+@app.get("/api/ncaab/paper-test")
+def ncaab_paper_test(days: int = 120):
+    """Shadow test: college games split by the raw box-score ("on paper") lean,
+    graded against the opening line, and whether the rule has switched on."""
+    try:
+        import ncaab_paper
+        with SessionLocal() as db:
+            out = ncaab_paper.evaluate(db, max(7, min(int(days), 365)))
+        out["status"] = ncaab_paper.status()
+        return out
+    except Exception as e:
+        return {"error": str(e)[:200]}
 
 
 @app.get("/api/props/segments")

@@ -632,6 +632,12 @@ def get_games(sport: str, date: dt.date, force_live=False):
         except Exception:
             pass
         status = _status(comp)
+        if sport == "ncaab" and status == "scheduled":
+            try:                                   # shadow test: "better on paper" lean, first sighting
+                import ncaab_paper
+                ncaab_paper.note(ev.get("id"), date, h.get("location") or h["name"], a.get("location") or a["name"])
+            except Exception:
+                pass
         venue = (comp.get("venue", {}) or {}).get("fullName", "")
         # prominence: combined win% (better teams = bigger game)
         prominence = (h["win_pct"] or 0.5) + (a["win_pct"] or 0.5)
