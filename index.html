@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=99">
+<link rel="stylesheet" href="/app.css?v=100">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -552,6 +552,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-view="plays">&#127919; Today&rsquo;s Plays</div>
           <div class="menu-item" data-view="free">&#11088; Free Picks</div>
           <div class="menu-item" data-view="best">&#128081; Best Bets</div>
+          <div class="menu-item" data-view="watch">&#128276; Price Watch</div>
           <div class="menu-item" data-view="writeups">&#128240; Writeups</div>
           <div class="menu-item" data-view="props">&#128202; Player Props</div>
           <div class="menu-item" data-view="record">&#128200; Track Record</div>
@@ -1344,7 +1345,7 @@ function sportLoader(sp,msg){
   }
   const ic=icons[sp]||"\u{1F3BE}";
   return '<div class="sload"><div class="sload-track"><span class="sload-ball s-'+(sp||"tennis")+'">'+ic+'</span></div><div class="sload-msg">'+(msg||"Loading")+'</div></div>';}
-async function reload(){if(detailId)return;if(view==="plays"){renderPlays(true);return;}if(view==="free"||view==="best"||view==="parlays"||view==="news"||view==="home"||view==="help"||view==="record"||view==="atslog"||view==="statsheets"||view==="moves"||view==="bets"||view==="auth"||view==="calibration"||view==="transparency"||view==="simulator"||view==="value"||view==="ladder")return;const tok=++loadToken;const mySport=sport;
+async function reload(){if(detailId)return;if(view==="plays"){renderPlays(true);return;}if(view==="free"||view==="best"||view==="parlays"||view==="news"||view==="home"||view==="help"||view==="record"||view==="atslog"||view==="statsheets"||view==="moves"||view==="bets"||view==="auth"||view==="calibration"||view==="transparency"||view==="simulator"||view==="value"||view==="ladder"||view==="watch")return;const tok=++loadToken;const mySport=sport;
   renderDatebar();document.getElementById("list").innerHTML=skeletonHTML(4);
   if(mySport==="soccer"){await loadSoccer();if(tok!==loadToken||sport!=="soccer"||view!=="sport")return;renderSoccer();}
   else if(mySport==="ufc"){await loadUFC();if(tok!==loadToken||sport!=="ufc"||view!=="sport")return;renderUFC();}
@@ -1532,6 +1533,7 @@ function selectMenu(el){
   else if(el.dataset.view==="pro"){openPro();}
   else if(el.dataset.view==="best"&&typeof llLocked==="function"&&llLocked()){openPro();}
   else if(el.dataset.view==="plays"){openPlays();}
+  else if(el.dataset.view==="watch"){openWatch();}
   else if(el.dataset.view==="news"){openNews();}
   else if(el.dataset.view==="record"){openRecord();}
   else if(el.dataset.view==="atslog"){openATSLog();}
@@ -2588,10 +2590,26 @@ function gameVerdict(g,sp){
 }
 function verdictBadgeHTML(g,sp){
   var v=gameVerdict(g,sp);if(!v)return "";
+  // Keep three things apart: the model's lean, its edge vs the market, and the
+  // official play. Only an official play is a bet we posted and graded.
+  var off=(v.label==="LEAN"||v.label==="STRONG EDGE"||v.label==="CHECK LINE")&&g.status==="scheduled"&&!llLocked();
+  if(off)setTimeout(function(){gvOfficialFill(sp,g.id);},20);
   return '<div class="gv '+v.cls+'"><div class="gv-top"><span class="gv-k">'+v.label+'</span>'+
     (v.side?'<span class="gv-side">'+v.side+'</span>':'')+'</div>'+
-    '<div class="gv-sub">'+v.sub+'</div></div>';
+    '<div class="gv-sub">'+v.sub+'</div>'+(off?'<div class="gv-off" data-gv="'+_attr(sp+':'+g.id)+'"></div>':'')+'</div>';
 }
+var _gvPlays={d:null,t:0,k:"",p:null};
+function _gvLoadPlays(){var k=ymd(selected);
+  if(_gvPlays.d&&_gvPlays.k===k&&Date.now()-_gvPlays.t<120000)return Promise.resolve(_gvPlays.d);
+  if(_gvPlays.p&&_gvPlays.k===k)return _gvPlays.p;_gvPlays.k=k;
+  _gvPlays.p=getJSON("/api/plays?date="+k).then(function(d){_gvPlays.d=(d&&d.plays)||d||[];_gvPlays.t=Date.now();_gvPlays.p=null;return _gvPlays.d;})
+    .catch(function(){_gvPlays.p=null;return null;});return _gvPlays.p;}
+function gvOfficialFill(sp,id){_gvLoadPlays().then(function(ps){
+  var host=document.querySelector('.gv-off[data-gv="'+(sp+':'+id).replace(/"/g,'')+'"]');if(!host||!Array.isArray(ps))return;
+  var mine=ps.filter(function(p){return p&&p.sport===sp&&p.kind!=="prop"&&!p.locked&&String(p.ref)===String(id);});
+  host.innerHTML=mine.length?
+    '<b>\u2713 Official play:</b> '+mine.map(function(p){return esc2(p.pick)+' '+esc2(fmtOdds(p.price));}).join(", ")+'. Posted, staked and on the record. <a onclick="openPlays()">Today\u2019s Plays \u203a</a>':
+    '<b>Model read, not an official play.</b> This is how the model sees the game against the market. Official plays clear stricter rules (price limits, daily risk caps) and only those are posted and graded.';});}
 // Three distinct answers so a 98% WIN never reads as a 98% BET:
 // who wins, who beats the spread, and whether the price is worth it.
 function threeIndicatorsHTML(g,sp){
@@ -2770,7 +2788,7 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
   if(teamDetailTab==="trends"&&TRENDS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
   if(teamDetailTab==="stats"&&STATS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
   if(teamDetailTab==="writeup"){var _gc=_gwCache[sp+":"+g.id];body='<div class="wu-embed" id="wu-mount">'+(_gc&&_gc.d&&_gc.d.html?_gwHTML(_gc.d):skeletonHTML(3))+'</div>';}
-  else if(teamDetailTab==="lines"){body='<div class="panel"><div id="bc-mount">'+betCenterHTML(g,sp)+'</div>'+modelMovementHTML(g,sp)+teamLinesHTML(g)+'</div>';}
+  else if(teamDetailTab==="lines"){body='<div class="panel"><div id="bc-mount">'+betCenterHTML(g,sp)+'</div>'+pwMount(g,sp)+modelMovementHTML(g,sp)+teamLinesHTML(g)+'</div>';}
   else if(teamDetailTab==="injuries"){body='<div class="panel">'+(injuryPanelHTML(g)||'<div class="empty">No injuries listed at the last check.</div>')+officialsHostHTML(sp,g.id)+'</div>'+depthHTML(g);}
   else if(teamDetailTab==="stats"){body=statsHTML(g,sp);}
   else if(teamDetailTab==="trends"){body=trendsHTML(g,sp);}
@@ -6099,6 +6117,181 @@ function openPlays(){view="plays";if(detailId)closeDetail();
   document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
   if(typeof toggleMenu==="function")toggleMenu(false);
   renderPicksDatebar();renderPlays();}
+// ===== PRICE WATCH (Pro) =====
+// Name your number on a game; the server checks every book on the board every
+// 5 minutes and pings you the moment one gets there.
+var PW_SPORTS={nba:1,nfl:1,ncaab:1,ncaaf:1,nhl:1,wnba:1};
+var _pwS={key:null,g:null,sp:null,mk:"spread",sd:null,t:null,data:null,busy:false};
+function pwNum(mk,sd,v){if(v==null||!isFinite(v))return "?";v=+v;
+  if(mk==="total")return String(v);
+  if(mk==="ml")return (v>0?"+":"")+Math.round(v);
+  return Math.abs(v)<0.01?"PK":((v>0?"+":"")+v);}
+function pwCur(g,mk,sd){var o=(g&&g.odds)||{};
+  if(mk==="spread"){var v=sd==="home"?o.spread_home:o.spread_away;if(v==null&&sd==="away"&&o.spread_home!=null)v=-o.spread_home;
+    return {v:v==null?null:+v,b:sd==="home"?o.spread_home_book:o.spread_away_book};}
+  if(mk==="total")return {v:o.total==null?null:+o.total,b:null};
+  var m=sd==="home"?o.ml_home:o.ml_away;return {v:m==null?null:+m,b:sd==="home"?o.ml_home_book:o.ml_away_book};}
+function pwSideName(g,mk,sd){if(mk==="total")return sd==="over"?"Over":"Under";var t=(g&&g[sd])||{};return t.short||t.name||t.abbr||sd;}
+function _pwDec(a){return a>0?1+a/100:1+100/-a;}
+function pwReached(mk,sd,cur,t){if(cur==null||t==null)return false;
+  if(mk==="spread")return cur>=t-1e-9;
+  if(mk==="total")return sd==="over"?cur<=t+1e-9:cur>=t-1e-9;
+  return _pwDec(cur)>=_pwDec(t)-1e-9;}
+// dir +1 = a better number for the bettor, -1 = closer to the market
+function pwStep(mk,sd,v,dir){
+  if(mk==="ml"){if(dir>0){if(v===-100)return 105;v+=5;if(v>-100&&v<100)v=100;}else{if(v===100)return -105;v-=5;if(v>-100&&v<100)v=-100;}return v;}
+  if(mk==="total")return sd==="over"?v-0.5*dir:v+0.5*dir;
+  return v+0.5*dir;}
+function pwOk(g,sp){return !!(g&&PW_SPORTS[sp]&&g.status==="scheduled"&&g.odds);}
+function _pwMarkets(g){var o=g.odds||{},m=[];
+  if(o.spread_home!=null||o.spread_away!=null)m.push("spread");
+  if(o.total!=null)m.push("total");
+  if(o.ml_home!=null||o.ml_away!=null)m.push("ml");return m;}
+function _pwDefault(g,mk){
+  var sd=mk==="total"?"over":((g.prob_home!=null&&g.prob_home<0.5)?"away":"home");
+  var c=pwCur(g,mk,sd);if(c.v==null&&mk!=="total"){sd=sd==="home"?"away":"home";c=pwCur(g,mk,sd);}
+  return {sd:sd,t:c.v==null?null:pwStep(mk,sd,mk==="ml"?pwStep(mk,sd,c.v,1):c.v,1)};}
+function pwPanelHTML(g,sp){
+  if(!pwOk(g,sp))return "";
+  var head='<div class="pw-h">'+llIcon("bell","pw-ic")+'<span>Price Watch</span><span class="pw-pro">PRO</span></div>';
+  if(llLocked()){
+    return '<div class="pw pw-locked">'+head+
+      '<div class="pw-s">Want a better number than the market has now? Name it, and Pro pings you the moment any book on the board gets there.</div>'+
+      '<div class="pw-fake" aria-hidden="true"><span>'+esc2(pwSideName(g,"spread","home"))+' \u2192 your number</span><b>\ud83d\udd14 Alert</b></div>'+
+      llLockBtn("watch")+'</div>';}
+  var key=sp+"|"+g.id;
+  if(_pwS.key!==key){var mk0=_pwMarkets(g)[0]||"spread",d0=_pwDefault(g,mk0);_pwS.key=key;_pwS.g=g;_pwS.sp=sp;_pwS.mk=mk0;_pwS.sd=d0.sd;_pwS.t=d0.t;}
+  else _pwS.g=g;
+  var mk=_pwS.mk,sd=_pwS.sd,c=pwCur(g,mk,sd),t=_pwS.t;
+  var mks=_pwMarkets(g),lab={spread:"Spread",total:"Total",ml:"Moneyline"};
+  var seg=function(arr,cur,fn,names){return '<div class="pw-seg">'+arr.map(function(x){return '<button class="'+(x===cur?'on':'')+'" onclick="'+fn+'(\''+x+'\')">'+esc2(names[x]||x)+'</button>';}).join("")+'</div>';};
+  var sides=mk==="total"?["over","under"]:["away","home"],snames={};sides.forEach(function(s){snames[s]=pwSideName(g,mk,s);});
+  var canCloser=t!=null&&c.v!=null&&!pwReached(mk,sd,c.v,pwStep(mk,sd,t,-1));
+  var mine=((_pwS.data&&_pwS.data.watches)||[]).filter(function(w){return w.sport===sp&&String(w.game_id)===String(g.id)&&w.status!=="expired";});
+  var h='<div class="pw">'+head+
+    '<div class="pw-s">Name your number. Every book on the board is checked every 5 minutes, and you get pinged the moment one gets there.</div>'+
+    seg(mks,mk,"pwSetMk",lab)+seg(sides,sd,"pwSetSd",snames)+
+    '<div class="pw-now">Now: <b>'+esc2(pwSideName(g,mk,sd)+" "+pwNum(mk,sd,c.v))+'</b>'+(c.b?' <span>best at '+esc2(c.b)+'</span>':'')+'</div>'+
+    (t==null?'<div class="pw-note">No market number on this side yet.</div>':
+    '<div class="pw-step"><button onclick="pwNudge(-1)"'+(canCloser?'':' disabled')+'>\u2212 <small>closer</small></button>'+
+      '<div class="pw-t"><small>Alert me at</small><b>'+esc2(pwSideName(g,mk,sd)+" "+pwNum(mk,sd,t))+'</b></div>'+
+      '<button onclick="pwNudge(1)">+ <small>better</small></button></div>'+
+    '<button class="pw-go" onclick="pwSave(this)"'+(_pwS.busy?' disabled':'')+'>\ud83d\udd14 Watch for '+esc2(pwSideName(g,mk,sd)+" "+pwNum(mk,sd,t))+'</button>')+
+    '<div id="pw-alerts">'+_pwAlertsHTML()+'</div>'+
+    (mine.length?'<div class="pw-mine"><div class="pw-mine-h">Your watches on this game</div>'+mine.map(_pwRowHTML).join("")+'</div>':'')+
+    '<a class="pw-all" onclick="openWatch()">All your watches \u203a</a></div>';
+  return h;}
+function _pwAlertsHTML(){var d=_pwS.data;if(!d||d.alerts_on)return "";
+  if(!_pushOK())return (_isIOS()&&!_isApp())?'<div class="pw-al">\ud83d\udd14 On iPhone, alerts work from the home-screen app. <a onclick="openAppSheet(\'plays\')">Show me how</a>. Your watches still show here when they hit.</div>':
+    '<div class="pw-al">This browser can\u2019t show alerts. Your watches still show here when they hit.</div>';
+  if(typeof Notification!=="undefined"&&Notification.permission==="denied")return '<div class="pw-al">\ud83d\udd15 Notifications are blocked for this site, so watches can only show here when they hit.</div>';
+  return '<div class="pw-al">\ud83d\udd14 Turn on alerts so a watch can reach you. <button class="pw-al-btn" onclick="pwAlertsOn(this)">Turn on alerts</button></div>';}
+function _pwRowHTML(w){
+  var st=w.status==="hit"?'<span class="pw-st hit">\u2713 Hit '+esc2(w.hit_txt||"")+(w.hit_book?' at '+esc2(w.hit_book):'')+'</span>':
+    w.status==="expired"?'<span class="pw-st exp">Game started</span>':
+    '<span class="pw-st on">Watching \u00b7 now '+esc2(w.cur_txt||"?")+(w.cur_book?' at '+esc2(w.cur_book):'')+'</span>';
+  return '<div class="pw-row"><div class="pw-row-m"><b>'+esc2(w.label)+'</b>'+st+'</div><button class="pw-x" title="Remove" aria-label="Remove watch" onclick="event.stopPropagation();pwDel('+(+w.id)+',this)">\u2715</button></div>';}
+function pwRepaint(){var m=document.getElementById("pw-mount");if(m&&_pwS.g)m.innerHTML=pwPanelHTML(_pwS.g,_pwS.sp);}
+function pwSetMk(mk){var g=_pwS.g;if(!g)return;var d=_pwDefault(g,mk);_pwS.mk=mk;_pwS.sd=d.sd;_pwS.t=d.t;pwRepaint();}
+function pwSetSd(sd){var g=_pwS.g;if(!g)return;var c=pwCur(g,_pwS.mk,sd);_pwS.sd=sd;_pwS.t=c.v==null?null:pwStep(_pwS.mk,sd,_pwS.mk==="ml"?pwStep(_pwS.mk,sd,c.v,1):c.v,1);pwRepaint();}
+function pwNudge(dir){if(_pwS.t==null)return;var n=pwStep(_pwS.mk,_pwS.sd,_pwS.t,dir),c=pwCur(_pwS.g,_pwS.mk,_pwS.sd);
+  if(dir<0&&pwReached(_pwS.mk,_pwS.sd,c.v,n))return;_pwS.t=n;pwRepaint();}
+async function pwLoad(force){
+  if(llLocked()||!authToken){_pwS.data=null;return null;}
+  if(_pwS.data&&!force&&Date.now()-(_pwS.data._t||0)<60000)return _pwS.data;
+  try{var r=await fetch("/api/watch",{headers:authHeaders(),credentials:"same-origin",cache:"no-store"});if(!r.ok)return null;
+    var d=await r.json();d._t=Date.now();_pwS.data=d;
+    if(!d.alerts_on&&_pushOK()&&typeof Notification!=="undefined"&&Notification.permission==="granted"){
+      // a browser that turned alerts on before signing in: link it to this account
+      try{var reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();
+        if(sub){await fetch("/api/push/subscribe",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},authHeaders()),credentials:"same-origin",body:JSON.stringify({subscription:sub.toJSON()})});d.alerts_on=true;}}catch(e){}}
+    return d;}catch(e){return null;}}
+async function pwAlertsOn(btn){
+  try{btn.disabled=true;btn.textContent="Turning on\u2026";
+    var perm=await Notification.requestPermission();
+    if(perm==="granted"){var reg=await navigator.serviceWorker.ready;var k=await getJSON("/api/push/key");
+      var sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:_b64ToU8(k.key)});
+      await fetch("/api/push/subscribe",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},authHeaders()),credentials:"same-origin",body:JSON.stringify({subscription:sub.toJSON(),prefs:{plays:true,results:true}})});}
+  }catch(e){console.warn("[watch alerts]",e);}
+  await pwLoad(true);pwRepaint();if(view==="watch")renderWatch();}
+async function pwSave(btn){
+  if(!authToken){window._llAfterAuth=null;openAuth("login");return;}
+  var g=_pwS.g,sp=_pwS.sp;if(!g||_pwS.t==null)return;
+  _pwS.busy=true;if(btn){btn.disabled=true;btn.textContent="Saving\u2026";}
+  try{var r=await apiSend("POST","/api/watch",{sport:sp,game_id:g.id,day:ymd(selected),market:_pwS.mk,side:_pwS.sd,target:_pwS.t});
+    llToast("\ud83d\udd14 Watching "+esc2(r.watch.label)+". You\u2019ll get pinged when a book gets there.");
+    await pwLoad(true);}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Couldn\u2019t save that watch."),6000);}
+  _pwS.busy=false;pwRepaint();}
+async function pwDel(id,btn){if(btn)btn.disabled=true;
+  try{await apiSend("DELETE","/api/watch/"+id);}catch(e){llToast(esc2(typeof e==="string"?e:"Couldn\u2019t remove it."));}
+  await pwLoad(true);pwRepaint();if(view==="watch")renderWatch();}
+function pwMount(g,sp){if(!pwOk(g,sp))return "";
+  setTimeout(function(){pwLoad().then(function(){pwRepaint();});},30);
+  return '<div id="pw-mount">'+pwPanelHTML(g,sp)+'</div>';}
+// From a posted play that moved past its playable-to number.
+var _pwPlays={};
+async function pwFromPlay(id,btn){var p=_pwPlays[id];if(!p)return;
+  if(!authToken){openAuth("login");return;}
+  var mk=p.kind==="spread"?"spread":"ml",t=mk==="spread"?p.buy_line:p.buy_price;if(t==null)return;
+  if(btn){btn.disabled=true;btn.textContent="Saving\u2026";}
+  try{var r=await apiSend("POST","/api/watch",{sport:p.sport,game_id:p.ref,day:p.date,market:mk,side:p.side,target:t,play_id:p.id});
+    llToast("\ud83d\udd14 Watching "+esc2(r.watch.label)+". You\u2019ll get pinged if it comes back.");
+    if(btn){btn.textContent="\u2713 Watching "+r.watch.target_txt;}
+    pwLoad(true);}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Couldn\u2019t save that watch."),6000);if(btn){btn.disabled=false;btn.textContent="\ud83d\udd14 Alert me if it comes back";}}}
+function pwPlayBtn(p){
+  if(!p||p.result||!PW_SPORTS[p.sport]||(p.kind!=="spread"&&p.kind!=="moneyline")||llLocked())return "";
+  if(p.kind==="spread"?p.buy_line==null:p.buy_price==null)return "";
+  _pwPlays[p.id]=p;
+  var have=((_pwS.data&&_pwS.data.watches)||[]).some(function(w){return w.play_id===p.id&&w.status==="watching";});
+  return '<button class="pw-play-btn" '+(have?'disabled':'onclick="event.stopPropagation();pwFromPlay('+(+p.id)+',this)"')+'>'+(have?'\u2713 Watching for it':'\ud83d\udd14 Alert me if it comes back')+'</button>';}
+function openWatch(){view="watch";if(detailId)closeDetail();
+  document.getElementById("home").classList.remove("show");
+  document.getElementById("main").style.display="";toTop();
+  document.getElementById("detail").style.display="none";
+  document.getElementById("sport-tag").textContent="Price Watch";
+  document.querySelectorAll(".menu-item").forEach(function(it){it.classList.toggle("active",it.dataset.view==="watch");});
+  var _ab=document.getElementById("acc-badge");if(_ab)_ab.style.display="none";
+  var _tb=document.getElementById("today-badge");if(_tb)_tb.style.display="none";
+  document.getElementById("side").style.display="none";
+  document.querySelector(".shell").style.gridTemplateColumns="1fr";
+  document.getElementById("tabs").innerHTML="";document.getElementById("bubbles").innerHTML="";
+  var db=document.getElementById("datebar");if(db)db.innerHTML="";
+  if(typeof toggleMenu==="function")toggleMenu(false);
+  try{history.replaceState(null,"","#watch");}catch(e){}
+  renderWatch(true);}
+async function renderWatch(fetch){var el=document.getElementById("list");if(!el||view!=="watch")return;
+  var intro='<div class="picks-head">\ud83d\udd14 Price Watch</div><div class="picks-sub">Want '+'a better number than the market has now? Open any game\u2019s <b>Lines &amp; Money</b> tab, name your number, and Line Logic pings you the moment a book on the board gets there. Spreads and totals watch the number, moneylines the price. A watch ends when it hits or the game starts.</div>';
+  if(llLocked()){el.innerHTML=intro+llGateHTML("watch","Price Watch is Line Logic Pro","Name the number you want on any NBA, NFL, college basketball or football, NHL or WNBA game. Pro checks every book on the board every 5 minutes and alerts you when one gets there. It also catches plays that moved past their playable-to number and come back.");return;}
+  if(!authToken){el.innerHTML=intro+'<div class="pw-empty">Sign in to set a watch. <button class="pw-al-btn" onclick="openAuth(\'login\')">Sign in</button></div>';return;}
+  if(fetch||!_pwS.data){el.innerHTML=intro+skeletonHTML(2);await pwLoad(true);}
+  if(view!=="watch")return;
+  var d=_pwS.data||{watches:[]},ws=d.watches||[];
+  var grp={watching:[],hit:[],expired:[]};ws.forEach(function(w){(grp[w.status]||grp.expired).push(w);});
+  var card=function(w){var t="";try{t=w.start_ts?new Date(w.start_ts).toLocaleString("en-US",{timeZone:"America/Chicago",weekday:"short",hour:"numeric",minute:"2-digit"})+" CT":"";}catch(e){}
+    var ht="";try{ht=w.hit_at?new Date(w.hit_at).toLocaleString("en-US",{timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"})+" CT":"";}catch(e){}
+    var sub=w.status==="hit"?'<span class="pw-st hit">\u2713 Hit '+esc2(w.hit_txt||"")+(w.hit_book?' at '+esc2(w.hit_book):'')+(ht?' \u00b7 '+ht:'')+'</span>':
+      w.status==="expired"?'<span class="pw-st exp">Game started before it got there'+(w.cur_txt?' \u00b7 last '+esc2(w.cur_txt):'')+'</span>':
+      '<span class="pw-st on">Now '+esc2(w.cur_txt||"?")+(w.cur_book?' at '+esc2(w.cur_book):'')+(w.start_line!=null&&w.cur!=null&&w.cur!==w.start_line?' \u00b7 was '+esc2(pwNum(w.market,w.side,w.start_line)):'')+'</span>';
+    return '<div class="pw-card '+w.status+'" onclick="openGameFromPlay(\''+_attr(w.sport)+'\',\''+_attr(w.game_id)+'\')">'+
+      '<div class="pw-card-top"><span class="tier" style="background:'+((typeof TIER_COLOR!=="undefined"&&TIER_COLOR[w.sport])||"#3f7fc4")+'">'+esc2(String(w.sport).toUpperCase())+'</span>'+
+        '<span class="pw-card-m">'+esc2(w.matchup)+(t?' \u00b7 '+t:'')+'</span>'+(w.play_id?'<span class="pw-tag">from a play</span>':'')+
+        '<button class="pw-x" aria-label="Remove watch" onclick="event.stopPropagation();pwDel('+(+w.id)+',this)">\u2715</button></div>'+
+      '<div class="pw-card-l">'+esc2(w.label)+'</div>'+sub+'</div>';};
+  var sec=function(title,arr){return arr.length?'<div class="pw-sec">'+title+' <span>'+arr.length+'</span></div>'+arr.map(card).join(""):"";};
+  el.innerHTML=intro+'<div id="pw-alerts">'+_pwAlertsHTML()+'</div>'+
+    (ws.length?sec("Watching",grp.watching)+sec("Hit",grp.hit)+sec("Ended",grp.expired):
+      '<div class="pw-empty">No watches yet. Open a game, go to <b>Lines &amp; Money</b>, and set your number. On Today\u2019s Plays, a play that moved past its playable-to number gets an <b>Alert me if it comes back</b> button.</div>')+
+    '<div class="pw-foot">Up to '+(d.limit||25)+' at a time. Lines are the best number across the books on the board, checked every '+(d.every_min||5)+' minutes; they move, so confirm at your book. Alerts wait out overnight quiet hours.</div>';}
+// Let a Pro member know about watches that hit while they were away.
+async function pwCheckHits(){if(llLocked()||!authToken)return;var d=await pwLoad(true);if(!d)return;
+  var seen=0;try{seen=+localStorage.getItem("ll_pw_seen")||0;}catch(e){}
+  var fresh=(d.watches||[]).filter(function(w){return w.status==="hit"&&w.hit_at&&Date.parse(w.hit_at)>seen;});
+  if(!fresh.length)return;
+  try{localStorage.setItem("ll_pw_seen",String(Date.now()));}catch(e){}
+  var w=fresh[0];llToast('\ud83d\udd14 <b>Price Watch hit:</b> '+esc2(w.label)+(w.hit_book?' at '+esc2(w.hit_book):'')+(fresh.length>1?' (+'+(fresh.length-1)+' more)':'')+' <a onclick="openWatch()" style="text-decoration:underline;cursor:pointer">See</a>',8000);}
+
 function _plBank(){var v="";try{v=localStorage.getItem("ll_bankroll")||"";}catch(e){}var b=parseFloat(v);return (b>0)?b:null;}
 function _plMoney(n){return "$"+(Math.round(n*100)/100).toLocaleString(undefined,{minimumFractionDigits:n<100?2:0,maximumFractionDigits:2});}
 function plBankSet(inp){var v=(inp.value||"").trim();try{if(v)localStorage.setItem("ll_bankroll",v);else localStorage.removeItem("ll_bankroll");}catch(e){}
@@ -6145,7 +6338,7 @@ function _plCard(p,bank){
     '</div>'+
     ((!res&&(p.buy_line!=null||p.buy_price!=null))?(function(){var past=_plPast(p),bt=(p.kind==="spread"&&p.buy_line!=null?_lineTxt(p.buy_line)+' (\u2212110)':(Math.abs(p.buy_price)===100?'EVEN':fmtOdds(p.buy_price)));
       return past?'<div class="pl-buy past" title="The market has moved beyond the worst number this play clears its minimum edge at.">'+llIcon("alert","pl-buy-ic")+
-        'Moved past playable: now <b>'+esc2(p.close)+'</b><span>playable to '+bt+' \u00b7 at today\u2019s number, pass. The play stays on the record at its posted price.</span></div>'
+        'Moved past playable: now <b>'+esc2(p.close)+'</b><span>playable to '+bt+' \u00b7 at today\u2019s number, pass. The play stays on the record at its posted price.</span></div>'+pwPlayBtn(p)
       :'<div class="pl-buy" title="The worst number this play still clears its minimum edge at. Past it, the edge is gone: pass.">'+llIcon("target","pl-buy-ic")+
         'Playable to <b>'+bt+'</b><span>'+(past===false&&p.close?'now '+esc2(p.close)+' \u00b7 still playable':'past this number, pass')+'</span></div>';})():'')+
     (p.caution?'<div class="pl-caution">'+llIcon("alert","pl-caution-ic")+'<span><b>Half stake.</b> '+esc2(p.caution)+'. The edge is still there, so it posts, sized down.</span></div>':'')+
@@ -6336,6 +6529,8 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.8", date:"2026-12-19", items:[
+    "Dec 19: Price Watch (Pro). On any NBA, NFL, college basketball or football, NHL or WNBA game, open Lines & Money, pick a side and the number you want, and save it. The best number across the books on the board is checked every 5 minutes, and you get an alert the moment one reaches yours. A play that moved past its playable-to number now has an \u201cAlert me if it comes back\u201d button. Watches end when they hit or the game starts.",
+    "Dec 19: lean, edge and play, kept apart. A game page\u2019s verdict (Lean, Strong edge) is the model\u2019s read against the market. It now says plainly whether an official play was posted on the game; only official plays are staked, posted and graded on the record.",
     "Dec 19: try Pro free for a week. Any free account can turn on Pro for 7 days, no card. It goes back to free on its own when the week ends; nothing renews unless you subscribe. One free week per person.",
     "Dec 19: week by week, on the home page and the Track Record. Every posted play, grouped Monday to Sunday and graded at its posted price, with the count of finished weeks that ended in the green. The goal was never a perfect day; it is a green week, and this is where you check it.",
     "Dec 19: a shadow test for college basketball, \u201cbetter on paper.\u201d Every college game now gets a second, cruder read: which team is better on the plain season box score (points per 100 possessions, shooting, turnovers, rebounding and free throws on both ends, ranked across Division I). It changes nothing yet. It is graded against the opening line in the background, and if our underdog reads that it agrees with keep covering clearly more often (55%+ over 150+ games, with the rest under 52.4%), college underdog plays will need the dog to be the better team on paper. The idea came from another site\u2019s public picks, whose underdog leans covered 54\u201338 over Dec 2\u201318; 17 days is a lead, not proof. Live results: /api/ncaab/paper-test."]},
@@ -7142,6 +7337,7 @@ async function renderVerify(){
 // One stroke-icon set for the home page (replaces emoji: they render differently
 // on every phone and read as clip art next to the data).
 var LL_ICONS={
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   star:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
@@ -8597,6 +8793,7 @@ function renderPro(){
     row('<b>Every official play the moment it posts</b>: side, price, stake, playable-to number','after the game',true)+
     row('Instant alerts on your phone when plays post','free play only',true)+
     row('Best Bets: every game ranked, with cover chance and the case','',true)+
+    row('<b>Price Watch</b>: name your number on a game, get pinged when a book gets there','',true)+
     row('The spread pick and cover chance on every board card','after the game',true)+
     row('Writeup verdicts, the Hot Pick and the model parlays','after the game',true)+
     '</tbody></table>';
@@ -8607,6 +8804,7 @@ function renderPro(){
     ["What kinds of bets?","Spreads at −110, and moneylines only between −150 and +200: favorites with value and live underdogs, no heavy chalk and no lottery tickets. Each comes with a stake (most are 1 unit) and the worst number it’s still playable to."],
     ["Why do Pro plays unlock after the game, not at tip-off?","So nobody can live-bet a member’s play for free, and so every play still lands on the public record with its result. Nothing is ever hidden after the fact."],
     ["Which play is free?","The first play the model posts for each slate (the smallest edge if several post at once). It’s decided by the clock, so it can’t be picked after the fact."],
+    ["How does Price Watch work?","On any NBA, NFL, college basketball or football, NHL or WNBA game, open Lines & Money, pick a side and the number you want, and save it. The best number across the books on the board is checked every 5 minutes; when one reaches yours, you get an alert (with alerts on) and it shows as hit on your Price Watch page. It ends when it hits or the game starts."],
     ["Is there a free trial?","Yes: one free week of Pro per person, no card. When it ends you go back to the free side on your own, unless you subscribe."],
     ["Can I cancel?","Anytime, from this page. You keep Pro through the end of the month you paid for."],
     ["Is this betting advice?","No. It’s a model and its public record. Bet only what you can afford to lose. If gambling stops being fun, call 1-800-GAMBLER."]];
@@ -8616,11 +8814,13 @@ function renderPro(){
   var top3='<div class="pro-top3"><div class="pro-top3-h">What Pro adds</div>'+
     '<div class="pro-t3"><b>Every official play the moment it posts</b><span>The side, the price, the stake and the number it\u2019s still playable to. Free visitors see it after the game.</span></div>'+
     '<div class="pro-t3"><b>Instant alerts when plays post</b><span>On your phone and in the Pro Discord channel, so you get the number before the line moves.</span></div>'+
+    '<div class="pro-t3"><b>Price Watch</b><span>Want a better number than the market has? Name it on any NBA, NFL, college, NHL or WNBA game, and get pinged the moment a book gets there. Missed a play that moved? One tap watches for it to come back.</span></div>'+
     '<div class="pro-t3"><b>The full projection on every game, and every prop edge</b><span>Projected score, margin and total, the spread pick and cover chance, Player Edge and the model\u2019s side on every prop. Free gets the win % and three free looks a day.</span></div></div>';
   var mine=have?'<div class="pro-mine"><div class="pro-mine-h">Your Pro</div><div class="pro-mine-g">'+
       '<button class="hq" onclick="openPlays()">'+llIcon('target')+'<span>Today\u2019s Plays</span></button>'+
       '<button class="hq" onclick="openPicks(\'best\')">'+llIcon('crown')+'<span>Best Bets</span></button>'+
       '<button class="hq" onclick="openWriteups()">'+llIcon('news')+'<span>Writeups</span></button>'+
+      '<button class="hq" onclick="openWatch()">'+llIcon('bell')+'<span>Price Watch</span></button>'+
       '<button class="hq" onclick="openAppSheet(\'pro\')">'+llIcon('phone')+'<span>Play alerts</span></button>'+
     '</div></div>':'';
   list.innerHTML='<div class="pro-wrap"><div class="pro-hero"><div class="pro-k">\u2B50 Line Logic Pro</div>'+
@@ -8690,6 +8890,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(h==="#tracker"){openBets();}
     else if(h.indexOf("#t")===0){openHome();}
     else if(h==="#plays"){openPlays();}
+    else if(h==="#watch"){openWatch();}
     else if(h==="#pro"){openPro();}
     else if(h==="#app"){openHome();setTimeout(function(){openAppSheet("link");},400);}
     else if(h==="#verify"){openVerify();}
@@ -8700,6 +8901,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(h==="#props"&&typeof openPropsHub==="function"){openPropsHub();}
     else if(h==="#free"||h==="#best"){openPicks(h.slice(1));}
     else{openHome();}
+    setTimeout(function(){try{pwCheckHits();}catch(e){}},2500);
   }catch(e){
     console.error("init failed",e);
     try{openHome();}catch(_){}

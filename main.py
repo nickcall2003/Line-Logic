@@ -1435,6 +1435,8 @@ async def lifespan(app: FastAPI):
         import threading as _thr_dvp
         _thr_dvp.Thread(target=_dvp_warmer, daemon=True).start()
         print("[dvp] warmer started")
+        if _pw is not None:
+            _pw.start()
         if not _regrade_state().get("done"):
             _thr_dvp.Thread(target=_regrade_props_job, daemon=True).start()
         else:
@@ -1586,6 +1588,17 @@ app.add_middleware(paywall.PaywallMiddleware)
 app.include_router(paywall.router)
 from fastapi.middleware.gzip import GZipMiddleware as _GZip
 app.add_middleware(_GZip, minimum_size=1024)
+
+# Price Watch (price_watch.py): Pro members name a number, the checker pings
+# them when a book gets there. Reads the same cached board the site serves.
+try:
+    import price_watch as _pw
+    app.include_router(_pw.router)
+    # names resolve at call time: both handlers are defined further down
+    _pw.set_fetcher(lambda sport, day: nhl_slate(date=day) if sport == "nhl" else team_games(sport, date=day))
+except Exception as _pw_err:
+    _pw = None
+    print(f"[startup] price watch not loaded: {_pw_err}")
 
 # Automatic bet tracker (tracker.py).
 try:

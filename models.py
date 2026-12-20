@@ -714,6 +714,36 @@ class PushSub(Base):
     user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class LineWatch(Base):
+    """Price Watch (Pro): a member names the number they want on a game and gets
+    pinged when any tracked book reaches it. Spread and total watch the number,
+    moneyline watches the price. Lives until it hits or the game starts."""
+    __tablename__ = "line_watches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    sport: Mapped[str] = mapped_column(String(12))
+    game_id: Mapped[str] = mapped_column(String(40), index=True)
+    day: Mapped[str] = mapped_column(String(10))            # slate date the board used
+    market: Mapped[str] = mapped_column(String(10))         # spread | total | ml
+    side: Mapped[str] = mapped_column(String(6))            # home | away | over | under
+    target: Mapped[float] = mapped_column(Float)
+    label: Mapped[str] = mapped_column(String(80))          # "Hornets -3"
+    matchup: Mapped[str] = mapped_column(String(80))        # "WSH @ CHA"
+    start_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    start_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), default="watching")   # watching | hit | expired
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    cur_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cur_book: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    hit_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    hit_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hit_book: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    notified: Mapped[int] = mapped_column(Integer, default=0)
+    play_id: Mapped[int | None] = mapped_column(Integer, nullable=True)   # set when made from a posted play
+
+
 class TennisLine(Base):
     """A tennis games handicap or total-games line, tracked from the first
     sighting to the start and graded from the set scores. Model-quality tracking
