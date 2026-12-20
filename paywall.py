@@ -111,7 +111,8 @@ def user_info(token):
                         "admin": (u.username or "").strip().lower() in admin_names(),
                         "pro_until": getattr(u, "pro_until", None),
                         "plan_status": getattr(u, "plan_status", None),
-                        "stripe_customer": getattr(u, "stripe_customer", None)}
+                        "stripe_customer": getattr(u, "stripe_customer", None),
+                        "trial_used_at": getattr(u, "trial_used_at", None)}
     except Exception as e:
         print(f"[paywall] user lookup: {e}")
     if len(_UCACHE) > 5000:
@@ -1168,6 +1169,8 @@ def pro_status(request: Request, authorization: str | None = Header(None)):
             "pro_until": _iso((info or {}).get("pro_until")),
             "plan_status": (info or {}).get("plan_status"),
             "manage": bool((info or {}).get("stripe_customer")),
+            "trial_days": TRIAL_DAYS,
+            "trial_eligible": trial_eligible(info, request, v),
             "free_play_ids": sorted(set(by_day.values()))[-14:]}
     r = JSONResponse(body, headers={"Cache-Control": "private, no-store"})
     if info and tok and request.cookies.get(COOKIE) != tok:
@@ -1188,13 +1191,96 @@ def clear_session_cookie(resp):
     resp.delete_cookie(COOKIE, path="/")
 
 
+# ------------------------------------------------------------- free trial
+# One free week of Pro per account, no card: the fastest way to show what Pro
+# is. Never for an account that has had Pro (paid, comped or a trial), and one
+# per network per 90 days so it can't be farmed with throwaway accounts.
+TRIAL_DAYS = 7
+_TRIAL_PATH = "/data/pro_trials.json" if os.path.isdir("/data") else os.path.join(os.path.dirname(__file__), "pro_trials.json")
+
+
+def _ip_key(request) -> str | None:
+    try:
+        import accounts
+        ip = accounts._client_ip(request)
+    except Exception:
+        ip = None
+    if not ip or ip == "?":
+        return None
+    salt = os.environ.get("TRIAL_SALT") or os.environ.get("PLAYS_BOT_KEY") or "ll-trial"
+    return hashlib.sha256(f"{salt}|{ip}".encode()).hexdigest()[:20]
+
+
+def _trials_load() -> dict:
+    try:
+        with open(_TRIAL_PATH) as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _ip_used_trial(request) -> bool:
+    k = _ip_key(request)
+    if not k:
+        return False
+    ts = _trials_load().get(k)
+    return bool(ts) and time.time() - float(ts) < 90 * 86400
+
+
+def trial_eligible(info, request=None, v=None) -> bool:
+    if not info or info.get("admin") or not paywall_on():
+        return False
+    if (v or {}).get("pro") or is_pro_info(info):
+        return False
+    if info.get("trial_used_at") or info.get("stripe_customer") or info.get("pro_until"):
+        return False                                    # has had Pro in some form
+    return not (request is not None and _ip_used_trial(request))
+
+
+@router.post("/api/pro/trial")
+def pro_trial(request: Request, authorization: str | None = Header(None)):
+    tok = _token(request, authorization)
+    info = user_info(tok)
+    if not info:
+        return JSONResponse({"error": "Create a free account first."}, status_code=401)
+    if not trial_eligible(info, request):
+        why = ("You already have Pro." if is_pro_info(info) else
+               "The free week is one per person, and this account or network has used it. Pro is "
+               + PRICE_LABEL + ", cancel anytime.")
+        return JSONResponse({"error": why}, status_code=409)
+    from models import User
+    now = dt.datetime.utcnow()
+    until = now + dt.timedelta(days=TRIAL_DAYS)
+    with SessionLocal() as db:
+        u = db.get(User, info["id"])
+        if u is None or u.trial_used_at or u.pro_until or u.stripe_customer:
+            return JSONResponse({"error": "The free week is one per account."}, status_code=409)
+        u.trial_used_at, u.pro_until, u.plan_status = now, until, "trial"
+        db.commit()
+    k = _ip_key(request)
+    if k:
+        d = _trials_load()
+        d[k] = time.time()
+        d = {a: b for a, b in d.items() if time.time() - float(b) < 120 * 86400}
+        try:
+            with open(_TRIAL_PATH + ".tmp", "w") as f:
+                json.dump(d, f)
+            os.replace(_TRIAL_PATH + ".tmp", _TRIAL_PATH)
+        except Exception as e:
+            print(f"[paywall] trial save: {e}")
+    _UCACHE.pop(tok, None)
+    print(f"[paywall] trial started: {info.get('username')} until {until.isoformat()}")
+    return {"ok": True, "pro_until": _iso(until), "days": TRIAL_DAYS}
+
+
 @router.post("/api/pro/checkout")
 def pro_checkout(request: Request, authorization: str | None = Header(None)):
     info = user_info(_token(request, authorization))
     if not info:
         return JSONResponse({"error": "Create a free account (or sign in) first, so Pro is tied to you."}, status_code=401)
-    if is_pro_info(info):
-        return JSONResponse({"error": "You already have Pro."}, status_code=409)
+    if is_pro_info(info) and not (info.get("plan_status") == "trial" and not info.get("admin")):
+        return JSONResponse({"error": "You already have Pro."}, status_code=409)   # a free week can still subscribe
     price = os.environ.get("STRIPE_PRICE_ID", "").strip()
     if not price or not os.environ.get("STRIPE_SECRET_KEY"):
         return JSONResponse({"error": "Subscriptions open soon."}, status_code=503)
@@ -1392,6 +1478,7 @@ def admin_members(request: Request, authorization: str | None = Header(None)):
         by = {}
         for m in members:
             k = ("paying" if m["paid"] and m["active"] and m["status"] in ("active", "trialing") else
+                 "free_trial" if m["active"] and m["status"] == "trial" and not m["paid"] else
                  "past_due" if m["status"] == "past_due" else
                  "comped" if m["active"] and not m["paid"] else
                  "ended" if not m["active"] else (m["status"] or "other"))

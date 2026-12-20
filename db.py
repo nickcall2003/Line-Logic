@@ -153,6 +153,7 @@ def init_db() -> None:
         ("users", "plan_status", "TEXT"),
         ("users", "stripe_customer", "TEXT"),
         ("users", "stripe_sub", "TEXT"),
+        ("users", "trial_used_at", "DATETIME"),
     )
     try:
         from sqlalchemy import text

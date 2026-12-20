@@ -590,6 +590,7 @@ class User(Base):
     plan_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     stripe_customer: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     stripe_sub: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    trial_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)   # the one free Pro week
 
 
 class AuthSession(Base):

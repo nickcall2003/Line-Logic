@@ -7892,6 +7892,43 @@ def _posted_ledger(max_age=90):
         return out
 
 
+@app.get("/api/plays/weeks")
+def plays_weeks(weeks: int = 8):
+    """The record week by week (Mon-Sun, by slate date): record, units, ROI and
+    how often the posted number beat the close. The honest consistency check:
+    how many weeks finished in the green."""
+    weeks = max(1, min(int(weeks or 8), 26))
+    out = {}
+    for x in _posted_ledger():
+        if x.get("result") not in ("win", "loss", "push"):
+            continue
+        try:
+            d = dt.date.fromisoformat(str(x["date"])[:10])
+        except Exception:
+            continue
+        mon = d - dt.timedelta(days=d.weekday())
+        w = out.setdefault(mon, {"w": 0, "l": 0, "p": 0, "units": 0.0, "risked": 0.0, "beat": 0, "clv_n": 0})
+        w[{"win": "w", "loss": "l", "push": "p"}[x["result"]]] += 1
+        w["units"] += float(x.get("units") or 0)
+        w["risked"] += float(x.get("stake_u") or 0)
+        if x.get("beat_close") is not None:
+            w["clv_n"] += 1
+            w["beat"] += 1 if x["beat_close"] else 0
+    this_mon = _ct_today() - dt.timedelta(days=_ct_today().weekday())
+    rows = []
+    for mon in sorted(out, reverse=True)[:weeks]:
+        w = out[mon]
+        rows.append({"week": mon.isoformat(), "label": f"{mon.strftime('%b')} {mon.day}",
+                     "current": mon == this_mon, "w": w["w"], "l": w["l"], "p": w["p"],
+                     "units": round(w["units"], 2),
+                     "roi_pct": round(100 * w["units"] / w["risked"], 1) if w["risked"] else None,
+                     "beat_close_pct": round(100 * w["beat"] / w["clv_n"]) if w["clv_n"] else None})
+    done = [r for r in rows if not r["current"]]
+    return {"weeks": rows, "finished": len(done), "green": sum(1 for r in done if r["units"] > 0),
+            "units": round(sum(r["units"] for r in rows), 2),
+            "note": "Weeks run Monday to Sunday by slate date; the current week is still in progress."}
+
+
 @app.get("/api/plays/recent")
 def plays_recent(days: int = 7, sport: str = "", market: str = ""):
     """Graded posted plays for the last N slates, newest first: the betting

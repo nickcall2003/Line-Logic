@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=98">
+<link rel="stylesheet" href="/app.css?v=99">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -3836,10 +3836,10 @@ function _postedRecHTML(d){
            :'First plays grading today';
   return '<div class="chart-card pr-card"><div class="chart-h">Posted plays <span>since '+esc2(r.since||"")+' \u00b7 locked before the game, graded at the posted price</span></div>'+
     '<div class="pr-line">'+body+(r.beat_close_pct!=null?' \u00b7 beat the close <b>'+r.beat_close_pct+'%</b> ('+r.clv_n+')':'')+'</div>'+
-    '<div id="rec-curve"></div><div id="rec-split"></div><div id="rec-clv"></div><div id="rec-rel"></div>'+gradeRulesHTML()+
+    '<div id="rec-weeks"></div><div id="rec-curve"></div><div id="rec-split"></div><div id="rec-clv"></div><div id="rec-rel"></div>'+gradeRulesHTML()+
     '<a class="hh-atsbtn" onclick="openPlays()">See today\u2019s plays \u203a</a>'+
     '<a class="hh-atsbtn" onclick="openVerify()" style="margin-top:8px">Every play is locked once it posts \u203a</a></div>'+
-    (setTimeout(function(){fillCurve("rec-curve",100,false,0);fillSplits("rec-split");fillClv("rec-clv");fillRel("rec-rel");},30),'');}
+    (setTimeout(function(){fillWeeks("rec-weeks",12);fillCurve("rec-curve",100,false,0);fillSplits("rec-split");fillClv("rec-clv");fillRel("rec-rel");},30),'');}
 // ---- Every model lean vs the closing line (the scoreboard that settles fastest) ----
 var _clvMk="spread";
 var _relMk="moneyline",_relSp="all";
@@ -5868,7 +5868,7 @@ function renderAuth(mode){
       '<div class="auth-sub">This is the <b>only</b> way to reset your password \u2014 there\u2019s no email recovery. Write it down or screenshot it now. We can\u2019t show it again.</div>'+
       '<div class="rec-code">'+_recoveryShown+'</div>'+
       '<button class="auth-btn" onclick="copyRecovery()">Copy code</button>'+
-      '<button class="auth-btn ghost" onclick="_recoveryShown=null;if(window._llAfterAuth===\'pro\'){window._llAfterAuth=null;openPro();}else openBets();">I\u2019ve saved it \u2014 continue</button>'+
+      '<button class="auth-btn ghost" onclick="_recoveryShown=null;if(window._llAfterAuth===\'pro\'){window._llAfterAuth=null;openPro();}else if(window._llAfterAuth===\'trial\'){window._llAfterAuth=null;llProTrial(null);}else openBets();">I\u2019ve saved it \u2014 continue</button>'+
       '</div></div>';
     return;}
   if(mode==="forgot"){
@@ -5886,7 +5886,7 @@ function renderAuth(mode){
   const login=mode!=="signup";
   list.innerHTML='<div class="auth-wrap"><div class="auth-card">'+
     '<div class="auth-h">'+(login?"Welcome back":"Create your account")+'</div>'+
-    '<div class="auth-sub">'+(window._llAfterAuth==="pro"?(login?"Sign in, then you\u2019ll go straight to Pro checkout.":"Create your free account first: Pro attaches to it, so it works on every device you sign in on."):(login?"Sign in to sync your bets across devices.":"Free, and your bets follow you on any device."))+'</div>'+
+    '<div class="auth-sub">'+(window._llAfterAuth==="trial"?(login?"Sign in and your free Pro week starts right away.":"Create your free account and your free Pro week starts right away. No card."):window._llAfterAuth==="pro"?(login?"Sign in, then you\u2019ll go straight to Pro checkout.":"Create your free account first: Pro attaches to it, so it works on every device you sign in on."):(login?"Sign in to sync your bets across devices.":"Free, and your bets follow you on any device."))+'</div>'+
     '<input id="au-user" class="bf-in bf-full" placeholder="Username" autocomplete="username">'+
     (login?"":'<input id="au-email" class="bf-in bf-full" placeholder="Email (optional)" autocomplete="email">')+
     '<input id="au-pass" class="bf-in bf-full" type="password" placeholder="Password" autocomplete="'+(login?"current-password":"new-password")+'">'+
@@ -5912,6 +5912,7 @@ async function doAuth(mode){
     try{await llProLoad();}catch(e){}
     if(mode==="signup"&&d.recovery_code){_recoveryShown=d.recovery_code;renderAuth("recovery");return;}
     if(window._llAfterAuth==="pro"){window._llAfterAuth=null;openPro();return;}
+    if(window._llAfterAuth==="trial"){window._llAfterAuth=null;llProTrial(null);return;}
     openBets();
   }catch(e){if(err)err.textContent=(typeof e==="string"?e:"Something went wrong.");}}
 async function doForgot(){
@@ -6335,6 +6336,8 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.8", date:"2026-12-19", items:[
+    "Dec 19: try Pro free for a week. Any free account can turn on Pro for 7 days, no card. It goes back to free on its own when the week ends; nothing renews unless you subscribe. One free week per person.",
+    "Dec 19: week by week, on the home page and the Track Record. Every posted play, grouped Monday to Sunday and graded at its posted price, with the count of finished weeks that ended in the green. The goal was never a perfect day; it is a green week, and this is where you check it.",
     "Dec 19: a shadow test for college basketball, \u201cbetter on paper.\u201d Every college game now gets a second, cruder read: which team is better on the plain season box score (points per 100 possessions, shooting, turnovers, rebounding and free throws on both ends, ranked across Division I). It changes nothing yet. It is graded against the opening line in the background, and if our underdog reads that it agrees with keep covering clearly more often (55%+ over 150+ games, with the rest under 52.4%), college underdog plays will need the dog to be the better team on paper. The idea came from another site\u2019s public picks, whose underdog leans covered 54\u201338 over Dec 2\u201318; 17 days is a lead, not proof. Live results: /api/ncaab/paper-test."]},
   {v:"4.7", date:"2026-12-17", items:[
     "Dec 17: a prop grading bug, fixed. A game page opened while the game was still going wrote each player\u2019s running stat line as his final number, so props got graded at early-game totals: Unders won and Overs lost too often. Props are now graded only from the final box score. Every graded NBA, WNBA and NFL prop from the last 120 days was re-checked against the final box score: 18,760 props checked, 2,620 corrected, and 1,194 of those flipped between win and loss. On the corrected grades NBA points no longer qualifies for prop plays (49%, \u22129% over 90 days); the markets that do are NFL receiving yards (64%, +20%, 78 props) and NBA assists (58.5%, +3%, 106 props).",
@@ -7198,6 +7201,7 @@ function renderHome(){
     '<div id="hotpick"></div>'+
     '<div id="hrecap"></div>'+
     '<div id="hcurve"></div>'+
+    '<div id="hweeks"></div>'+
     '<div class="hh-sec">Today\u2019s boards</div>'+
     '<div class="sport-grid hm-sports">'+tileHTML+'</div>'+
     '<div class="hq-grid">'+
@@ -7209,7 +7213,17 @@ function renderHome(){
     installHintHTML()+
     '<div class="hm-links"><a onclick="openHelp()">How to use</a><span>\u00b7</span><a onclick="openTransparency()">How it works</a><span>\u00b7</span><a onclick="gotoDiscord()">Join the Discord</a></div>'+
     '<div class="home-foot">Predictions are model estimates for information only \u2014 not betting advice. Sportsbook lines are consensus prices from major US books and move; the model\u2019s own fair line is labeled as such. 21+. If gambling stops being fun, call 1-800-GAMBLER.</div>';
-  loadHotPick();fillRecap("hrecap");fillCurve("hcurve",100,true,7);}
+  loadHotPick();fillRecap("hrecap");fillCurve("hcurve",100,true,7);fillWeeks("hweeks",6);}
+// Week by week: the honest consistency check (green weeks, not green days).
+async function fillWeeks(id,n){var el=document.getElementById(id);if(!el)return;
+  var d;try{d=await getJSON("/api/plays/weeks?weeks="+(n||6));}catch(e){return;}
+  el=document.getElementById(id);if(!el||!d||!(d.weeks||[]).length)return;
+  var chips=d.weeks.slice().reverse().map(function(w){var u=Number(w.units)||0,cls=u>0?"pos":u<0?"neg":"";
+    var tip=(w.roi_pct!=null?(w.roi_pct>=0?"+":"")+w.roi_pct+"% ROI":"")+(w.beat_close_pct!=null?" \u00b7 beat the close "+w.beat_close_pct+"%":"");
+    return '<div class="wk-c '+cls+(w.current?' cur':'')+'" title="'+_attr(tip)+'"><div class="wk-l">'+esc2(w.current?'This week':'Wk of '+w.label)+'</div>'+
+      '<div class="wk-u">'+(u>=0?'+':'')+u.toFixed(1)+'u</div><div class="wk-r">'+w.w+'\u2013'+w.l+(w.p?'\u2013'+w.p:'')+'</div></div>';}).join("");
+  var head=d.finished?('<b>'+d.green+' of '+d.finished+'</b> finished '+(d.finished===1?'week':'weeks')+' in the green'):'Week by week';
+  el.innerHTML='<div class="wk-wrap" onclick="openResults()"><div class="wk-h">'+head+'<span class="wk-sub">every play, graded at its posted price \u203a</span></div><div class="wk-row">'+chips+'</div></div>';}
 function toggleHomeSports(el){var g=document.getElementById("home-sportgrid");if(!g)return;
   var show=g.style.display==="none";g.style.display=show?"grid":"none";
   if(el)el.classList.toggle("open",show);
@@ -8429,16 +8443,16 @@ function llProCTA(){return llLocked();}   /* only people who don't have Pro see 
 function llHomeProHTML(){return '<div class="hh-pro" onclick="llOpenPro(\'home\')"><div class="hh-pro-k">\u2B50 Line Logic Pro</div>'+
   '<div class="hh-pro-t">Get every play before the line moves.</div>'+
   '<div class="hh-pro-s">Every official play the second it posts: the side, the stake and the number it\u2019s playable to, with instant alerts. '+esc2(LLPRO.price||"$10/month")+', cancel anytime.</div>'+
-  '<div class="hh-pro-row"><span class="pro-btn">Go Pro \u203A</span><a class="hh-pro-free" onclick="event.stopPropagation();openPicks(\'free\')">or grab today\u2019s free play</a></div></div>';}
+  '<div class="hh-pro-row"><span class="pro-btn">'+(llTrialOpen()?'Try Pro free for 7 days \u203A':'Go Pro \u203A')+'</span><a class="hh-pro-free" onclick="event.stopPropagation();openPicks(\'free\')">or grab today\u2019s free play</a></div></div>';}
 function llProPill(){var b=document.getElementById("pro-pill");if(!b)return;
-  if(llProCTA()){b.hidden=false;b.className="pro-pill";b.innerHTML="\u2B50 Go Pro";}
+  if(llProCTA()){b.hidden=false;b.className="pro-pill";b.innerHTML=llTrialOpen()?"\u2B50 Try Pro free":"\u2B50 Go Pro";}
   else b.hidden=true;}
 function llProMenu(){llProPill();
   var on=llProShown(),f=document.querySelector('.menu-item[data-view="free"]'),b=document.querySelector('.menu-item[data-view="best"]');
   if(f)f.innerHTML=on?"\u2B50 Free Play of the Day":"\u2B50 Free Picks";
   if(b)b.innerHTML=on?"\u{1F451} Best Bets"+(LLPRO.pro?"":" <span class='menu-lock'>\u{1F512} Pro</span>"):"\u{1F451} Best Bets";
   var el=document.getElementById("pro-nav");if(el)el.style.display=(LLPRO.paywall||LLPRO.admin||LLPRO.preview)?"":"none";
-  if(el)el.innerHTML=(LLPRO.pro&&(LLPRO.member||LLPRO.admin)&&!LLPRO.preview)?"⭐ Line Logic Pro <b class='pro-on'>"+(LLPRO.admin?"ADMIN":"ON")+"</b>":"⭐ Line Logic Pro";}
+  if(el)el.innerHTML=(LLPRO.pro&&(LLPRO.member||LLPRO.admin)&&!LLPRO.preview)?"⭐ Line Logic Pro <b class='pro-on'>"+(LLPRO.admin?"ADMIN":LLPRO.plan_status==="trial"?"TRIAL":"ON")+"</b>":"⭐ Line Logic Pro";}
 function llPreviewBar(){var b=document.getElementById("ll-preview-bar");
   if(!LLPRO.preview){if(b)b.remove();return;}
   if(b)return;b=document.createElement("div");b.id="ll-preview-bar";b.className="ll-preview-bar";
@@ -8456,7 +8470,7 @@ function llRefreshView(){try{
 }catch(e){}}
 function llOpenPro(src){try{if(typeof _llHit==="function")_llHit("/v/pro-"+(src||"x"));}catch(e){}openPro();return false;}
 window.llOpenPro=llOpenPro;
-function llLockBtn(src,label){return '<button class="pro-btn" onclick="event.stopPropagation();llOpenPro(\''+_attr(src||"")+'\')">'+(label||("Unlock with Pro · "+esc2(LLPRO.price||"$10/month")))+'</button>';}
+function llLockBtn(src,label){return '<button class="pro-btn" onclick="event.stopPropagation();llOpenPro(\''+_attr(src||"")+'\')">'+(label||(llTrialOpen()?"Unlock free for 7 days":"Unlock with Pro · "+esc2(LLPRO.price||"$10/month")))+'</button>';}
 function llGateHTML(src,title,sub){return '<div class="pro-gate"><div class="pro-gate-k">\u{1F512} Line Logic Pro</div><div class="pro-gate-t">'+esc2(title)+'</div><div class="pro-gate-s">'+esc2(sub)+'</div>'+llLockBtn(src)+'</div>';}
 function llLockLineHTML(g){return '<div class="ats-line pro-lock-line" onclick="event.stopPropagation();llOpenPro(\'board\')"><span class="ats-k">Spread pick</span><b>\u{1F512} Pro</b><span class="ats-cp">side &amp; cover chance</span></div>';}
 function llProjLocked(g){return !!(g&&g.proj_locked&&llLocked());}
@@ -8557,12 +8571,17 @@ function renderPro(){
     '<a class="pro-link" onclick="openResults()">Audit every play, one by one ›</a></div>';}
   var status="";
   if(P.admin)status='<div class="pro-status on"><b>⭐ Admin account.</b> Pro is always on for you and never billed.</div>';
+  else if(P.member&&P.plan_status==="trial"){var tu="";try{tu=new Date(P.pro_until).toLocaleDateString("en-US",{weekday:"short",month:"long",day:"numeric"});}catch(e){}
+    status='<div class="pro-status on"><b>\u2B50 Your free Pro week is on.</b> Everything is unlocked'+(tu?' through '+esc2(tu):'')+'. Keep it going for '+price+'; billing starts the day you subscribe, cancel anytime.'+
+      (P.billing?' <button class="pro-btn" onclick="llProCheckout(this)">Keep Pro \u00b7 '+price+'</button>':'')+'</div>';}
   else if(P.member){var until="";try{until=new Date(P.pro_until).toLocaleDateString("en-US",{month:"long",day:"numeric"});}catch(e){}
     status='<div class="pro-status on"><b>⭐ You’re Pro.</b> '+(P.plan_status==="comp"?'Complimentary access':'Your plan is active')+(until?' through '+esc2(until):'')+'.'+
       (P.manage?' <button class="pro-btn ghost" onclick="llProPortal(this)">Manage or cancel</button>':'')+'</div>';}
   var cta="";
   if(!P.member&&!P.admin){
     if(!P.billing)cta='<div class="pro-cta"><div class="pro-cta-note">Subscriptions open soon.</div></div>';
+    else if(llTrialOpen())cta='<div class="pro-cta"><button class="pro-btn big" onclick="llProTrial(this)">Try Pro free for '+(P.trial_days||7)+' days</button>'+
+      '<div class="pro-cta-note">No card needed'+(authToken?'':', just a free account')+'. After the week it goes back to free on its own, or <a onclick="llProCheckout(this)">get Pro now \u00b7 '+price+'</a>.'+(authToken?'':' Already have an account? <a onclick="window._llAfterAuth=\'trial\';openAuth(\'login\')">Sign in</a>.')+'</div></div>';
     else cta='<div class="pro-cta"><button class="pro-btn big" onclick="llProCheckout(this)">'+(authToken?'Get Pro · '+price:'Create a free account, then get Pro')+'</button>'+
       '<div class="pro-cta-note">Cancel anytime from your account. Secure checkout by Stripe.'+(authToken?'':' Already have an account? <a onclick="window._llAfterAuth=\'pro\';openAuth(\'login\')">Sign in</a>.')+'</div></div>';}
   var row=function(a,f,p){return '<tr><td>'+a+'</td><td class="c">'+(f===true?'✓':f||'\u2014')+'</td><td class="c pro">'+(p===true?'✓':p||'\u2014')+'</td></tr>';};
@@ -8588,6 +8607,7 @@ function renderPro(){
     ["What kinds of bets?","Spreads at −110, and moneylines only between −150 and +200: favorites with value and live underdogs, no heavy chalk and no lottery tickets. Each comes with a stake (most are 1 unit) and the worst number it’s still playable to."],
     ["Why do Pro plays unlock after the game, not at tip-off?","So nobody can live-bet a member’s play for free, and so every play still lands on the public record with its result. Nothing is ever hidden after the fact."],
     ["Which play is free?","The first play the model posts for each slate (the smallest edge if several post at once). It’s decided by the clock, so it can’t be picked after the fact."],
+    ["Is there a free trial?","Yes: one free week of Pro per person, no card. When it ends you go back to the free side on your own, unless you subscribe."],
     ["Can I cancel?","Anytime, from this page. You keep Pro through the end of the month you paid for."],
     ["Is this betting advice?","No. It’s a model and its public record. Bet only what you can afford to lose. If gambling stops being fun, call 1-800-GAMBLER."]];
   var faqH='<div class="pro-faq">'+faq.map(function(q){return '<details><summary>'+esc2(q[0])+'</summary><p>'+esc2(q[1])+'</p></details>';}).join("")+'</div>';
@@ -8610,6 +8630,14 @@ function renderPro(){
     '<details class="pro-full"><summary>'+(have?'Everything in your plan':'Compare free and Pro in full')+'</summary>'+table+'</details>'+
     (have?recTxt:'')+(have?'':faqH)+tip+admin+'</div>';
   if(P.admin)llAdminLoad();}
+function llTrialOpen(){return !!(LLPRO.billing&&LLPRO.paywall&&!LLPRO.pro&&!LLPRO.admin&&(LLPRO.trial_eligible||!authToken));}
+async function llProTrial(btn){
+  if(!authToken){window._llAfterAuth="trial";openAuth("signup");return;}
+  var t=btn?btn.textContent:"";if(btn){btn.disabled=true;btn.textContent="Starting your free week\u2026";}
+  try{await apiSend("POST","/api/pro/trial");await llProLoad();
+    llToast("\u2B50 Pro is on for "+(LLPRO.trial_days||7)+" days. Every play, every projection.");openPro();return;}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Couldn\u2019t start the free week."));try{await llProLoad();}catch(_){}}
+  if(btn){btn.disabled=false;btn.textContent=t;}}
 async function llProCheckout(btn){
   if(!authToken){window._llAfterAuth="pro";openAuth("signup");return;}
   var t=btn.textContent;btn.disabled=true;btn.textContent="Opening secure checkout…";
