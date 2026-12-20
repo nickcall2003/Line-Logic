@@ -714,6 +714,26 @@ class PushSub(Base):
     user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class ProjSnap(Base):
+    """Projection history: one row each time a pregame game's model number or
+    market number moved (proj_history.py). m_line is the model's own spread for
+    the home side; k_* are the market (ESPN's book, else the odds board)."""
+    __tablename__ = "proj_snaps"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sport: Mapped[str] = mapped_column(String(12), index=True)
+    game_id: Mapped[str] = mapped_column(String(40), index=True)
+    day: Mapped[str] = mapped_column(String(10))
+    ts: Mapped[datetime] = mapped_column(DateTime, index=True)
+    m_line: Mapped[float | None] = mapped_column(Float, nullable=True)
+    m_total: Mapped[float | None] = mapped_column(Float, nullable=True)
+    p_home: Mapped[float | None] = mapped_column(Float, nullable=True)
+    k_spread: Mapped[float | None] = mapped_column(Float, nullable=True)
+    k_total: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ml_home: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ml_away: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
 class LineWatch(Base):
     """Price Watch (Pro): a member names the number they want on a game and gets
     pinged when any tracked book reaches it. Spread and total watch the number,

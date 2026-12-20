@@ -1437,6 +1437,8 @@ async def lifespan(app: FastAPI):
         print("[dvp] warmer started")
         if _pw is not None:
             _pw.start()
+        if _ph is not None:
+            _ph.start()
         if not _regrade_state().get("done"):
             _thr_dvp.Thread(target=_regrade_props_job, daemon=True).start()
         else:
@@ -1599,6 +1601,16 @@ try:
 except Exception as _pw_err:
     _pw = None
     print(f"[startup] price watch not loaded: {_pw_err}")
+
+# Projection history (proj_history.py): every board build stores a snapshot
+# of a pregame game's model and market numbers when they move.
+try:
+    import proj_history as _ph
+    app.include_router(_ph.router)
+    _ph.set_fetcher(lambda sport, day: team_games(sport, date=day))
+except Exception as _ph_err:
+    _ph = None
+    print(f"[startup] projection history not loaded: {_ph_err}")
 
 # Automatic bet tracker (tracker.py).
 try:
@@ -9979,6 +9991,8 @@ def team_games(sport: str, date: str | None = None, debug: int = 0):
         game_store.save_games(sport, target, games)
     except Exception:
         pass
+    if _ph is not None:
+        _ph.record(sport, target, games)
     _attach_splits(sport, games)
     return games
 
@@ -10296,6 +10310,8 @@ def nhl_slate(date: str | None = None, debug: int = 0):
         game_store.save_games("nhl", target, games)
     except Exception:
         pass
+    if _ph is not None:
+        _ph.record("nhl", target, games)
     _attach_splits("nhl", games)
     _NOCACHE = {"Cache-Control": "no-cache, no-store, must-revalidate",
                 "Pragma": "no-cache", "Expires": "0"}

@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=100">
+<link rel="stylesheet" href="/app.css?v=101">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -2788,7 +2788,7 @@ function renderTeamDetail(g,sp){const fin=g.status==="finished",live=g.status===
   if(teamDetailTab==="trends"&&TRENDS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
   if(teamDetailTab==="stats"&&STATS_SPORTS.indexOf(sp)<0)teamDetailTab="prediction";
   if(teamDetailTab==="writeup"){var _gc=_gwCache[sp+":"+g.id];body='<div class="wu-embed" id="wu-mount">'+(_gc&&_gc.d&&_gc.d.html?_gwHTML(_gc.d):skeletonHTML(3))+'</div>';}
-  else if(teamDetailTab==="lines"){body='<div class="panel"><div id="bc-mount">'+betCenterHTML(g,sp)+'</div>'+pwMount(g,sp)+modelMovementHTML(g,sp)+teamLinesHTML(g)+'</div>';}
+  else if(teamDetailTab==="lines"){body='<div class="panel"><div id="bc-mount">'+betCenterHTML(g,sp)+'</div>'+pwMount(g,sp)+phMount(g,sp)+modelMovementHTML(g,sp)+teamLinesHTML(g)+'</div>';}
   else if(teamDetailTab==="injuries"){body='<div class="panel">'+(injuryPanelHTML(g)||'<div class="empty">No injuries listed at the last check.</div>')+officialsHostHTML(sp,g.id)+'</div>'+depthHTML(g);}
   else if(teamDetailTab==="stats"){body=statsHTML(g,sp);}
   else if(teamDetailTab==="trends"){body=trendsHTML(g,sp);}
@@ -6292,6 +6292,86 @@ async function pwCheckHits(){if(llLocked()||!authToken)return;var d=await pwLoad
   try{localStorage.setItem("ll_pw_seen",String(Date.now()));}catch(e){}
   var w=fresh[0];llToast('\ud83d\udd14 <b>Price Watch hit:</b> '+esc2(w.label)+(w.hit_book?' at '+esc2(w.hit_book):'')+(fresh.length>1?' (+'+(fresh.length-1)+' more)':'')+' <a onclick="openWatch()" style="text-decoration:underline;cursor:pointer">See</a>',8000);}
 
+// ===== PROJECTION HISTORY =====
+// How the model's number and the market's number moved through the day, so a
+// member can see whether a gap is growing or closing. Model half is Pro.
+var PH_SPORTS={nba:1,nfl:1,ncaab:1,ncaaf:1,nhl:1,wnba:1};
+var _phS={key:null,d:null,mt:null};
+function phMount(g,sp){if(!g||!PH_SPORTS[sp])return "";
+  var key=sp+"|"+g.id;
+  setTimeout(function(){phLoad(g,sp,key);},40);
+  return '<div id="ph-mount" data-k="'+_attr(key)+'"></div>';}
+async function phLoad(g,sp,key){var d;
+  try{var r=await fetch("/api/history/"+encodeURIComponent(sp)+"/"+encodeURIComponent(g.id),{headers:authHeaders(),credentials:"same-origin",cache:"no-store"});if(!r.ok)return;d=await r.json();}catch(e){return;}
+  var m=document.getElementById("ph-mount");if(!m||m.dataset.k!==key)return;
+  if(_phS.key!==key){_phS.key=key;_phS.mt=null;}
+  _phS.d=d;_phS.g=g;_phS.sp=sp;m.innerHTML=phPanelHTML(g,sp,d);}
+function phSetMt(mt){_phS.mt=mt;var m=document.getElementById("ph-mount");if(m&&_phS.d)m.innerHTML=phPanelHTML(_phS.g,_phS.sp,_phS.d);}
+function _phT(iso){try{return new Date(iso).toLocaleTimeString("en-US",{timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"});}catch(e){return "";}}
+function _phNum(v,dp){if(v==null||!isFinite(v))return "\u2014";v=Math.round(v*(dp?10:1)*1)/(dp?10:1);return (v>0?"+":"")+v;}
+function _phSp(v){if(v==null||!isFinite(v))return "\u2014";v=Math.round(v*2)/2;return Math.abs(v)<0.01?"PK":((v>0?"+":"")+v);}
+function _phMlP(h,a){if(h==null||a==null)return null;var f=function(x){return x>0?100/(x+100):-x/(-x+100);};var ph=f(h),pa=f(a);return ph/(ph+pa);}
+// one metric's series: [{t, model, market}] from the home side's point of view
+function _phSeries(pts,mt){return pts.map(function(p){
+  if(mt==="spread")return {t:p.t,model:p.m_line,market:p.k_spread};
+  if(mt==="total")return {t:p.t,model:p.m_total,market:p.k_total};
+  return {t:p.t,model:p.p_home,market:_phMlP(p.ml_home,p.ml_away)};});}
+function phPanelHTML(g,sp,d){
+  var pts=(d&&d.points)||[];var A=(g.away&&g.away.abbr)||"Away",H=(g.home&&g.home.abbr)||"Home";
+  var head='<div class="ph-h">'+llIcon("trend","ph-ic")+'<span>How the numbers moved</span>'+(d&&d.locked?'<span class="pw-pro">PRO</span>':'')+'</div>';
+  var mts=sp==="nhl"?["win","total"]:["spread","total","win"],lab={spread:"Spread",total:"Total",win:"Win %"};
+  var mt=_phS.mt&&mts.indexOf(_phS.mt)>=0?_phS.mt:mts[0];
+  var seg='<div class="pw-seg">'+mts.map(function(x){return '<button class="'+(x===mt?'on':'')+'" onclick="phSetMt(\''+x+'\')">'+lab[x]+'</button>';}).join("")+'</div>';
+  if(!pts.length){if(g.status!=="scheduled")return "";
+    return '<div class="ph">'+head+'<div class="ph-s">Tracking starts once the model has a number on this game. Each time the model\u2019s number or the market\u2019s moves, it\u2019s logged here, so you can see whether the gap is growing or closing before you bet.</div></div>';}
+  // which team the numbers are shown for: the model's side now (or the market favorite)
+  var last=pts[pts.length-1],first=pts[0];
+  var homeView=mt==="total"?true:(mt==="spread"?((last.m_line!=null?last.m_line:last.k_spread)<=0):((last.p_home!=null?last.p_home:_phMlP(last.ml_home,last.ml_away))>=0.5));
+  var T=homeView?H:A;
+  var conv=function(v){if(v==null)return null;if(mt==="total")return v;if(mt==="spread")return homeView?v:-v;return homeView?v:1-v;};
+  var fmt=function(v,own){if(v==null)return "\u2014";if(mt==="win")return Math.round(v*100)+"%";
+    if(own){var r=Math.round(v*10)/10;return mt==="spread"?(Math.abs(r)<0.05?"PK":((r>0?"+":"")+r.toFixed(1))):r.toFixed(1);}
+    return mt==="spread"?_phSp(v):String(Math.round(v*2)/2);};
+  var gapOf=function(x){if(x.model==null||x.market==null)return null;
+    if(mt==="spread")return x.market-x.model;        // + = the model rates T higher than the market does
+    if(mt==="total")return x.model-x.market;         // + = model above the market (over side)
+    return x.model-x.market;};
+  var gapTxt=function(v){if(v==null)return "\u2014";
+    if(mt==="win"){var pp=Math.round(v*1000)/10;return Math.abs(pp)<0.5?"even":(Math.abs(pp)+" pts "+(pp>0?T:(homeView?A:H)));}
+    var a=Math.round(Math.abs(v)*10)/10;if(a<0.25)return "even";
+    if(mt==="total")return a+(v>0?" Over":" Under");
+    return a+" "+(v>0?T:(homeView?A:H));};
+  var s=_phSeries(pts,mt).map(function(x){return {t:x.t,model:conv(x.model),market:conv(x.market)};});
+  // a row only where what's shown changed
+  s=(function(){var out=[],prev=null;s.forEach(function(x){var k=fmt(x.model,1)+"|"+fmt(x.market);if(k!==prev){out.push(x);prev=k;}});return out;})();
+  var locked=!!(d&&d.locked);
+  // market opener (public) ahead of the first tracked row
+  var eo=g.espn_odds||{},openRow=null;
+  if(mt==="spread"&&eo.spread_home_open!=null){var ov=conv(+eo.spread_home_open);if(!s.length||s[0].market!==ov)openRow={t:null,model:null,market:ov};}
+  var since=_phT(first.t);
+  var sum="";
+  if(!locked&&s.length){var a0=s[0],a1=s[s.length-1],g0=gapOf(a0),g1=gapOf(a1);
+    var dm=(a1.model!=null&&a0.model!=null)?a1.model-a0.model:null,dk=(a1.market!=null&&a0.market!=null)?a1.market-a0.market:null;
+    var tr="";if(g0!=null&&g1!=null){var e=mt==="win"?0.01:0.25;
+      if(Math.sign(g0)!==Math.sign(g1)&&Math.abs(g0)>=e&&Math.abs(g1)>=e)tr='<span class="ph-tr flip">sides flipped</span>';
+      else if(Math.abs(g1)-Math.abs(g0)>=e)tr='<span class="ph-tr up">widening</span>';
+      else if(Math.abs(g0)-Math.abs(g1)>=e)tr='<span class="ph-tr down">narrowing</span>';
+      else tr='<span class="ph-tr">steady</span>';}
+    var mv=function(v){if(v==null)return "";if(mt==="win")return Math.abs(v)<0.005?"held":((v>0?"+":"")+Math.round(v*1000)/10+" pts");return Math.abs(v)<0.05?"held":((v>0?"+":"")+(Math.round(v*10)/10));};
+    sum='<div class="ph-sum"><div><small>Gap since '+esc2(since)+'</small><b>'+esc2(gapTxt(g0))+' \u2192 '+esc2(gapTxt(g1))+'</b>'+tr+'</div>'+
+      '<div class="ph-mv">Model '+esc2(mv(dm))+' \u00b7 market '+esc2(mv(dk))+(mt==="total"?'':' <span>('+esc2(T)+')</span>')+'</div></div>';}
+  var rows=(openRow?[openRow]:[]).concat(s.slice(-14));
+  var hdr='<div class="ph-row ph-hd"><span>Time</span><span>Model'+(mt==="total"?'':' '+esc2(T))+'</span><span>Market</span><span>Gap</span></div>';
+  var body=rows.map(function(x,i){var prev=i>0?rows[i-1]:null;
+    var cm=prev&&x.model!=null&&prev.model!=null&&fmt(prev.model,1)!==fmt(x.model,1),ck=prev&&x.market!=null&&prev.market!=null&&fmt(prev.market)!==fmt(x.market);
+    return '<div class="ph-row"><span>'+(x.t?esc2(_phT(x.t)):'Open')+'</span>'+
+      (locked?'<span class="ph-lk">'+(x.t?'\ud83d\udd12':'\u2014')+'</span>':'<span class="'+(cm?'ch':'')+'">'+esc2(fmt(x.model,1))+'</span>')+
+      '<span class="'+(ck?'ch':'')+'">'+esc2(fmt(x.market))+'</span>'+
+      (locked?'<span class="ph-lk">'+(x.t?'\ud83d\udd12':'\u2014')+'</span>':'<span>'+esc2(gapTxt(gapOf(x)))+'</span>')+'</div>';}).join("");
+  var note=locked?'<div class="ph-s">The market column is public. The model moved <b>'+(d.model_moves||0)+'</b> time'+((d.model_moves||0)===1?'':'s')+' on this game since '+esc2(since)+'. Pro shows the model\u2019s number at each step and whether the gap is widening or closing.</div>'+llLockBtn("history"):
+    '<div class="ph-foot">Logged when either number moves. Market is '+esc2(eo.book||"the board")+'\u2019s line'+(mt==="win"?', vig removed':'')+'. A gap that\u2019s widening because the model moved needs a reason (injury, lineup); one that\u2019s closing because the market moved toward the model is the market agreeing.</div>';
+  return '<div class="ph">'+head+seg+sum+'<div class="ph-tbl">'+hdr+body+'</div>'+note+'</div>';}
+
 function _plBank(){var v="";try{v=localStorage.getItem("ll_bankroll")||"";}catch(e){}var b=parseFloat(v);return (b>0)?b:null;}
 function _plMoney(n){return "$"+(Math.round(n*100)/100).toLocaleString(undefined,{minimumFractionDigits:n<100?2:0,maximumFractionDigits:2});}
 function plBankSet(inp){var v=(inp.value||"").trim();try{if(v)localStorage.setItem("ll_bankroll",v);else localStorage.removeItem("ll_bankroll");}catch(e){}
@@ -6529,6 +6609,7 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.8", date:"2026-12-19", items:[
+    "Dec 20: how the numbers moved. Each game\u2019s Lines & Money tab now logs the model\u2019s number and the market\u2019s every time either one moves (spread, total and win %), with the gap at each step and whether it\u2019s widening or closing. The market column is open to everyone; the model column is Pro. Tracking started today, so older games have no history.",
     "Dec 19: Price Watch (Pro). On any NBA, NFL, college basketball or football, NHL or WNBA game, open Lines & Money, pick a side and the number you want, and save it. The best number across the books on the board is checked every 5 minutes, and you get an alert the moment one reaches yours. A play that moved past its playable-to number now has an \u201cAlert me if it comes back\u201d button. Watches end when they hit or the game starts.",
     "Dec 19: lean, edge and play, kept apart. A game page\u2019s verdict (Lean, Strong edge) is the model\u2019s read against the market. It now says plainly whether an official play was posted on the game; only official plays are staked, posted and graded on the record.",
     "Dec 19: try Pro free for a week. Any free account can turn on Pro for 7 days, no card. It goes back to free on its own when the week ends; nothing renews unless you subscribe. One free week per person.",
@@ -8794,6 +8875,7 @@ function renderPro(){
     row('Instant alerts on your phone when plays post','free play only',true)+
     row('Best Bets: every game ranked, with cover chance and the case','',true)+
     row('<b>Price Watch</b>: name your number on a game, get pinged when a book gets there','',true)+
+    row('How the numbers moved: the model\u2019s line vs the market\u2019s through the day','Market only',true)+
     row('The spread pick and cover chance on every board card','after the game',true)+
     row('Writeup verdicts, the Hot Pick and the model parlays','after the game',true)+
     '</tbody></table>';
