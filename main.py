@@ -11156,6 +11156,46 @@ def props_record(sport: str | None = None, days: int = 30):
         return {"error": str(e)[:200], "graded": 0}
 
 
+_DATA_FILES = ("ncaab_ratings.json", "ncaaf_sp.json", "ncaaf_adv.json", "ncaaf_roster.json",
+               "nfl_stats.json", "nfl_profiles.json", "nfl_qb.json", "nhl_profiles.json",
+               "nhl_stats_live.json", "nhl_stats.json", "tennis_profiles.json", "ratings.json",
+               "surface_records.json", "mlb_statcast.json", "hoops_adv.json", "nba_usage.json",
+               "ncaab_paper.json", "cbb_portal.json", "cfb_portal.json")
+
+
+@app.get("/api/ops/data-files")
+def ops_data_files():
+    """Public: every model data file on the server and in the build, with its
+    season/updated stamps and age, so a stale copy can't hide again."""
+    import json as _j
+    here = os.path.dirname(os.path.abspath(__file__))
+    now = time.time()
+    out = {}
+    for name in _DATA_FILES:
+        row = {}
+        for tag, p in (("data", "/data/" + name), ("build", os.path.join(here, name))):
+            if not os.path.exists(p):
+                continue
+            info = {"age_days": round((now - os.path.getmtime(p)) / 86400.0, 1),
+                    "kb": os.path.getsize(p) // 1024}
+            try:
+                with open(p) as f:
+                    d = _j.load(f)
+                if isinstance(d, dict):
+                    for k in ("season", "year", "updated", "generated", "built", "asof", "as_of", "fetched_at"):
+                        if d.get(k) is not None and not isinstance(d.get(k), (dict, list)):
+                            info[k] = d[k]
+                    for k in ("teams", "players", "fighters", "profiles"):
+                        if isinstance(d.get(k), (dict, list)):
+                            info["n_" + k] = len(d[k])
+            except Exception as e:
+                info["read_error"] = str(e)[:80]
+            row[tag] = info
+        if row:
+            out[name] = row
+    return out
+
+
 @app.get("/api/cfbd/usage")
 def cfbd_usage_status(probe: int = 0):
     """Public: calls this server made to CollegeFootballData/CollegeBasketballData
