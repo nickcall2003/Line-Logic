@@ -1,0 +1,67 @@
+name: Refresh NCAAB ratings
+
+# College hoops ratings move every night, and Torvik only lets GitHub's runners
+# through some of the time, so the once-a-day efficiency job left the model on
+# week-old ratings (Dec 9-16, 2026). This job does only NCAAB, tries every 3
+# hours in season, and commits (and redeploys) only when a rating really changed.
+
+on:
+  schedule:
+    - cron: "23 */3 * 11-12 *"
+    - cron: "23 */3 * 1-4 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ncaab-ratings
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "httpx>=0.27"
+      - name: Rebuild ncaab_ratings.json (Torvik, CBBD fallback)
+        env:
+          CBBD_API_KEY: ${{ secrets.CFBD_KEY }}
+          NCAAB_RATINGS_PATH: ncaab_ratings.json
+        run: python refresh_efficiency.py --only ncaab || true
+      - name: Commit and redeploy if the ratings changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("ncaab_ratings.json"))
+          n = len(d.get("teams") or {})
+          print("teams", n, "updated", d.get("updated"))
+          sys.exit(0 if n >= 300 else 1)
+          PY
+          # the file always carries a fresh "updated" stamp; act only when a rating moved
+          if python - <<'PY'
+          import json, subprocess, sys
+          old = json.loads(subprocess.run(["git", "show", "HEAD:ncaab_ratings.json"], capture_output=True, text=True).stdout or "{}")
+          new = json.load(open("ncaab_ratings.json"))
+          strip = lambda d: {k: v for k, v in d.items() if k != "updated"}
+          sys.exit(0 if strip(old) != strip(new) else 1)
+          PY
+          then
+            git config user.name  "efficiency-bot"
+            git config user.email "actions@github.com"
+            git add -f ncaab_ratings.json
+            git commit -m "chore: refresh NCAAB ratings [skip ci]"
+            git push
+            # pushes made with this token don't start other workflows; ask for the deploy directly
+            gh workflow run deploy.yml --ref main
+            echo "Committed new ratings and started a deploy."
+          else
+            echo "Ratings unchanged (or this run couldn't reach Torvik)."
+          fi

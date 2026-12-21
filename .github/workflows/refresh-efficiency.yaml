@@ -78,6 +78,7 @@ jobs:
         env:
           CFBD_KEY: ${{ secrets.CFBD_KEY }}
           CFBD_API_KEY: ${{ secrets.CFBD_KEY }}
+          CBBD_API_KEY: ${{ secrets.CFBD_KEY }}   # same account key; the NCAAB fallback reads this name
         # Never fail the whole job just because one sport is out of season or a
         # key isn't set — the script already exits 0 unless EVERYTHING failed.
         run: |

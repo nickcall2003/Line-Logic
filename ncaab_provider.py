@@ -23,8 +23,31 @@ import math
 import re
 import unicodedata
 
-_PATH = (os.environ.get("NCAAB_RATINGS_PATH")
-         or ("/data/ncaab_ratings.json" if os.path.exists("/data/ncaab_ratings.json") else "ncaab_ratings.json"))
+_REPO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ncaab_ratings.json")
+
+
+def _updated_of(path):
+    try:
+        with open(path) as f:
+            return str((json.load(f) or {}).get("updated") or "")
+    except Exception:
+        return ""
+
+
+def _pick_path():
+    """The freshest ratings file. The repo copy is rebuilt on GitHub's runners
+    (Torvik blocks this server); /data holds whatever this server built itself.
+    Whichever was updated last wins, so an old /data file can never shadow a
+    newer committed one (it did: the site sat on stale ratings)."""
+    if os.environ.get("NCAAB_RATINGS_PATH"):
+        return os.environ["NCAAB_RATINGS_PATH"]
+    cands = [p for p in ("/data/ncaab_ratings.json", _REPO_PATH, "ncaab_ratings.json") if os.path.exists(p)]
+    if not cands:
+        return "ncaab_ratings.json"
+    return max(cands, key=_updated_of)
+
+
+_PATH = _pick_path()
 HOME_COURT = float(os.environ.get("NCAAB_HOME_COURT", "3.5"))
 MARGIN_SD = float(os.environ.get("NCAAB_MARGIN_SD", "11.0"))
 _data = None
@@ -109,10 +132,31 @@ def _load():
 
 
 def reload():
-    global _data, _idx
+    global _data, _idx, _PATH
     _data = None
     _idx = None
+    if not os.environ.get("NCAAB_RATINGS_PATH"):
+        _PATH = _pick_path()
     return _load()
+
+
+def status():
+    """Which ratings file the model is reading and how old it is."""
+    import datetime as _dt
+    d = _load() or {}
+    upd = str(d.get("updated") or "")
+    age = None
+    try:
+        t = _dt.datetime.fromisoformat(upd.replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=_dt.timezone.utc)
+        age = round((_dt.datetime.now(_dt.timezone.utc) - t).total_seconds() / 3600.0, 1)
+    except Exception:
+        pass
+    return {"path": _PATH, "updated": upd or None, "age_hours": age,
+            "teams": len(d.get("teams") or {}), "season": d.get("season"),
+            "candidates": {p: (_updated_of(p) or None) for p in ("/data/ncaab_ratings.json", _REPO_PATH)
+                           if os.path.exists(p)}}
 
 
 def _index():

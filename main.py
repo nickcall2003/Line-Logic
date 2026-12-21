@@ -11120,6 +11120,35 @@ def props_record(sport: str | None = None, days: int = 30):
         return {"error": str(e)[:200], "graded": 0}
 
 
+@app.get("/api/ncaab/ratings-status")
+def ncaab_ratings_status():
+    """Public: which college ratings file the model reads, how old it is, and how
+    many graded spread games had a locked pregame projection (by week)."""
+    out = {}
+    try:
+        import ncaab_provider as NP
+        out["ratings"] = NP.status()
+    except Exception as e:
+        out["ratings"] = {"error": str(e)[:160]}
+    try:
+        from models import ATSResult, PregameLock
+        with SessionLocal() as db:
+            rows = db.query(ATSResult.ref, ATSResult.settled_date).filter(ATSResult.sport == "ncaab").all()
+            locks = {r[0] for r in db.query(PregameLock.ref).filter(PregameLock.sport == "ncaab").all()}
+        wk = {}
+        for ref, d in rows:
+            if not d:
+                continue
+            k = (d.date() - dt.timedelta(days=d.weekday())).isoformat()
+            a = wk.setdefault(k, [0, 0])
+            a[0] += 1
+            a[1] += 1 if ref in locks else 0
+        out["pregame_lock_coverage"] = {k: {"graded": v[0], "with_lock": v[1]} for k, v in sorted(wk.items())}
+    except Exception as e:
+        out["pregame_lock_coverage"] = {"error": str(e)[:160]}
+    return out
+
+
 @app.get("/api/ncaab/paper-test")
 def ncaab_paper_test(days: int = 120):
     """Shadow test: college games split by the raw box-score ("on paper") lean,
