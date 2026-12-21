@@ -104,10 +104,10 @@ def _load():
             _cache.update(t=time.time(), err="CBBD_API_KEY not set")
             return {}
         try:
-            import httpx
+            import cfbd_usage
             season = int(os.environ.get("CBBD_SEASON") or _season())
-            r = httpx.get(_BASE + "/stats/team/season", params={"season": season},
-                          headers={"Authorization": "Bearer " + k, "Accept": "application/json"}, timeout=30)
+            r = cfbd_usage.get(_BASE + "/stats/team/season", {"season": season}, key=k,
+                               source="ncaab_paper", timeout=30)
             r.raise_for_status()
             rows = r.json() or []
         except Exception as e:

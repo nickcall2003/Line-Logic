@@ -35,6 +35,7 @@ Commit the resulting *.json (or point *_PATH env vars at /data on Railway).
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import traceback
 
@@ -68,19 +69,43 @@ def _try(label, fn):
 
 
 def build_ncaab(season=None):
-    """Torvik first (free, no key); CBBD API as fallback."""
+    """Torvik first (free, no key), with CBBD pace + a second rating added on top;
+    CBBD alone only when Torvik has turned us away for 4 days (so the sources
+    don't flip-flop, each flip being a commit + redeploy)."""
+    import json as _json
+    import refresh_cbbd_ratings as C
+    out = os.environ.get("NCAAB_RATINGS_PATH") or "ncaab_ratings.json"
+    C.OUT = out
+    try:
+        with open(out) as f:
+            prev = _json.load(f)
+    except Exception:
+        prev = None
+    r = {}
     try:
         import ncaab_stats
-        r = ncaab_stats.refresh_ratings_file(year=season)
-        if r.get("ok"):
-            return r
-        # Torvik parsed nothing (often just out of season) — try CBBD if keyed
-    except Exception:
-        pass
-    import refresh_cbbd_ratings
-    data = refresh_cbbd_ratings.build(season)
-    return {"ok": True, "teams": len(data.get("teams", {})),
-            "path": refresh_cbbd_ratings.OUT}
+        r = ncaab_stats.refresh_ratings_file(year=season, path=out) or {}
+    except Exception as e:
+        r = {"ok": False, "error": str(e)[:120]}
+    if r.get("ok"):
+        note = C.enrich(out, prev, season)
+        return {"ok": True, "teams": r.get("teams"), "path": out, "detail": f"{out} (Torvik; {note})"}
+    age = C._hours_since((prev or {}).get("updated"))
+    cur = C._season_year()
+    why = r.get("error") or "no rows"
+    if prev and (prev.get("season") == cur) and age is not None and age < 96:
+        # Torvik ratings a few days old still priced games well (Dec 8 file on
+        # Dec 9-17 games: 66% ATS), so keep them rather than switch sources;
+        # just make sure they carry current CBBD pace.
+        cbbd_age = C._hours_since(prev.get("cbbd_at"))
+        if cbbd_age is None or cbbd_age >= C.REUSE_HOURS:
+            note = C.enrich(out, prev, season)
+            return {"ok": True, "teams": len(prev.get("teams") or {}), "path": out,
+                    "detail": f"{out} (kept the {age:.0f}h-old Torvik ratings, Torvik: {why}; {note})"}
+        return {"ok": False, "error": f"Torvik unavailable ({why}); keeping the {age:.0f}h-old ratings"}
+    data = C.build(season)
+    return {"ok": True, "teams": len(data.get("teams", {})), "path": out,
+            "detail": f"{out} (CBBD fallback, Torvik: {r.get('error') or 'no rows'})"}
 
 
 def build_ncaaf(season=None):

@@ -44,7 +44,27 @@ def _pick_path():
     cands = [p for p in ("/data/ncaab_ratings.json", _REPO_PATH, "ncaab_ratings.json") if os.path.exists(p)]
     if not cands:
         return "ncaab_ratings.json"
-    return max(cands, key=_updated_of)
+    # a file for the season being played beats any other, however new
+    cur = [p for p in cands if _season_of(p) == _current_season()]
+    return max(cur or cands, key=_updated_of)
+
+
+def _season_of(path):
+    try:
+        with open(path) as f:
+            return int((json.load(f) or {}).get("season") or 0)
+    except Exception:
+        return 0
+
+
+def _current_season():
+    import datetime as _dt
+    t = _dt.date.today()
+    if t.month >= 11:
+        return t.year + 1
+    if t.month <= 4:
+        return t.year
+    return t.year          # offseason: the season that just ended
 
 
 _PATH = _pick_path()
@@ -153,8 +173,12 @@ def status():
         age = round((_dt.datetime.now(_dt.timezone.utc) - t).total_seconds() / 3600.0, 1)
     except Exception:
         pass
+    teams = d.get("teams") or {}
     return {"path": _PATH, "updated": upd or None, "age_hours": age,
-            "teams": len(d.get("teams") or {}), "season": d.get("season"),
+            "teams": len(teams), "season": d.get("season"), "current_season": _current_season(),
+            "sources": d.get("sources") or "torvik", "cbbd_at": d.get("cbbd_at"),
+            "teams_with_tempo": sum(1 for t in teams.values() if t.get("tempo")),
+            "avg_tempo": d.get("tempo"),
             "candidates": {p: (_updated_of(p) or None) for p in ("/data/ncaab_ratings.json", _REPO_PATH)
                            if os.path.exists(p)}}
 
@@ -242,7 +266,13 @@ def predict(home_name, away_name):
     if not h or not a:        # neither side is D1 -> can't rank them, stay neutral
         return None
     avg = d.get("avg_eff") or 104.0
-    tempo = d.get("tempo") or 68.0
+    lg_tempo = d.get("tempo") or 68.0
+    tempo = lg_tempo
+    th, ta = h.get("tempo"), a.get("tempo")
+    if th and ta:
+        # each team's pace (CBBD), combined the standard way: a fast team against
+        # a slow one meets in between, relative to the D-I average
+        tempo = float(th) * float(ta) / float(lg_tempo)
     try:
         home_eff = h["off"] * a["def"] / avg
         away_eff = a["off"] * h["def"] / avg
@@ -258,5 +288,6 @@ def predict(home_name, away_name):
         "away_rating": round(a.get("net", 0.0), 1),
         "confidence": "high",
         "avg_total": round(total, 1),
+        "tempo": round(tempo, 1),
         "model": "cbbd-adj",
     }

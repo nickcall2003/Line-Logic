@@ -6612,6 +6612,7 @@ var CHANGELOG=[
   {v:"4.9", date:"2026-12-21", items:[
     "College basketball: the model was running on last season\u2019s ratings. A June 2026 ratings file left on the server took priority over the current-season file, so every college projection this season was built on how teams finished LAST year. It held up early (54% ATS through Dec 13) and broke as this season\u2019s teams moved away from last year\u2019s: 95-118 ATS from Dec 14 to Dec 21. Fixed today: the model reads whichever ratings file is newest, and it is now on current-season ratings.",
     "What current ratings would have done: re-pricing the 399 college games from Dec 9 to Dec 21 with the ratings available before each game (no hindsight) went 258-141 ATS against the opener (64.7%), versus 201-198 for what the site actually ran. That is a backtest, not a record. The record above stays exactly as it was graded, losses included.",
+    "College projections now use each team\u2019s own pace. The ratings feed had no tempo column, so every college game was priced at a flat 68 possessions; a run-and-gun team against a grinder was projected like two average teams. Pace now comes from CollegeBasketballData, which matters most for totals and for spreads between very fast or very slow teams.",
     "College ratings now refresh every 3 hours instead of once a day (the source often turns the daily job away), and if they ever go more than 5 days without a refresh, no college play posts until they do. Game pages say so when that happens.",
   ]},
   {v:"4.8", date:"2026-12-19", items:[

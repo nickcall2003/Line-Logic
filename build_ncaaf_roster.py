@@ -144,8 +144,9 @@ def _get(path, params):
             if r.status_code == 200:
                 return r.json()
             last = f"HTTP {r.status_code}"
-            # 502/503/504/429 are transient — back off and retry.
-            if r.status_code not in (502, 503, 504, 429):
+            # 502/503/504 are transient: back off and retry. 429 is the shared
+            # monthly quota (CFBD + CBBD): one more try at most, never six.
+            if r.status_code not in (502, 503, 504, 429) or (r.status_code == 429 and i >= 1):
                 break
         except Exception as e:
             last = f"{type(e).__name__}: {e}"

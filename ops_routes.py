@@ -111,6 +111,20 @@ def _check_model_files():
         out.append(_warn("tennis_ratings", f"not inspectable: {e}"))
 
     try:
+        import cfbd_usage as CU
+        st = CU.status()
+        used, lim = st.get("calls_this_month", 0), st.get("monthly_limit", 5000)
+        l429 = st.get("last_429")
+        msg = f"{used} server calls this month (limit {lim} shared with the GitHub jobs)"
+        if l429 and l429[:10] == __import__("datetime").date.today().isoformat():
+            out.append(_warn("cfbd_quota", msg + f"; hit the limit today ({l429[11:16]} UTC)"))
+        elif used > 0.8 * lim:
+            out.append(_warn("cfbd_quota", msg))
+        else:
+            out.append(_ok("cfbd_quota", msg))
+    except Exception:
+        pass
+    try:
         import ncaab_provider as NP
         d = NP._load() or {}
         teams = len(d.get("teams") or {})

@@ -85,11 +85,9 @@ def _get(key, path, params=None, timeout=25.0, nocache=False):
                         "rows": len(hit[1]) if isinstance(hit[1], list) else None}
         return hit[1]
     try:
-        import httpx
-        r = httpx.get(f"{BASE}{path}", params=params or {},
-                      headers={"Authorization": f"Bearer {_KEY}",
-                               "Accept": "application/json"},
-                      timeout=timeout, follow_redirects=True)
+        import cfbd_usage
+        r = cfbd_usage.get(f"{BASE}{path}", params or {}, key=_KEY, source="ncaaf_stats",
+                           timeout=timeout)
         if r.status_code == 401:
             _health[key] = {"ok": False, "error": "401 — key rejected"}
             return None

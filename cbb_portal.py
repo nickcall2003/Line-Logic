@@ -45,13 +45,11 @@ def _key():
 
 
 def _get(path, params=None):
-    import httpx
+    import cfbd_usage
     k = _key()
     if not k:
         raise RuntimeError("CBBD_API_KEY not set")
-    r = httpx.get(BASE + path, params=params or {},
-                  headers={"Authorization": "Bearer " + k, "Accept": "application/json"},
-                  timeout=25)
+    r = cfbd_usage.get(BASE + path, params or {}, key=k, source="cbb_portal", timeout=25)
     r.raise_for_status()
     return r.json() or []
 

@@ -1410,10 +1410,11 @@ async def lifespan(app: FastAPI):
                         print(f"[dvp] {_cs} ratings warm failed: {e}")
                 try:
                     import cbb_portal
-                    # CBBD's free tier is ~1,000 calls a month: rebuild the portal
-                    # board once a day, not on every restart (it was ~5 calls a deploy)
+                    # The portal moves happen in spring; in season the board barely
+                    # changes, so rebuild it weekly (~5-8 calls of the shared
+                    # CFBD/CBBD quota), not on every restart
                     _pf = getattr(cbb_portal, "OUT", "/data/cbb_portal.json")
-                    _fresh = os.path.exists(_pf) and (_t.time() - os.path.getmtime(_pf)) < 86400
+                    _fresh = os.path.exists(_pf) and (_t.time() - os.path.getmtime(_pf)) < 7 * 86400
                     if cbb_portal._key() and _fresh:
                         cbb_portal.board()                     # loads the saved board
                     elif cbb_portal._key():
@@ -11153,6 +11154,18 @@ def props_record(sport: str | None = None, days: int = 30):
             return PT.prop_record(db, sport, days)
     except Exception as e:
         return {"error": str(e)[:200], "graded": 0}
+
+
+@app.get("/api/cfbd/usage")
+def cfbd_usage_status(probe: int = 0):
+    """Public: calls this server made to CollegeFootballData/CollegeBasketballData
+    this month (one shared quota), the last status and quota headers. ?probe=1
+    makes one cheap test call (at most every 15 minutes)."""
+    import cfbd_usage
+    out = cfbd_usage.status()
+    if probe:
+        out["probe"] = cfbd_usage.probe()
+    return out
 
 
 @app.get("/api/ncaab/ratings-status")

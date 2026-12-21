@@ -96,9 +96,8 @@ def _default_year():
 
 
 def _get(path, key, params=None):
-    import httpx
-    headers = {"Authorization": "Bearer " + key, "Accept": "application/json"}
-    r = httpx.get(BASE_URL + path, params=params or {}, headers=headers, timeout=60.0)
+    import cfbd_usage
+    r = cfbd_usage.get(BASE_URL + path, params or {}, key=key, source="cfb_portal", timeout=60.0)
     r.raise_for_status()
     return r.json()
 
