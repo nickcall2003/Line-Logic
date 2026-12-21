@@ -14,7 +14,7 @@ on:
   # Bot data-refresh commits carry [skip ci], so without this the fresh ratings
   # sat in the repo until the next code push. Redeploy after each refresh run.
   workflow_run:
-    workflows: ["Refresh efficiency ratings"]
+    workflows: ["Refresh efficiency ratings", "Build surface records"]
     types: [completed]
 
 jobs:
