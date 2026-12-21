@@ -679,7 +679,7 @@ font-family:var(--body);color:var(--fg)}
   <section class="detail" id="detail"></section>
   <footer>
     &#10003; / &#10007; = graded result: against the spread for football &amp; basketball, straight up elsewhere. Times in Central.
-    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.8</span>
+    Not betting advice &middot; 21+ &middot; 1-800-GAMBLER. <span style="opacity:.4" id="build-tag">model v4.9</span>
   </footer>
 </div>
 <script>
@@ -846,7 +846,7 @@ if (typeof window !== "undefined") {
 // same question a skeptical visitor asks: "is this thing actually alive and
 // maintained, or a dashboard someone abandoned?" A version string and a live
 // "updated N ago" answers it without a word of marketing copy.
-var MODEL_VERSION = "v4.8";   // keep in step with CHANGELOG[0].v
+var MODEL_VERSION = "v4.9";   // keep in step with CHANGELOG[0].v
 try{var _bt=document.getElementById("build-tag");if(_bt)_bt.textContent="model "+MODEL_VERSION;}catch(e){}
 var _lastFetch = 0;
 function freshnessText(){
@@ -1656,8 +1656,8 @@ function atsGameResult(g){var a=g&&g.ats_pick;if(!a)return null;
 function atsShown(g){var a=g&&g.ats_pick;if(!a)return null;
   if(a.posted)return {k:"posted",side:a.posted.side,nm:a.posted.abbr||a.posted.team||"",line:a.posted.line,line_str:a.posted.line_str,cp:a.posted.cover_prob,edge:a.posted.edge_pct,suspect:false};
   if(g.status!=="finished"&&g.status!=="live"&&a.now&&a.now.cover_prob!=null)
-    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect,fav:!!a.now.fav_damped};
-  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect,fav:!!a.fav_damped};}
+    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect,stale:a.now.stale||0,fav:!!a.now.fav_damped};
+  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect,stale:a.stale||0,fav:!!a.fav_damped};}
 function atsIsPlay(g){var a=g&&g.ats_pick;if(!a)return false;if(a.posted)return true;
   var s=atsShown(g);return !!(s&&s.k==="now"&&!s.suspect&&s.edge>=2);}
 function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return (g&&g.pro_locked&&typeof llLockLineHTML==="function")?llLockLineHTML(g):"";
@@ -1673,7 +1673,7 @@ function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return
     else if(s.k==="now"&&s.side===a.side&&a.line_str&&a.line_str!==s.line_str){
       extra=' <span class="ats-now" title="The opening line">opened '+a.line_str+'</span>';}}
   var tag=res==="cover"?'<span class="ats-res ok">\u2713 Covered</span>':res==="no"?'<span class="ats-res no">\u2717 No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
-  var flag=(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
+  var flag=(s.stale&&!res)?' <span class="ats-now" title="College ratings are out of date: no college play posts until they refresh.">ratings updating</span>':(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
   return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+extra+flag+tag+'</div>';}
 function fmtSpread(x){if(x==null)return "";x=Math.round(x*2)/2;return x===0?"PK":(x>0?"+"+x:String(x));}
 function teamDayStats(list){let p=0,c=0;
@@ -2545,6 +2545,7 @@ function atsVerdict(g){
   if(res==="cover")return {label:"COVERED",cls:"v-edge",side:side,sub:(posted?"The posted play covered ":"The model\u2019s spread pick covered ")+num+"."};
   if(res==="no")return {label:"NO COVER",cls:"v-pass",side:side,sub:(posted?"The posted play missed ":"The model\u2019s spread pick missed ")+num+(posted?". It stays on the record.":".")};
   if(res==="push")return {label:"PUSH",cls:"v-read",side:side,sub:"Landed exactly on the number \u2014 a push, not counted either way."};
+  if(sh.stale)return {label:"NO PLAY",cls:"v-read",side:side,sub:"The college ratings this model runs on haven\u2019t refreshed in "+Math.round(sh.stale/24)+" days, so no college play posts until they do. The read is shown for reference only."};
   if(sh.suspect)return {label:"CHECK LINE",cls:"v-lean",side:side,sub:"The model is "+(sh.k==="now"&&a.now?a.now.edge_pts:a.edge_pts)+" points off the line. Gaps that big have historically lost \u2014 usually injury or lineup news the model can\u2019t see, or a bad line. Not a recommended play."};
   var edge=Math.round(((sh.cp||0)-0.5238)*1000)/10;
   var opened=(sh.k!=="open"&&a.line_str&&sh.side===a.side&&a.line_str!==sh.line_str)?" It opened at "+nm+" "+a.line_str+".":"";
@@ -6608,6 +6609,11 @@ function renderTransparency(){
 // checkable instead of claimed. Newest first. Only add entries for changes that
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
+  {v:"4.9", date:"2026-12-21", items:[
+    "College basketball: the model was running on last season\u2019s ratings. A June 2026 ratings file left on the server took priority over the current-season file, so every college projection this season was built on how teams finished LAST year. It held up early (54% ATS through Dec 13) and broke as this season\u2019s teams moved away from last year\u2019s: 95-118 ATS from Dec 14 to Dec 21. Fixed today: the model reads whichever ratings file is newest, and it is now on current-season ratings.",
+    "What current ratings would have done: re-pricing the 399 college games from Dec 9 to Dec 21 with the ratings available before each game (no hindsight) went 258-141 ATS against the opener (64.7%), versus 201-198 for what the site actually ran. That is a backtest, not a record. The record above stays exactly as it was graded, losses included.",
+    "College ratings now refresh every 3 hours instead of once a day (the source often turns the daily job away), and if they ever go more than 5 days without a refresh, no college play posts until they do. Game pages say so when that happens.",
+  ]},
   {v:"4.8", date:"2026-12-19", items:[
     "Dec 20: how the numbers moved. Each game\u2019s Lines & Money tab now logs the model\u2019s number and the market\u2019s every time either one moves (spread, total and win %), with the gap at each step and whether it\u2019s widening or closing. The market column is open to everyone; the model column is Pro. Tracking started today, so older games have no history.",
     "Dec 19: Price Watch (Pro). On any NBA, NFL, college basketball or football, NHL or WNBA game, open Lines & Money, pick a side and the number you want, and save it. The best number across the books on the board is checked every 5 minutes, and you get an alert the moment one reaches yours. A play that moved past its playable-to number now has an \u201cAlert me if it comes back\u201d button. Watches end when they hit or the game starts.",

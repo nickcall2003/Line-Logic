@@ -4769,6 +4769,13 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                                   "edge_pts": round(abs(float(em) + curr), 1),
                                   "suspect": (abs(_rawm + curr) > ATS_MAX_EDGE.get(sport, 9.0)
                                               or _ats_fav_suspect(sport, ns, curr, abs(float(em) + curr)))}
+        if sport == "ncaab" and not result and _ncaab_ratings_stale():
+            # ratings too old to trust: shown, never a play (see NCAAB_RATINGS_MAX_AGE_H)
+            out["suspect"] = True
+            out["stale"] = round(_ncaab_ratings_age() or 0)
+            if out.get("now"):
+                out["now"]["suspect"] = True
+                out["now"]["stale"] = out["stale"]
         return out
     except Exception:
         return None
@@ -5025,9 +5032,37 @@ PROP_SEG_MIN_ROI = 3.0
 PROP_SPORTS = ("nba", "nfl", "wnba", "mlb")
 
 
+# College hoops ratings must be current. From opening night to Dec 21, 2026 the
+# model read last season's June ratings file (a stale /data copy shadowed the
+# fresh one) and went 44.6% ATS over its last 213 games; the same games priced
+# with that week's ratings went 62.6%. If the ratings file stops refreshing for
+# this long, no college play posts until it does.
+NCAAB_RATINGS_MAX_AGE_H = float(os.environ.get("NCAAB_RATINGS_MAX_AGE_H", "120"))
+_NR_AGE = {"t": 0.0, "age": None}
+
+
+def _ncaab_ratings_age():
+    now = time.time()
+    if now - _NR_AGE["t"] > 600:
+        try:
+            import ncaab_provider as _NP
+            _NR_AGE["age"] = _NP.status().get("age_hours")
+        except Exception:
+            _NR_AGE["age"] = None
+        _NR_AGE["t"] = now
+    return _NR_AGE["age"]
+
+
+def _ncaab_ratings_stale():
+    a = _ncaab_ratings_age()
+    return a is None or a > NCAAB_RATINGS_MAX_AGE_H
+
+
 def _is_value_play(p):
     try:
         if p.get("sport") in PLAY_EXCLUDE or p.get("suspect_line"):
+            return False
+        if p.get("sport") == "ncaab" and _ncaab_ratings_stale():
             return False
         if p.get("injury_hold"):
             return False                     # a key player's status is still open: wait for it
@@ -11130,6 +11165,11 @@ def ncaab_ratings_status():
         out["ratings"] = NP.status()
     except Exception as e:
         out["ratings"] = {"error": str(e)[:160]}
+    try:
+        import ncaaf_provider as FP
+        out["ncaaf_sp"] = {"path": FP._PATH, "updated": (FP._load() or {}).get("updated")}
+    except Exception as e:
+        out["ncaaf_sp"] = {"error": str(e)[:120]}
     try:
         from models import ATSResult, PregameLock
         with SessionLocal() as db:

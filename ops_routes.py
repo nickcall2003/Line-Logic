@@ -114,8 +114,13 @@ def _check_model_files():
         import ncaab_provider as NP
         d = NP._load() or {}
         teams = len(d.get("teams") or {})
-        if teams:
-            out.append(_ok("ncaab_ratings", f"{teams} teams"))
+        st = NP.status() if hasattr(NP, "status") else {}
+        age = st.get("age_hours")
+        if teams and age is not None and age > 120:
+            out.append(_warn("ncaab_ratings", f"{teams} teams, but {age:.0f}h old: college plays are paused "
+                                              "until the ratings refresh"))
+        elif teams:
+            out.append(_ok("ncaab_ratings", f"{teams} teams, {age:.0f}h old" if age is not None else f"{teams} teams"))
         else:
             out.append(_warn("ncaab_ratings",
                              "no adjusted-efficiency file — NCAAB falls back to Elo"))

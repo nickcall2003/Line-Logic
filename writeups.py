@@ -265,9 +265,11 @@ _TV = {"t": 0.0, "d": None}
 def torvik():
     if _TV["d"] is not None and time.time() - _TV["t"] < 3600:
         return _TV["d"]
-    path = os.environ.get("NCAAB_RATINGS_PATH") or (
-        "/data/ncaab_ratings.json" if os.path.exists("/data/ncaab_ratings.json")
-        else os.path.join(os.path.dirname(os.path.abspath(__file__)), "ncaab_ratings.json"))
+    try:
+        import ncaab_provider as _NP          # same file the model reads (the freshest one)
+        path = _NP._PATH
+    except Exception:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ncaab_ratings.json")
     try:
         teams = json.load(open(path))["teams"]
     except Exception:

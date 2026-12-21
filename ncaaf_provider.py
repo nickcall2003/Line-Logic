@@ -19,8 +19,23 @@ import json
 import math
 import unicodedata
 
-_PATH = (os.environ.get("NCAAF_SP_PATH")
-         or ("/data/ncaaf_sp.json" if os.path.exists("/data/ncaaf_sp.json") else "ncaaf_sp.json"))
+def _freshest(name):
+    """/data copy or the committed repo copy, whichever was updated last: a stale
+    /data file must never shadow a newer committed one (that kept the college
+    hoops model on last season's ratings)."""
+    repo = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+
+    def upd(p):
+        try:
+            with open(p) as f:
+                return str((json.load(f) or {}).get("updated") or "")
+        except Exception:
+            return ""
+    cands = [p for p in ("/data/" + name, repo) if os.path.exists(p)]
+    return max(cands, key=upd) if cands else name
+
+
+_PATH = os.environ.get("NCAAF_SP_PATH") or _freshest("ncaaf_sp.json")
 HOME_FIELD = float(os.environ.get("NCAAF_HOME_FIELD", "2.5"))
 MARGIN_SD = float(os.environ.get("NCAAF_MARGIN_SD", "16.5"))
 # --- advanced-stats blend -------------------------------------------------
@@ -32,9 +47,7 @@ MARGIN_SD = float(os.environ.get("NCAAF_MARGIN_SD", "16.5"))
 #   2) Its weight RAMPS with games played. In Week 1 the season's advanced stats
 #      are one-game noise, so the blend is ~0 and we trust SP+; by mid-season the
 #      efficiency data is real and gets full weight. Controlled by NCAAF_ADV_*.
-_ADV_PATH = (os.environ.get("NCAAF_ADV_PATH")
-             or ("/data/ncaaf_adv.json" if os.path.exists("/data/ncaaf_adv.json")
-                 else "ncaaf_adv.json"))
+_ADV_PATH = os.environ.get("NCAAF_ADV_PATH") or _freshest("ncaaf_adv.json")
 # Roster-change adjustment (transfers + recruiting), built by build_ncaaf_roster.py.
 # Adds each team's `adj_sp` to its SP+ rating so portal moves / incoming talent
 # actually shift the margin. OFF automatically if the file isn't present.
