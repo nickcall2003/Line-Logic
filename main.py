@@ -291,6 +291,13 @@ def _load_surface_records():
               "/app/surface_records.json"):
         if p and p not in candidates:
             candidates.append(p)
+    # newest real file first: an empty repo copy or an old /data copy must not win
+    def _srank(p):
+        try:
+            return (os.path.getsize(p) > 100, os.path.getmtime(p))
+        except Exception:
+            return (False, 0.0)
+    candidates.sort(key=_srank, reverse=True)
     for p in candidates:
         try:
             with open(p) as _f:
@@ -1415,6 +1422,12 @@ async def lifespan(app: FastAPI):
                     # CFBD/CBBD quota), not on every restart
                     _pf = getattr(cbb_portal, "OUT", "/data/cbb_portal.json")
                     _fresh = os.path.exists(_pf) and (_t.time() - os.path.getmtime(_pf)) < 7 * 86400
+                    if _fresh:
+                        try:   # an empty board (built while the quota was out) isn't fresh
+                            with open(_pf) as _pff:
+                                _fresh = bool((json.load(_pff) or {}).get("teams"))
+                        except Exception:
+                            _fresh = False
                     if cbb_portal._key() and _fresh:
                         cbb_portal.board()                     # loads the saved board
                     elif cbb_portal._key():
@@ -1426,8 +1439,18 @@ async def lifespan(app: FastAPI):
                 try:
                     import cfb_portal
                     cfb_portal.OUT = "/data/cfb_portal.json"
-                    if cfb_portal._key() and not cfb_portal.load():
-                        d = cfb_portal.build()   # only if not already persisted
+                    _cp = cfb_portal.load()
+                    try:
+                        _cp_age = _t.time() - os.path.getmtime(cfb_portal.OUT)
+                    except Exception:
+                        _cp_age = 1e9
+                    # rebuild when missing, when a new portal cycle starts (Jan),
+                    # or every 2 weeks while the portal is moving (Dec-Feb)
+                    _cp_stale = ((not _cp or not _cp.get("teams"))
+                                 or _cp.get("season") != cfb_portal._default_year()
+                                 or (_cp_age > 14 * 86400 and dt.date.today().month in (12, 1, 2)))
+                    if cfb_portal._key() and _cp_stale:
+                        d = cfb_portal.build()
                         print(f"[cfb-portal] warmed: {d.get('ranked')} teams, "
                               f"season {d.get('season')}")
                 except Exception as e:
@@ -13685,7 +13708,8 @@ def tennis_profiles_build(confirm: str = ""):
 def tennis_profiles_status():
     import os as _os
     import json as _json
-    for p in ("/data/tennis_profiles.json", "tennis_profiles.json"):
+    import freshest
+    for p in [x for x in (freshest.pick("tennis_profiles.json"),) if x]:
         if _os.path.exists(p):
             try:
                 d = _json.load(open(p))
@@ -13730,7 +13754,8 @@ except Exception as _e:
 
 # --- MLB Statcast profiles (Baseball Savant) — the Venom engine + daily refresh ---
 def _statcast_path():
-    for p in ("/data/mlb_statcast.json", "mlb_statcast.json"):
+    import freshest
+    for p in [x for x in (freshest.pick("mlb_statcast.json"),) if x]:
         if os.path.exists(p):
             return p
     return "/data/mlb_statcast.json"
@@ -13770,7 +13795,8 @@ def mlb_statcast_build(confirm: str = ""):
 @app.get("/api/mlb/statcast/status")
 def mlb_statcast_status():
     import json as _json
-    for p in ("/data/mlb_statcast.json", "mlb_statcast.json"):
+    import freshest
+    for p in [x for x in (freshest.pick("mlb_statcast.json"),) if x]:
         if os.path.exists(p):
             try:
                 d = _json.load(open(p))
@@ -13855,7 +13881,8 @@ def nfl_profiles_build(confirm: str = ""):
 @app.get("/api/nfl/profiles/status")
 def nfl_profiles_status():
     import json as _json
-    for p in ("/data/nfl_profiles.json", "nfl_profiles.json"):
+    import freshest
+    for p in [x for x in (freshest.pick("nfl_profiles.json"),) if x]:
         if os.path.exists(p):
             try:
                 d = _json.load(open(p))
@@ -13931,7 +13958,8 @@ def nhl_profiles_build(confirm: str = ""):
 @app.get("/api/nhl/profiles/status")
 def nhl_profiles_status():
     import json as _json
-    for p in ("/data/nhl_profiles.json", "nhl_profiles.json"):
+    import freshest
+    for p in [x for x in (freshest.pick("nhl_profiles.json"),) if x]:
         if os.path.exists(p):
             try:
                 d = _json.load(open(p))

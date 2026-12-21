@@ -24,29 +24,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Get Sackmann data (anonymous first, token fallback)
-        env:
-          GH_TOKEN: ${{ secrets.DATA_TOKEN }}
+      - name: Get the Sackmann data (community mirror)
+        # JeffSackmann/tennis_atp and _wta now 404, which failed this job every
+        # week since November and left the site on a June 2026 copy. Same mirror
+        # the tennis-profiles job uses.
         run: |
-          export GIT_TERMINAL_PROMPT=0
-          # Strip any injected github.com credential so a public clone is truly anonymous.
-          git config --global --unset-all http.https://github.com/.extraheader 2>/dev/null || true
-          git config --global --remove-section credential 2>/dev/null || true
-          fetch_repo () {
-            r="$1"
-            echo "== $r: trying anonymous clone =="
-            if git clone --depth 1 "https://github.com/JeffSackmann/$r.git" 2>/dev/null; then
-              echo "$r: anonymous OK"
-            elif [ -n "$GH_TOKEN" ]; then
-              echo "== $r: anonymous failed, trying token =="
-              git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/JeffSackmann/$r.git"
-            else
-              echo "$r: anonymous failed and no token set"; exit 1
-            fi
-            echo "$r: $(ls $r/*.csv 2>/dev/null | wc -l) csv files"
-          }
-          fetch_repo tennis_atp
-          fetch_repo tennis_wta
+          git clone --depth 1 --branch main https://github.com/Aneeshers/tennis-sackmann-archive /tmp/arc
+          ln -sfn /tmp/arc/atp tennis_atp
+          ln -sfn /tmp/arc/wta tennis_wta
+          echo "ATP csv: $(ls tennis_atp/atp_matches_*.csv | wc -l)  WTA csv: $(ls tennis_wta/wta_matches_*.csv | wc -l)"
+          ls tennis_atp | grep -E 'atp_matches_202[5-6]\.csv' || true
 
       - name: Build surface_records.json (ATP + WTA)
         run: python build_surface_records.py --start 2015 --from-dir tennis_atp --from-dir tennis_wta
@@ -66,8 +53,8 @@ jobs:
               sys.exit("REFUSING TO COMMIT: no WTA players found.")
           PY
 
-      - name: Remove data folders before committing
-        run: rm -rf tennis_atp tennis_wta
+      - name: Remove data links before committing
+        run: rm -f tennis_atp tennis_wta
 
       - name: Commit & push
         run: |

@@ -39,10 +39,8 @@ def _norm(s):
 
 
 def _path():
-    for p in ("/data/nfl_profiles.json", "nfl_profiles.json"):
-        if os.path.exists(p):
-            return p
-    return None
+    import freshest              # newest of /data and the build copy
+    return freshest.pick("nfl_profiles.json")
 
 
 # ---- position configs: baseline metrics, radar, grid, projections ----

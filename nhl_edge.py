@@ -45,10 +45,8 @@ def _norm(s):
 
 
 def _path():
-    for p in ("/data/nhl_profiles.json", "nhl_profiles.json"):
-        if os.path.exists(p):
-            return p
-    return None
+    import freshest              # newest of /data and the build copy
+    return freshest.pick("nhl_profiles.json")
 
 
 _SK_BASE = [("shots_pg", 0.22), ("xg_per60", 0.18), ("points_pg", 0.20),

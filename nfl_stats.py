@@ -230,11 +230,19 @@ def season_players(year=None, nocache=False):
             return cached[1]
         blob = _disk()
         d = blob.get(akey)
-        if isinstance(d, dict) and d.get("agg"):
+        # the disk copy was trusted forever, so 2026 player totals froze at the
+        # first week they were cached (September); honor the TTL like _fetch_csv
+        if isinstance(d, dict) and d.get("agg") and (int(year) < season_year()
+                                                      or time.time() - (d.get("t") or 0) < _TTL):
             _mem[akey] = (d.get("t") or time.time(), d["agg"])
             return d["agg"]
     rows = player_week_stats(year, nocache=nocache)
     if not rows:
+        # network failed: an old aggregate beats none
+        d = (_disk() or {}).get(akey)
+        if isinstance(d, dict) and d.get("agg"):
+            _mem[akey] = (time.time() - _TTL + 1800, d["agg"])     # retry in 30 min
+            return d["agg"]
         return None
     agg = {}
     for r in rows:

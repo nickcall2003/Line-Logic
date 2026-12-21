@@ -237,6 +237,12 @@ def build(year=None):
             "season": used_year, "built_at": dt.datetime.utcnow().isoformat() + "Z",
             "count_entries": len(portal), "count_valued": n_valued,
             "teams": rows}
+    if not rows:
+        # nothing came back (quota out, API down): keep the last good board
+        prev = _load_persisted()
+        if prev and prev.get("teams"):
+            print("[cbb_portal] build returned no teams; keeping the last good board")
+            return prev
     _cache["data"] = data
     _cache["ts"] = time.time()
     try:
