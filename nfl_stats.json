@@ -1,42 +1,42 @@
 {
   "season": 2026,
-  "updated": "2026-12-20T16:04:15.676651Z",
+  "updated": "2026-12-21T20:06:50.535315Z",
   "source": "nflverse pbp",
   "prior_plays": 400.0,
-  "lg_off": 0.0145,
-  "lg_def": 0.0145,
+  "lg_off": 0.0136,
+  "lg_def": 0.0136,
   "teams": {
     "ari": {
       "name": "ARI",
-      "off_epa": -0.034,
-      "def_epa": 0.0828,
-      "net_epa": -0.1168,
-      "plays": 818,
-      "raw_off_epa": -0.0529,
-      "raw_def_epa": 0.1004
+      "off_epa": -0.0412,
+      "def_epa": 0.0809,
+      "net_epa": -0.122,
+      "plays": 884,
+      "raw_off_epa": -0.0617,
+      "raw_def_epa": 0.0964
     },
     "atl": {
       "name": "ATL",
-      "off_epa": -0.0495,
-      "def_epa": 0.0322,
-      "net_epa": -0.0817,
-      "plays": 765,
-      "raw_off_epa": -0.0773,
-      "raw_def_epa": 0.042
+      "off_epa": -0.046,
+      "def_epa": 0.0294,
+      "net_epa": -0.0754,
+      "plays": 840,
+      "raw_off_epa": -0.0695,
+      "raw_def_epa": 0.0376
     },
     "bal": {
       "name": "BAL",
-      "off_epa": 0.0105,
-      "def_epa": 0.0299,
-      "net_epa": -0.0194,
-      "plays": 766,
-      "raw_off_epa": 0.0026,
-      "raw_def_epa": 0.0358
+      "off_epa": 0.001,
+      "def_epa": 0.0191,
+      "net_epa": -0.0181,
+      "plays": 827,
+      "raw_off_epa": -0.0108,
+      "raw_def_epa": 0.0198
     },
     "buf": {
       "name": "BUF",
-      "off_epa": 0.1079,
-      "def_epa": 0.0166,
+      "off_epa": 0.1077,
+      "def_epa": 0.0165,
       "net_epa": 0.0913,
       "plays": 876,
       "raw_off_epa": 0.1256,
@@ -44,17 +44,17 @@
     },
     "car": {
       "name": "CAR",
-      "off_epa": 0.0522,
-      "def_epa": 0.0389,
-      "net_epa": 0.0132,
-      "plays": 841,
-      "raw_off_epa": 0.0795,
-      "raw_def_epa": 0.0398
+      "off_epa": 0.0683,
+      "def_epa": 0.0399,
+      "net_epa": 0.0283,
+      "plays": 905,
+      "raw_off_epa": 0.101,
+      "raw_def_epa": 0.0413
     },
     "chi": {
       "name": "CHI",
-      "off_epa": 0.0496,
-      "def_epa": -0.0051,
+      "off_epa": 0.0495,
+      "def_epa": -0.0053,
       "net_epa": 0.0548,
       "plays": 931,
       "raw_off_epa": 0.053,
@@ -62,89 +62,89 @@
     },
     "cin": {
       "name": "CIN",
-      "off_epa": 0.0683,
-      "def_epa": 0.0258,
-      "net_epa": 0.0425,
-      "plays": 788,
-      "raw_off_epa": 0.0992,
-      "raw_def_epa": 0.0065
+      "off_epa": 0.0679,
+      "def_epa": 0.0438,
+      "net_epa": 0.0241,
+      "plays": 849,
+      "raw_off_epa": 0.0965,
+      "raw_def_epa": 0.0346
     },
     "cle": {
       "name": "CLE",
-      "off_epa": -0.0323,
-      "def_epa": -0.0256,
-      "net_epa": -0.0067,
-      "plays": 799,
-      "raw_off_epa": -0.0163,
-      "raw_def_epa": -0.0253
+      "off_epa": -0.0356,
+      "def_epa": -0.015,
+      "net_epa": -0.0205,
+      "plays": 854,
+      "raw_off_epa": -0.0219,
+      "raw_def_epa": -0.0097
     },
     "dal": {
       "name": "DAL",
-      "off_epa": 0.092,
-      "def_epa": 0.1061,
-      "net_epa": -0.0142,
-      "plays": 849,
-      "raw_off_epa": 0.1116,
-      "raw_def_epa": 0.1189
+      "off_epa": 0.095,
+      "def_epa": 0.1104,
+      "net_epa": -0.0153,
+      "plays": 901,
+      "raw_off_epa": 0.1151,
+      "raw_def_epa": 0.1244
     },
     "den": {
       "name": "DEN",
-      "off_epa": 0.007,
-      "def_epa": -0.0218,
-      "net_epa": 0.0287,
-      "plays": 781,
-      "raw_off_epa": -0.0025,
-      "raw_def_epa": -0.0221
+      "off_epa": 0.0136,
+      "def_epa": -0.0167,
+      "net_epa": 0.0303,
+      "plays": 842,
+      "raw_off_epa": 0.0082,
+      "raw_def_epa": -0.0145
     },
     "det": {
       "name": "DET",
-      "off_epa": 0.1017,
-      "def_epa": 0.0357,
-      "net_epa": 0.066,
-      "plays": 830,
-      "raw_off_epa": 0.1263,
-      "raw_def_epa": 0.0464
+      "off_epa": 0.0994,
+      "def_epa": 0.0289,
+      "net_epa": 0.0704,
+      "plays": 885,
+      "raw_off_epa": 0.1216,
+      "raw_def_epa": 0.0359
     },
     "gb": {
       "name": "GB",
-      "off_epa": 0.0403,
-      "def_epa": 0.0026,
-      "net_epa": 0.0377,
-      "plays": 772,
-      "raw_off_epa": 0.0288,
-      "raw_def_epa": -0.0094
+      "off_epa": 0.05,
+      "def_epa": -0.0017,
+      "net_epa": 0.0517,
+      "plays": 841,
+      "raw_off_epa": 0.0443,
+      "raw_def_epa": -0.015
     },
     "hou": {
       "name": "HOU",
-      "off_epa": 0.0261,
-      "def_epa": -0.0124,
-      "net_epa": 0.0385,
-      "plays": 828,
-      "raw_off_epa": 0.0404,
-      "raw_def_epa": 0.0069
+      "off_epa": 0.0095,
+      "def_epa": -0.0214,
+      "net_epa": 0.0309,
+      "plays": 886,
+      "raw_off_epa": 0.0156,
+      "raw_def_epa": -0.0076
     },
     "ind": {
       "name": "IND",
-      "off_epa": -0.041,
-      "def_epa": 0.0215,
-      "net_epa": -0.0625,
-      "plays": 813,
-      "raw_off_epa": -0.0802,
-      "raw_def_epa": 0.0244
+      "off_epa": -0.0449,
+      "def_epa": 0.0226,
+      "net_epa": -0.0675,
+      "plays": 871,
+      "raw_off_epa": -0.0831,
+      "raw_def_epa": 0.0259
     },
     "jax": {
       "name": "JAX",
-      "off_epa": 0.0624,
-      "def_epa": -0.0716,
-      "net_epa": 0.1339,
-      "plays": 783,
-      "raw_off_epa": 0.0804,
-      "raw_def_epa": -0.0966
+      "off_epa": 0.0493,
+      "def_epa": -0.0844,
+      "net_epa": 0.1337,
+      "plays": 850,
+      "raw_off_epa": 0.0599,
+      "raw_def_epa": -0.1137
     },
     "kc": {
       "name": "KC",
-      "off_epa": 0.0846,
-      "def_epa": -0.0531,
+      "off_epa": 0.0844,
+      "def_epa": -0.0532,
       "net_epa": 0.1376,
       "plays": 794,
       "raw_off_epa": 0.1146,
@@ -152,17 +152,17 @@
     },
     "la": {
       "name": "LA",
-      "off_epa": 0.0606,
-      "def_epa": -0.0412,
-      "net_epa": 0.1018,
-      "plays": 844,
-      "raw_off_epa": 0.0533,
-      "raw_def_epa": -0.0616
+      "off_epa": 0.0669,
+      "def_epa": -0.0322,
+      "net_epa": 0.0991,
+      "plays": 907,
+      "raw_off_epa": 0.0631,
+      "raw_def_epa": -0.0466
     },
     "lac": {
       "name": "LAC",
-      "off_epa": -0.0793,
-      "def_epa": 0.0305,
+      "off_epa": -0.0795,
+      "def_epa": 0.0304,
       "net_epa": -0.1099,
       "plays": 847,
       "raw_off_epa": -0.1177,
@@ -170,35 +170,35 @@
     },
     "lv": {
       "name": "LV",
-      "off_epa": -0.0339,
-      "def_epa": 0.0773,
-      "net_epa": -0.1111,
-      "plays": 805,
-      "raw_off_epa": -0.0169,
-      "raw_def_epa": 0.1031
+      "off_epa": -0.0281,
+      "def_epa": 0.0805,
+      "net_epa": -0.1085,
+      "plays": 865,
+      "raw_off_epa": -0.0094,
+      "raw_def_epa": 0.1061
     },
     "mia": {
       "name": "MIA",
-      "off_epa": -0.0579,
-      "def_epa": 0.0652,
-      "net_epa": -0.1231,
-      "plays": 752,
-      "raw_off_epa": -0.0916,
-      "raw_def_epa": 0.0732
+      "off_epa": -0.0606,
+      "def_epa": 0.0736,
+      "net_epa": -0.1342,
+      "plays": 792,
+      "raw_off_epa": -0.0938,
+      "raw_def_epa": 0.0853
     },
     "min": {
       "name": "MIN",
-      "off_epa": -0.0495,
-      "def_epa": -0.0614,
-      "net_epa": 0.0119,
-      "plays": 765,
-      "raw_off_epa": -0.0601,
-      "raw_def_epa": -0.0808
+      "off_epa": -0.052,
+      "def_epa": -0.0565,
+      "net_epa": 0.0045,
+      "plays": 833,
+      "raw_off_epa": -0.0628,
+      "raw_def_epa": -0.072
     },
     "ne": {
       "name": "NE",
-      "off_epa": 0.0257,
-      "def_epa": 0.0004,
+      "off_epa": 0.0255,
+      "def_epa": 0.0002,
       "net_epa": 0.0253,
       "plays": 770,
       "raw_off_epa": 0.0138,
@@ -206,35 +206,35 @@
     },
     "no": {
       "name": "NO",
-      "off_epa": -0.0312,
-      "def_epa": 0.0392,
-      "net_epa": -0.0703,
-      "plays": 853,
-      "raw_off_epa": -0.0359,
-      "raw_def_epa": 0.0631
+      "off_epa": -0.0285,
+      "def_epa": 0.0265,
+      "net_epa": -0.055,
+      "plays": 919,
+      "raw_off_epa": -0.0315,
+      "raw_def_epa": 0.0432
     },
     "nyg": {
       "name": "NYG",
-      "off_epa": 0.0052,
-      "def_epa": 0.0366,
-      "net_epa": -0.0314,
-      "plays": 811,
-      "raw_off_epa": 0.0003,
-      "raw_def_epa": 0.031
+      "off_epa": 0.0143,
+      "def_epa": 0.0302,
+      "net_epa": -0.0159,
+      "plays": 864,
+      "raw_off_epa": 0.0142,
+      "raw_def_epa": 0.0221
     },
     "nyj": {
       "name": "NYJ",
-      "off_epa": -0.0152,
-      "def_epa": 0.0522,
-      "net_epa": -0.0674,
-      "plays": 772,
-      "raw_off_epa": -0.0012,
-      "raw_def_epa": 0.0429
+      "off_epa": -0.0118,
+      "def_epa": 0.0405,
+      "net_epa": -0.0523,
+      "plays": 839,
+      "raw_off_epa": 0.0028,
+      "raw_def_epa": 0.0266
     },
     "phi": {
       "name": "PHI",
-      "off_epa": -0.0494,
-      "def_epa": 0.0519,
+      "off_epa": -0.0496,
+      "def_epa": 0.0518,
       "net_epa": -0.1014,
       "plays": 802,
       "raw_off_epa": -0.0852,
@@ -242,17 +242,17 @@
     },
     "pit": {
       "name": "PIT",
-      "off_epa": -0.0205,
-      "def_epa": -0.023,
-      "net_epa": 0.0025,
-      "plays": 775,
-      "raw_off_epa": -0.0369,
-      "raw_def_epa": -0.0456
+      "off_epa": -0.0287,
+      "def_epa": -0.0308,
+      "net_epa": 0.0021,
+      "plays": 852,
+      "raw_off_epa": -0.0472,
+      "raw_def_epa": -0.0552
     },
     "sea": {
       "name": "SEA",
-      "off_epa": 0.0273,
-      "def_epa": -0.0616,
+      "off_epa": 0.0271,
+      "def_epa": -0.0618,
       "net_epa": 0.0889,
       "plays": 836,
       "raw_off_epa": 0.0264,
@@ -260,8 +260,8 @@
     },
     "sf": {
       "name": "SF",
-      "off_epa": 0.1386,
-      "def_epa": -0.0157,
+      "off_epa": 0.1384,
+      "def_epa": -0.0158,
       "net_epa": 0.1542,
       "plays": 832,
       "raw_off_epa": 0.1873,
@@ -269,30 +269,30 @@
     },
     "tb": {
       "name": "TB",
-      "off_epa": -0.0178,
-      "def_epa": -0.0235,
-      "net_epa": 0.0057,
-      "plays": 826,
-      "raw_off_epa": -0.03,
-      "raw_def_epa": -0.0465
+      "off_epa": -0.0275,
+      "def_epa": -0.021,
+      "net_epa": -0.0065,
+      "plays": 889,
+      "raw_off_epa": -0.043,
+      "raw_def_epa": -0.0406
     },
     "ten": {
       "name": "TEN",
-      "off_epa": -0.0293,
-      "def_epa": 0.0994,
-      "net_epa": -0.1288,
-      "plays": 774,
-      "raw_off_epa": -0.017,
-      "raw_def_epa": 0.1219
+      "off_epa": -0.0254,
+      "def_epa": 0.0892,
+      "net_epa": -0.1147,
+      "plays": 843,
+      "raw_off_epa": -0.0121,
+      "raw_def_epa": 0.1058
     },
     "was": {
       "name": "WAS",
-      "off_epa": 0.0083,
-      "def_epa": 0.0349,
-      "net_epa": -0.0266,
-      "plays": 783,
-      "raw_off_epa": 0.0032,
-      "raw_def_epa": 0.0187
+      "off_epa": 0.0063,
+      "def_epa": 0.0334,
+      "net_epa": -0.0271,
+      "plays": 832,
+      "raw_off_epa": 0.0008,
+      "raw_def_epa": 0.0181
     }
   }
 }
