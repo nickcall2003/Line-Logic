@@ -10,6 +10,11 @@ on:
     - cron: "23 */3 * 11-12 *"
     - cron: "23 */3 * 1-4 *"
   workflow_dispatch:
+    inputs:
+      force_cbbd:
+        description: "Refetch CBBD pace now instead of reusing the last pull"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -33,6 +38,7 @@ jobs:
         env:
           CBBD_API_KEY: ${{ secrets.CFBD_KEY }}
           NCAAB_RATINGS_PATH: ncaab_ratings.json
+          CBBD_REUSE_HOURS: ${{ inputs.force_cbbd && '0' || '10' }}
         run: python refresh_efficiency.py --only ncaab || true
       - name: Commit and redeploy if the ratings changed
         env:

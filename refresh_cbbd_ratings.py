@@ -111,6 +111,27 @@ def _by_canon(d, name_of):
     return idx
 
 
+def _matcher(path, teams):
+    """-> look(norm_key, name) giving the key in `teams` for a CBBD/ESPN name."""
+    by_name = {(t.get("name") or k): k for k, t in teams.items()}
+    try:
+        import ncaab_provider as NP
+        NP._PATH = path
+        NP.reload()
+    except Exception:
+        NP = None
+
+    def look(k0, name):
+        if k0 in teams:
+            return k0
+        if NP is not None:
+            m = NP._lookup(name)
+            if m:
+                return by_name.get(m.get("name"))
+        return None
+    return look
+
+
 def _hours_since(stamp):
     try:
         t = dt.datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
@@ -166,18 +187,19 @@ def enrich(path=None, prev=None, season=None):
         except Exception as e:
             note = copy_prev(f"CBBD failed ({str(e)[:60]})") if prev_ok else f"CBBD failed ({str(e)[:60]}): flat tempo"
         else:
-            pidx = _by_canon(pace, lambda k, v: v[0])
-            aidx = _by_canon(adj, lambda k, v: v["name"])
+            # CBBD spells teams like ESPN ("UConn", "Ole Miss", "UIC"); map each
+            # CBBD name to its Torvik row with the model's own name matcher
+            look = _matcher(path, teams)
             hit_p = hit_a = 0
-            for k, t in teams.items():
-                c = _canon(t.get("name") or k)
-                p = pace.get(k) or pidx.get(c)
-                if p:
-                    t["tempo"] = p[1]
+            for k0, (nm, pv) in pace.items():
+                k = look(k0, nm)
+                if k and pv:
+                    teams[k]["tempo"] = pv
                     hit_p += 1
-                a = adj.get(k) or aidx.get(c)
-                if a:
-                    t["cbbd_net"] = a["net"]
+            for k0, a in adj.items():
+                k = look(k0, a["name"])
+                if k:
+                    teams[k]["cbbd_net"] = a["net"]
                     hit_a += 1
             data["cbbd_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
             note = f"CBBD pace for {hit_p}/{len(teams)} teams, CBBD rating for {hit_a}"

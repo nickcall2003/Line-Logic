@@ -105,6 +105,12 @@ def _canon(s: str) -> str:
 # Exact matches only: a prefix rule here once sent every "Mississippi ..." school
 # (State, Valley State) to Ole Miss's rating.
 _CANON_ALIASES = {
+    # ESPN names Torvik spells differently. Without these four the model treated
+    # the team as non-D1 and handed its opponent a default 18+ point win.
+    "selouisiana": ("southeasternlouisiana",), "southeasternlouisiana": ("selouisiana",),
+    "southcarolinaupstate": ("uscupstate",), "uscupstate": ("southcarolinaupstate",),
+    "uic": ("illinoischicago",), "illinoischicago": ("uic",),
+    "utmartin": ("tennesseemartin",), "tennesseemartin": ("utmartin",),
     "olemiss": ("mississippi",), "mississippi": ("olemiss",),
     "uconn": ("connecticut",), "connecticut": ("uconn",),
     "appst": ("appalachianst",), "appalachianst": ("appst",),
