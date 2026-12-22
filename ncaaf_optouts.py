@@ -36,6 +36,7 @@ INDEX_PATH = "/data/ncaaf_player_index.json" if os.path.isdir("/data") else "nca
 INDEX_TTL = 20 * 3600
 TYPES = ("opt-out", "portal", "injury", "suspension", "other")
 NONQB_CAP = 200.0          # Elo, ~9 points: a bowl team can lose most of a unit
+QB_CAP = 150.0             # Elo, ~7 points: starter + the next man up both gone
 
 _lock = threading.Lock()
 _idx = {"t": 0.0, "d": None}
@@ -310,7 +311,9 @@ def team_penalties():
                              "impact": round(elo), "role": det.get("role"), "source": e.get("source"),
                              "key": e.get("key"), "optout": True})
     for t in by.values():
-        t["penalty"] = round(t["qb"] + min(t["other"], NONQB_CAP), 1)
+        # two QBs who split the job both out = the third string plays: worse than
+        # losing one, but not two full starters' worth
+        t["penalty"] = round(min(t["qb"], QB_CAP) + min(t["other"], NONQB_CAP), 1)
         t["players"].sort(key=lambda x: -x["impact"])
     return by
 
