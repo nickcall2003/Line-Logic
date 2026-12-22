@@ -3377,3 +3377,13 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .ph-row .ch{color:var(--clay-bright);font-weight:700}
 .ph-lk{opacity:.55}
 .ph-foot{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:10px}
+/* Bowl opt-outs (Dec 22, 2026) */
+.injp-st.oo{color:var(--clay-bright)}
+.oo-src{color:var(--muted);text-decoration:none;font-size:11px}
+.oo-note{font-size:11.5px;color:var(--muted);line-height:1.45;margin-top:8px}
+.oo-x{margin-left:6px;width:22px;height:22px;border-radius:6px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;font-size:11px}
+.oo-adm{margin-top:12px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;font-size:12.5px}
+.oo-adm summary{cursor:pointer;color:var(--clay-bright)}
+.oo-f{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.oo-f input,.oo-f select{flex:1 1 120px;min-width:0;padding:7px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel-3);color:var(--ink);font:inherit;font-size:12.5px}
+.oo-f button{padding:7px 14px;border-radius:8px;border:0;background:var(--clay-bright);color:#1a1408;font:inherit;font-weight:700;cursor:pointer}

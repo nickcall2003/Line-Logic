@@ -1,0 +1,2392 @@
+{
+ "season": 2026,
+ "updated": "2026-12-22T17:06:50.096714Z",
+ "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
+ "players": [
+  {
+   "team": "Toledo",
+   "team_id": "2649",
+   "abbr": "TOL",
+   "player": "John Alan Richter",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Rodney Bimage",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Omarion Miller",
+   "pos": "WR",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Chance Ables",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Cutter Boley",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Jason Brown Jr.",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Desean Bryant Jr.",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Cameron Dyer",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Lee Fuimaono",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Reed Harris",
+   "pos": "WR",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Brent Helton",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Wade Helton",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "AJ Ia",
+   "pos": "TE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Mata Jefferson",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Plas Johnson",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Salesi Manu",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Jermaine Mitchell",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Chance Rucker",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Albert Smith",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Adrian Wilson",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Washington",
+   "team_id": "264",
+   "abbr": "WASH",
+   "player": "Julian McMahan",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Washington",
+   "team_id": "264",
+   "abbr": "WASH",
+   "player": "Trey Cooley",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Washington",
+   "team_id": "264",
+   "abbr": "WASH",
+   "player": "Quaid Carr",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Washington",
+   "team_id": "264",
+   "abbr": "WASH",
+   "player": "Derek Colman-Brusa",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Louisiana",
+   "team_id": "309",
+   "abbr": "UL",
+   "player": "JJ Garner",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana",
+   "team_id": "309",
+   "abbr": "UL",
+   "player": "Ashton Wright",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Jacksonville State",
+   "team_id": "55",
+   "abbr": "JXST",
+   "player": "Caden Creel",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UTSA",
+   "team_id": "2636",
+   "abbr": "UTSA",
+   "player": "David Amador",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UTSA",
+   "team_id": "2636",
+   "abbr": "UTSA",
+   "player": "A'Marion Breland",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UTSA",
+   "team_id": "2636",
+   "abbr": "UTSA",
+   "player": "Davion Hurth",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UTSA",
+   "team_id": "2636",
+   "abbr": "UTSA",
+   "player": "Eddy Smith",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UTSA",
+   "team_id": "2636",
+   "abbr": "UTSA",
+   "player": "Cameron Upshaw Jr.",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Air Force",
+   "team_id": "2005",
+   "abbr": "AFA",
+   "player": "Noah Daniels",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Air Force",
+   "team_id": "2005",
+   "abbr": "AFA",
+   "player": "Liam Szarka",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Air Force",
+   "team_id": "2005",
+   "abbr": "AFA",
+   "player": "Calix Lemp",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oregon State",
+   "team_id": "204",
+   "abbr": "ORST",
+   "player": "Braden Atkinson",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "New Mexico",
+   "team_id": "167",
+   "abbr": "UNM",
+   "player": "Kaden Robnett",
+   "pos": "C",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "New Mexico",
+   "team_id": "167",
+   "abbr": "UNM",
+   "player": "Toa Fa'avae",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Esaia Bogar",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Karson Butts",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Brooklyn Cheek",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Samuel Harris",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Braylon Jenkins",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Justin Popovich",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Gary Rutherford",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Tulane",
+   "team_id": "2655",
+   "abbr": "TULN",
+   "player": "Ryan Mickow",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Tulane",
+   "team_id": "2655",
+   "abbr": "TULN",
+   "player": "Warren Roberts",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Tulane",
+   "team_id": "2655",
+   "abbr": "TULN",
+   "player": "Kadin Semonza",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Bert Emanuel Jr.",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Josh Hunter",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Jackson Ford",
+   "pos": "TE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Jaylon Hawkins",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Mike Lindsay",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Jelani McLaughlin",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Jordan Napier",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Ashdon Wnetrzak",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UNLV",
+   "team_id": "2439",
+   "abbr": "UNLV",
+   "player": "Elias Rudolph",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UNLV",
+   "team_id": "2439",
+   "abbr": "UNLV",
+   "player": "Lucas Conti",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UNLV",
+   "team_id": "2439",
+   "abbr": "UNLV",
+   "player": "Landen Thomas",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UNLV",
+   "team_id": "2439",
+   "abbr": "UNLV",
+   "player": "Kal-El Togafau",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Omillio Agard",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Maddox Marcellus",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Keke Adams",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Peyton Lewis",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Noah Vaughn",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Northwestern",
+   "team_id": "77",
+   "abbr": "NU",
+   "player": "Aidan Chiles",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "James Madison",
+   "team_id": "256",
+   "abbr": "JMU",
+   "player": "DJ Fox",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "James Madison",
+   "team_id": "256",
+   "abbr": "JMU",
+   "player": "Michael Scott",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "James Madison",
+   "team_id": "256",
+   "abbr": "JMU",
+   "player": "Gannon Weathersby",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Mason Heintschel",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Cruce Brookins",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Isaiah Neal",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "BJ Williams",
+   "pos": "OG",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Matthew Bailey",
+   "pos": "S",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Hudson Clement",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Collin Dixon",
+   "pos": "WR",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Kaden Feagin",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Katin Houser",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Xavier Scott",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Kayden Bennett",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Michael Clayton",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Brandon Hansen",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Christian Martin",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Nas Rankin",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Nelsyn Wheeler",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "North Carolina",
+   "team_id": "153",
+   "abbr": "UNC",
+   "player": "Jakob Weatherspoon",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Marshall",
+   "team_id": "276",
+   "abbr": "MRSH",
+   "player": "Parker Brault",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Korver Demma",
+   "pos": "DL",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Angel Flores",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Langston Lewis",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Vaughn Blue",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Jacob Booth",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Jadyn Glasser",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Dontae Robinson",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Nasir Williams",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Ashton Beers",
+   "pos": "C",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Drake Lindsey",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Greg Johnson",
+   "pos": "C",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Samuel Madu",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "John Nestor",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Zahir Rainer",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Jacob Simpson",
+   "pos": "TE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Grant Washington",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "UCF",
+   "team_id": "2116",
+   "abbr": "UCF",
+   "player": "Antione Jackson",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Army",
+   "team_id": "349",
+   "abbr": "ARMY",
+   "player": "Kyle Kloska",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia Tech",
+   "team_id": "259",
+   "abbr": "VT",
+   "player": "Kemari Copeland",
+   "pos": "DT",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia Tech",
+   "team_id": "259",
+   "abbr": "VT",
+   "player": "Ayden Greene",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia Tech",
+   "team_id": "259",
+   "abbr": "VT",
+   "player": "Javion Hilson",
+   "pos": "DE",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia Tech",
+   "team_id": "259",
+   "abbr": "VT",
+   "player": "Logan Howland",
+   "pos": "OT",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Virginia Tech",
+   "team_id": "259",
+   "abbr": "VT",
+   "player": "Tyler Mason",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Duke",
+   "team_id": "150",
+   "abbr": "DUKE",
+   "player": "Luke Mergott",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Duke",
+   "team_id": "150",
+   "abbr": "DUKE",
+   "player": "David Anderson",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Rodney Gallagher III",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Jordan McCord III",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Tyler Powell",
+   "pos": "TE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "East Carolina",
+   "team_id": "151",
+   "abbr": "ECU",
+   "player": "Cayman Reynolds",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Matt Fuller",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Nyck Harbor",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Dylan Stewart",
+   "pos": "EDGE",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Vicari Swain",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Jacarrius Peak",
+   "pos": "OT",
+   "type": "opt-out",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Fred Johnson",
+   "pos": "LB",
+   "type": "opt-out",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Drew Mestemaker",
+   "pos": "QB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Mose Phillips",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Corian Gipson",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Tait Reynolds",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Champ Thompson",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Ashton Hampton",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Will Heldt",
+   "pos": "EDGE",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Ronan O'Connell",
+   "pos": "OG",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Chris Vizzina",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Brayden Jacobs",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Jarvis Green",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Tristan Smith",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Houston",
+   "team_id": "248",
+   "abbr": "HOU",
+   "player": "Carmycah Glass",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Houston",
+   "team_id": "248",
+   "abbr": "HOU",
+   "player": "Kenzy West",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Trent Ferguson",
+   "pos": "OL",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Dave Iuli",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Dante Moore",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Teitum Tuioti",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "A.J. Pugliano",
+   "pos": "TE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Isaac Brown",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Eryx Daugherty",
+   "pos": "OG",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Tayon Holloway",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Lincoln Kienholz",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Clev Lubin",
+   "pos": "EDGE",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Ben Perry",
+   "pos": "LB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Tre Richardson",
+   "pos": "WR",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Jaleel Skinner",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Naeer Jackson",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Chris Jones Jr.",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Ellis McAdoo",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Micah Rice",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Auburn",
+   "team_id": "2",
+   "abbr": "AUB",
+   "player": "Xavier Atkins",
+   "pos": "LB",
+   "type": "other",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Auburn",
+   "team_id": "2",
+   "abbr": "AUB",
+   "player": "Bryson Washington",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Auburn",
+   "team_id": "2",
+   "abbr": "AUB",
+   "player": "Fred Gaskin III",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Auburn",
+   "team_id": "2",
+   "abbr": "AUB",
+   "player": "Connor Gibbs",
+   "pos": "K",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Auburn",
+   "team_id": "2",
+   "abbr": "AUB",
+   "player": "Locklan Hewlett",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Auburn",
+   "team_id": "2",
+   "abbr": "AUB",
+   "player": "Jacoby Mathews",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Auburn",
+   "team_id": "2",
+   "abbr": "AUB",
+   "player": "Cole Skinner",
+   "pos": "OG",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Cooper Cousins",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Koby Howard",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Andrew Rappleyea",
+   "pos": "TE",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Brock Riker",
+   "pos": "C",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Tony Rojas",
+   "pos": "LB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Audavion Collins",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Anthony Donkoh",
+   "pos": "OT",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "Cam Vaughn",
+   "pos": "WR",
+   "type": "other",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "Jackson Cantwell",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Dijon Johnson",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Caden Jones",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "TJ Abrams",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "CJ Bronaugh",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Davian Groce",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Kendall Guervil",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Kaiden Hall",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Javarii Luckas",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "JaReylan McCoy",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Nebraska",
+   "team_id": "158",
+   "abbr": "NEB",
+   "player": "Andrew Marshall",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Nebraska",
+   "team_id": "158",
+   "abbr": "NEB",
+   "player": "Jahsear Whittington",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Nebraska",
+   "team_id": "158",
+   "abbr": "NEB",
+   "player": "Dylan Berymon",
+   "pos": "DL",
+   "type": "suspension",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Nebraska",
+   "team_id": "158",
+   "abbr": "NEB",
+   "player": "Keelan Smith",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Jimmy Wyrick",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Josh Bates",
+   "pos": "C",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Zadian Gentry",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Jahkai Lang",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Jarvis Lee",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Kendrick Raphael",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Daylon Singleton",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Theo Melin Öhrström",
+   "pos": "TE",
+   "type": "opt-out",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Nico Iamaleava",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Jide Abasiri",
+   "pos": "DL",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Hayden Treter",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Floyd Boucard",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Kameryn Crawford",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Cash Jacobsen",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Jamaal Jarrett",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Chasen Johnson",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Elijah Paige",
+   "pos": "OT",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Ta'Mere Robinson",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Isaiah Rubin",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Braylan Shelby",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Marcelles Williams",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Zachryun Williams",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "Kewan Lacy",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "Makhi Frazier",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "JaMichael Garrett",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "Connor Howes",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "Traylon Ray",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Baylor",
+   "team_id": "239",
+   "abbr": "BAY",
+   "player": "DJ Lagway",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Baylor",
+   "team_id": "239",
+   "abbr": "BAY",
+   "player": "Garrick Ponder",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Langden Kitchen",
+   "pos": "DE",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Austin Simmons",
+   "pos": "QB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Cayden Green",
+   "pos": "OT",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Chris Graves Jr.",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Darris Smith",
+   "pos": "DE",
+   "type": "opt-out",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Iowa",
+   "team_id": "2294",
+   "abbr": "IOWA",
+   "player": "Kamari Moulton",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Georgia",
+   "team_id": "61",
+   "abbr": "UGA",
+   "player": "Dante Dowdell",
+   "pos": "RB",
+   "type": "other",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Ty'Anthony Smith",
+   "pos": "LB",
+   "type": "other",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Wardell Mack",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wake Forest",
+   "team_id": "154",
+   "abbr": "WAKE",
+   "player": "Josh Harrison",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Darius Afalava",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Tory Blaylock",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Ace Hodges",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Jett Niu",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Xavier Robinson",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Gabe Sawchuk",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Trent Wilson",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wisconsin",
+   "team_id": "275",
+   "abbr": "WIS",
+   "player": "Kevin Heywood",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wisconsin",
+   "team_id": "275",
+   "abbr": "WIS",
+   "player": "Matthew Jung",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wisconsin",
+   "team_id": "275",
+   "abbr": "WIS",
+   "player": "Dillan Johnson",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Wisconsin",
+   "team_id": "275",
+   "abbr": "WIS",
+   "player": "Sebastian Cheeks",
+   "pos": "EDGE",
+   "type": "opt-out",
+   "source": "https://www.profootballnetwork.com/cfb-hq/bowls/player-opt-outs"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Stonka Burnside",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "JJ Clayton",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Brady Kluse",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Marcus Stokes",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Eli Finley",
+   "pos": "TE",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Lolo Mataele",
+   "pos": "RB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Blake Baker",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Roy Brackins",
+   "pos": "C",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Hayden Christman",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Kaleb Coleman",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Lane Condry",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Sam Fongang",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Kam Franklin",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Alonzo Jackson",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Trey Kukuk",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Janard Lockhardt",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Jordan McRae",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Jalen Mickens",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Troy Smith",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Ohio",
+   "team_id": "195",
+   "abbr": "OHIO",
+   "player": "DJ Walker",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Iowa State",
+   "team_id": "66",
+   "abbr": "ISU",
+   "player": "Cody Jackson",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Iowa State",
+   "team_id": "66",
+   "abbr": "ISU",
+   "player": "Dominic Overby",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Iowa State",
+   "team_id": "66",
+   "abbr": "ISU",
+   "player": "Zamir Hawk",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Iowa State",
+   "team_id": "66",
+   "abbr": "ISU",
+   "player": "Braden Smith",
+   "pos": "C",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Iowa State",
+   "team_id": "66",
+   "abbr": "ISU",
+   "player": "Isaac Terrell",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Trey'Dez Green",
+   "pos": "TE",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Whit Weeks",
+   "pos": "LB",
+   "type": "opt-out",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Jayce Brown",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Landen Clark",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Sam Leavitt",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Miami (OH)",
+   "team_id": "193",
+   "abbr": "M-OH",
+   "player": "OJ Alexander",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Miami (OH)",
+   "team_id": "193",
+   "abbr": "M-OH",
+   "player": "Braylon Isom",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Miami (OH)",
+   "team_id": "193",
+   "abbr": "M-OH",
+   "player": "Kaleb Martin",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  }
+ ]
+}

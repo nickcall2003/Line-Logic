@@ -322,7 +322,9 @@ def _build(sport):
     try:
         data = _ep._get(url, {})
     except Exception:
-        return {"by_id": {}, "by_name": {}, "by_abbr": {}}
+        if sport != "ncaaf":
+            return {"by_id": {}, "by_name": {}, "by_abbr": {}}
+        data = {}                       # bowl absences still apply without ESPN's feed
     cap = _MAX_TEAM.get(sport, _MAX_DEFAULT)
     by_id, by_name, by_abbr = {}, {}, {}
     keys = {}
@@ -390,9 +392,38 @@ def _build(sport):
             by_name[_norm(tname)] = entry
         if tabbr:
             by_abbr[tabbr.upper()] = entry
+    if sport == "ncaaf":
+        _merge_optouts(by_id, by_name, by_abbr, cap)
     _prune_seen()
     _save_seen()
     return {"by_id": by_id, "by_name": by_name, "by_abbr": by_abbr, "keys": keys}
+
+
+def _merge_optouts(by_id, by_name, by_abbr, cap):
+    """College football bowl season: add confirmed opt-outs / portal departures /
+    absences (ncaaf_optouts.py). No priced-in decay: the season's ratings never
+    saw these players missing. Keyed by ESPN team id (and name/abbr if given)."""
+    try:
+        import ncaaf_optouts as _oo
+        table = _oo.team_penalties()
+    except Exception as e:
+        print(f"[injuries] ncaaf opt-outs skipped: {e}")
+        return
+    for t in table.values():
+        tid = str(t.get("team_id") or "")
+        entry = by_id.get(tid) if tid else None
+        if entry is None and t.get("team"):
+            entry = by_name.get(_norm(t["team"]))
+        if entry is None:
+            entry = {"penalty": 0.0, "players": [], "team": t.get("team") or "", "uncertain": []}
+        entry["penalty"] = round(min(float(entry.get("penalty") or 0) + t["penalty"], cap), 1)
+        entry["players"] = sorted(list(entry.get("players") or []) + t["players"],
+                                  key=lambda x: -float(x.get("impact") or 0))[:12]
+        entry["optouts"] = len(t["players"])
+        if tid:
+            by_id[tid] = entry
+        if t.get("team"):
+            by_name[_norm(t["team"])] = entry
 
 
 _LAST_KEYS = {}

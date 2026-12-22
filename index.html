@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=101">
+<link rel="stylesheet" href="/app.css?v=102">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -1987,6 +1987,10 @@ function restNoteHTML(g){if(!g||!g.rest)return"";
   if(!txt)return"";
   return '<div class="rest-note"><span class="rest-ico">\u23F1</span>'+txt+'</div>';}
 function injStatusShort(s){s=(s||"").toLowerCase();
+  if(s==="opt-out")return"OPT-OUT";
+  if(s==="portal")return"PORTAL";
+  if(s==="suspension")return"SUSP";
+  if(s==="other")return"OUT";
   if(s.indexOf("doubt")>=0)return"DBT";
   if(s.indexOf("quest")>=0)return"QST";
   if(s.indexOf("game-time")>=0)return"GTD";
@@ -2010,12 +2014,38 @@ function injuryHoldHTML(g){var u=g&&g.injury_hold;if(!u||!u.length||g.status==="
     (posted?'The posted play went out before this status opened and stays locked at its number. No new play posts on this game until it\u2019s known.'
            :'A key player\u2019s status is still open, so no play posts on this game until it\u2019s known.')+
     ' The model re-checks the injury report every 15 minutes.</span></div>';}
-function injuryPanelHTML(g){if(!g)return"";var _hold=injuryHoldHTML(g);if(!g.injuries)return _hold;
-  const ih=g.injuries.home||[],ia=g.injuries.away||[];if(!ih.length&&!ia.length)return _hold;
-  const col=(abbr,arr)=>{const rows=arr.length?arr.map(p=>'<div class="injp-row"><span class="injp-nm">'+p.name+'</span><span class="injp-pos">'+(p.pos||"")+'</span><span class="injp-st">'+injStatusShort(p.status)+'</span></div>').join(""):'<div class="injp-none">no key injuries</div>';
+function injuryPanelHTML(g){if(!g)return"";var _hold=injuryHoldHTML(g);
+  var _oo=(sport==="ncaaf"&&g.status==="scheduled")?ooAdminHTML(g):"";
+  if(!g.injuries)return _hold+_oo;
+  const ih=g.injuries.home||[],ia=g.injuries.away||[];if(!ih.length&&!ia.length)return _hold+_oo;
+  var anyOO=ih.concat(ia).some(function(p){return p.optout;});
+  var adm=!!(LLPRO&&LLPRO.admin);
+  const col=(abbr,arr)=>{const rows=arr.length?arr.map(p=>'<div class="injp-row"><span class="injp-nm">'+esc2(p.name)+(p.optout&&p.source?' <a class="oo-src" href="'+_attr(p.source)+'" target="_blank" rel="noopener" title="Where this was reported">\u2197</a>':'')+'</span><span class="injp-pos">'+esc2(p.pos||"")+'</span><span class="injp-st'+(p.optout?' oo':'')+'"'+(p.role?' title="'+_attr(p.role)+'"':'')+'>'+injStatusShort(p.status)+'</span>'+(adm&&p.optout&&p.key?'<button class="oo-x" title="Remove" onclick="ooRemove(\''+_attr(p.key)+'\',this)">\u2715</button>':'')+'</div>').join(""):'<div class="injp-none">no key injuries</div>';
     return '<div class="injp-col"><div class="injp-team">'+abbr+'</div>'+rows+'</div>';};
-  return _hold+'<div class="injp"><div class="injp-h"><span class="inj-ico">\u2695</span> Injuries factored into this prediction</div>'+
-    '<div class="injp-cols">'+col(g.away.abbr,ia)+col(g.home.abbr,ih)+'</div></div>';}
+  return _hold+'<div class="injp"><div class="injp-h"><span class="inj-ico">\u2695</span> '+(anyOO?'Bowl opt-outs and injuries factored into this prediction':'Injuries factored into this prediction')+'</div>'+
+    '<div class="injp-cols">'+col(g.away.abbr,ia)+col(g.home.abbr,ih)+'</div>'+
+    (anyOO?'<div class="oo-note">Opt-outs (draft), transfer-portal exits and injuries confirmed by bowl trackers; each player is weighted by his 2026 role (a starting QB moves the line ~5 points, a reserve almost nothing). \u2197 opens the report.</div>':'')+
+    '</div>'+_oo;}
+// Admin: add / remove a bowl absence on this game (ncaaf_optouts.py)
+function ooAdminHTML(g){if(!(LLPRO&&LLPRO.admin))return "";
+  var opt=function(t){return '<option value="'+_attr(t.team_id||"")+'|'+_attr(t.location||t.short||t.name||"")+'">'+esc2(t.abbr||t.short||"")+'</option>';};
+  return '<details class="oo-adm"><summary>Admin: add an opt-out / absence</summary>'+
+    '<div class="oo-f"><input id="oo-p" placeholder="Player name"><select id="oo-t">'+opt(g.away)+opt(g.home)+'</select>'+
+    '<select id="oo-pos"><option>QB</option><option>RB</option><option>WR</option><option>TE</option><option>OL</option><option>DT</option><option>DE</option><option>EDGE</option><option>LB</option><option>CB</option><option>S</option><option>K</option></select>'+
+    '<select id="oo-ty"><option value="opt-out">Opt-out</option><option value="portal">Portal</option><option value="injury">Injury</option><option value="suspension">Suspension</option><option value="other">Other</option></select>'+
+    '<input id="oo-src" placeholder="Source link (article)"><button onclick="ooAdd(this)">Add</button></div>'+
+    '<div class="oo-note">Moves this game\u2019s projection within a minute. Weighted by the player\u2019s 2026 role.</div></details>';}
+async function ooAdd(btn){var p=(document.getElementById("oo-p")||{}).value||"";if(!p.trim())return;
+  var tv=((document.getElementById("oo-t")||{}).value||"|").split("|");
+  btn.disabled=true;
+  try{var r=await apiSend("POST","/api/ncaaf/optouts",{player:p.trim(),team_id:tv[0],team:tv[1],pos:(document.getElementById("oo-pos")||{}).value,type:(document.getElementById("oo-ty")||{}).value,source:((document.getElementById("oo-src")||{}).value||"").trim()});
+    llToast("Added "+esc2(p)+" ("+esc2(r.role||"")+", ~"+r.impact_pts+" pts). Refreshing\u2026");
+    setTimeout(function(){try{var _id=String(detailId||"").replace(/^ncaaf/,"");if(_id)refreshTeamDetail(_id,"ncaaf");}catch(e){}},2500);}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Couldn\u2019t add that."));}
+  btn.disabled=false;}
+async function ooRemove(key,btn){if(btn)btn.disabled=true;
+  try{await apiSend("DELETE","/api/ncaaf/optouts?key="+encodeURIComponent(key));llToast("Removed. Refreshing\u2026");setTimeout(function(){try{var _id=String(detailId||"").replace(/^ncaaf/,"");if(_id)refreshTeamDetail(_id,"ncaaf");}catch(e){}},2500);}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Couldn\u2019t remove it."));if(btn)btn.disabled=false;}}
 function _paintGameCard(el,g){el.classList.add("gcard");
   el.style.setProperty("--awayC",(g.away&&g.away.color)||"#c8612f");
   el.style.setProperty("--homeC",(g.home&&g.home.color)||"#e0a83c");}
@@ -6610,6 +6640,7 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.9", date:"2026-12-21", items:[
+    "Dec 22: bowl opt-outs now move college football projections. ESPN\u2019s college injury feed is close to empty, so a team missing its starting QB or half its secondary for a bowl was priced as if everyone played. Confirmed opt-outs, transfer-portal exits, injuries and suspensions from the bowl trackers are now on each game\u2019s Injuries tab with a link to the report, and each player is weighted by his 2026 role: a starting QB moves the line about 5 points, a starting corner about half a point, a reserve close to nothing.",
     "College basketball: the model was running on last season\u2019s ratings. A June 2026 ratings file left on the server took priority over the current-season file, so every college projection this season was built on how teams finished LAST year. It held up early (54% ATS through Dec 13) and broke as this season\u2019s teams moved away from last year\u2019s: 95-118 ATS from Dec 14 to Dec 21. Fixed today: the model reads whichever ratings file is newest, and it is now on current-season ratings.",
     "What current ratings would have done: re-pricing the 399 college games from Dec 9 to Dec 21 with the ratings available before each game (no hindsight) went 258-141 ATS against the opener (64.7%), versus 201-198 for what the site actually ran. That is a backtest, not a record. The record above stays exactly as it was graded, losses included.",
     "College projections now use each team\u2019s own pace. The ratings feed had no tempo column, so every college game was priced at a flat 68 possessions; a run-and-gun team against a grinder was projected like two average teams. Pace now comes from CollegeBasketballData, which matters most for totals and for spreads between very fast or very slow teams.",

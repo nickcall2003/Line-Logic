@@ -1615,6 +1615,14 @@ app.include_router(paywall.router)
 from fastapi.middleware.gzip import GZipMiddleware as _GZip
 app.add_middleware(_GZip, minimum_size=1024)
 
+# College football bowl absences (ncaaf_optouts.py): opt-outs, portal exits,
+# injuries; merged into the injury move by injuries.py.
+try:
+    import ncaaf_optouts as _oo
+    app.include_router(_oo.router)
+except Exception as _oo_err:
+    print(f"[startup] ncaaf opt-outs not loaded: {_oo_err}")
+
 # Price Watch (price_watch.py): Pro members name a number, the checker pings
 # them when a book gets there. Reads the same cached board the site serves.
 try:
