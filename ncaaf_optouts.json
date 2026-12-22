@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-22T17:06:50.096714Z",
+ "updated": "2026-12-22T19:54:42.614662Z",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -1177,15 +1177,6 @@
    "team": "Clemson",
    "team_id": "228",
    "abbr": "CLEM",
-   "player": "Chris Vizzina",
-   "pos": "QB",
-   "type": "portal",
-   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
-  },
-  {
-   "team": "Clemson",
-   "team_id": "228",
-   "abbr": "CLEM",
    "player": "Brayden Jacobs",
    "pos": "OT",
    "type": "injury",
@@ -2353,15 +2344,6 @@
    "source": "https://bluechipanalytics.com/college-football/opt-outs/"
   },
   {
-   "team": "LSU",
-   "team_id": "99",
-   "abbr": "LSU",
-   "player": "Sam Leavitt",
-   "pos": "QB",
-   "type": "portal",
-   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
-  },
-  {
    "team": "Miami (OH)",
    "team_id": "193",
    "abbr": "M-OH",
@@ -2387,6 +2369,915 @@
    "pos": "CB",
    "type": "portal",
    "source": "https://bluechipanalytics.com/college-football/opt-outs/"
+  },
+  {
+   "team": "Delaware",
+   "team_id": "48",
+   "abbr": "DEL",
+   "player": "Colin Gallagher",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Miami (OH)",
+   "team_id": "193",
+   "abbr": "M-OH",
+   "player": "Kris Manu",
+   "pos": "C",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Miami (OH)",
+   "team_id": "193",
+   "abbr": "M-OH",
+   "player": "Malcolm McCain",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Miami (OH)",
+   "team_id": "193",
+   "abbr": "M-OH",
+   "player": "Roosevelt Andrews",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Miami (OH)",
+   "team_id": "193",
+   "abbr": "M-OH",
+   "player": "David McComb",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Miami (OH)",
+   "team_id": "193",
+   "abbr": "M-OH",
+   "player": "Thomas Gotkowski",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Georgia Southern",
+   "team_id": "290",
+   "abbr": "GASO",
+   "player": "Rashon Myles Jr.",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Khamari Anderson",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Lyrik Rawls",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona State",
+   "team_id": "9",
+   "abbr": "ASU",
+   "player": "Jaren Hamilton",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Washington",
+   "team_id": "264",
+   "abbr": "WASH",
+   "player": "Devin Hyde",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Washington",
+   "team_id": "264",
+   "abbr": "WASH",
+   "player": "Jacob Manu",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Louisiana",
+   "team_id": "309",
+   "abbr": "UL",
+   "player": "Brent Gordon Jr.",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Louisiana",
+   "team_id": "309",
+   "abbr": "UL",
+   "player": "Caden Jensen",
+   "pos": "TE",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Louisiana",
+   "team_id": "309",
+   "abbr": "UL",
+   "player": "Conor McPherson",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Louisiana",
+   "team_id": "309",
+   "abbr": "UL",
+   "player": "Lester Jones",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Louisiana",
+   "team_id": "309",
+   "abbr": "UL",
+   "player": "Anthony Reagan Jr.",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Louisiana",
+   "team_id": "309",
+   "abbr": "UL",
+   "player": "Darrell Smith",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Jacksonville State",
+   "team_id": "55",
+   "abbr": "JXST",
+   "player": "Mac Sanders",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Stanford",
+   "team_id": "24",
+   "abbr": "STAN",
+   "player": "Matt Rose",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Stanford",
+   "team_id": "24",
+   "abbr": "STAN",
+   "player": "Brandon Nicholson",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "New Mexico",
+   "team_id": "167",
+   "abbr": "UNM",
+   "player": "Jaxton Eck",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "New Mexico",
+   "team_id": "167",
+   "abbr": "UNM",
+   "player": "Will Hicks",
+   "pos": "S",
+   "type": "other",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "New Mexico",
+   "team_id": "167",
+   "abbr": "UNM",
+   "player": "Shawn Miller",
+   "pos": "WR",
+   "type": "other",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "New Mexico",
+   "team_id": "167",
+   "abbr": "UNM",
+   "player": "Abraham Williams",
+   "pos": "WR",
+   "type": "other",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Jaden DaCosta",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Jackson Holman",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Wyoming",
+   "team_id": "2751",
+   "abbr": "WYO",
+   "player": "Nico Hamilton",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "San Diego State",
+   "team_id": "21",
+   "abbr": "SDSU",
+   "player": "Kalan Ellis",
+   "pos": "OG",
+   "type": "other",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "UNLV",
+   "team_id": "2439",
+   "abbr": "UNLV",
+   "player": "Tre Fulton",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Cazeem Moore",
+   "pos": "DL",
+   "type": "other",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Jason Hammond",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Landon Danley",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Rico Flores Jr.",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "James Madison",
+   "team_id": "256",
+   "abbr": "JMU",
+   "player": "KD Mosley",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Jaeden Moore",
+   "pos": "DE",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Cameron Lindsey",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Ca'Lil Valentine",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "North Carolina",
+   "team_id": "153",
+   "abbr": "UNC",
+   "player": "Jaylen McGill",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "North Carolina",
+   "team_id": "153",
+   "abbr": "UNC",
+   "player": "Tre Miller",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "North Carolina",
+   "team_id": "153",
+   "abbr": "UNC",
+   "player": "Jonathan Agumadu",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Marshall",
+   "team_id": "276",
+   "abbr": "MRSH",
+   "player": "Samuel Guiden Krebs",
+   "pos": "K",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Victor Earl",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Daniel Gomez",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Tommy McIntosh",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "James Reinbold",
+   "pos": "DL",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Joey VanWetzinga",
+   "pos": "DL",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Hunter Zirkle",
+   "pos": "DL",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "UCF",
+   "team_id": "2116",
+   "abbr": "UCF",
+   "player": "Owen Spell",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "UCF",
+   "team_id": "2116",
+   "abbr": "UCF",
+   "player": "Isaiah Nixon",
+   "pos": "EDGE",
+   "type": "other",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Duke",
+   "team_id": "150",
+   "abbr": "DUKE",
+   "player": "Cosme Salas",
+   "pos": "K",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Duke",
+   "team_id": "150",
+   "abbr": "DUKE",
+   "player": "Patrick Smith-Young",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Ismail Mahdi",
+   "pos": "RB",
+   "type": "other",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Max Harris",
+   "pos": "LB",
+   "type": "other",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Victory Johnson",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Matai Tagoa'i",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Wesley Yarbrough",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Tré Spivey",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "R.J. Mosley",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Daylen Austin",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "East Carolina",
+   "team_id": "151",
+   "abbr": "ECU",
+   "player": "David Coleman Jr.",
+   "pos": "DB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "East Carolina",
+   "team_id": "151",
+   "abbr": "ECU",
+   "player": "Tomas O'Halloran",
+   "pos": "K",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Louie Canepa",
+   "pos": "C",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Jacob Sexton",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Peyton Streko",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Vic Burley",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Myles Oliver",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "David Eziomume",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Aaron Flowers",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Louisville",
+   "team_id": "97",
+   "abbr": "LOU",
+   "player": "Antonio Watts",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Dayshaun Burnett",
+   "pos": "DE",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Kentucky",
+   "team_id": "96",
+   "abbr": "UK",
+   "player": "Jacob Kauwe",
+   "pos": "K",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Utah",
+   "team_id": "254",
+   "abbr": "UTAH",
+   "player": "Kelvin Obot",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Vernell Brown III",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Nebraska",
+   "team_id": "158",
+   "abbr": "NEB",
+   "player": "Owen Chambliss",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Jaylen Moses",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Cole Martin",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Mikey Matthews",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Ryon Sayeri",
+   "pos": "K",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Corey Simms",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Terrell Anderson",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "Enoch Wangoy",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Luke Talich",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Wake Forest",
+   "team_id": "154",
+   "abbr": "WAKE",
+   "player": "Ty Clark III",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Wake Forest",
+   "team_id": "154",
+   "abbr": "WAKE",
+   "player": "Rushaun Tongue",
+   "pos": "DB",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "David Stone",
+   "pos": "DT",
+   "type": "opt-out",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Jeremiah Newcombe",
+   "pos": "DB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Trell Harris",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Wisconsin",
+   "team_id": "275",
+   "abbr": "WIS",
+   "player": "Jon Jon Kamara",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Philippe LaForge",
+   "pos": "K",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Lexington Matthews",
+   "pos": "K",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Ohio",
+   "team_id": "195",
+   "abbr": "OHIO",
+   "player": "Kendall Bannister",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "North Dakota State",
+   "team_id": "2449",
+   "abbr": "NDSU",
+   "player": "Alijah Wayne",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Harlem Berry",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Aidan Anding",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Charles Ross",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Phillip Wright III",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Hollywood Smothers",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://bleacherreport.com/articles/25529944-texas-hollywood-smothers-reportedly-out-rest-cfb-season-knee-injury"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Trevor Goosby",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://bleacherreport.com/articles/25529944-texas-hollywood-smothers-reportedly-out-rest-cfb-season-knee-injury"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Hero Kanu",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Nick Townsend",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
   }
  ]
 }
