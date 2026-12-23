@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-22T19:54:42.614662Z",
+ "updated": "2026-12-23T19:48:17.707197Z",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -3278,6 +3278,33 @@
    "pos": "TE",
    "type": "injury",
    "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Will Holmes",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "New Mexico",
+   "team_id": "167",
+   "abbr": "UNM",
+   "player": "Scottre Humphrey",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Kobe Black",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://sports.yahoo.com/articles/kobe-black-miss-rest-season-185222201.html"
   }
  ]
 }
