@@ -1652,7 +1652,9 @@ function atsGameResult(g){var a=g&&g.ats_pick;if(!a)return null;
   return m>0?"cover":(m<0?"no":"push");}
 // The spread line on a board card. Order of truth: the official posted play (the
 // number it was locked at) > the model's pick at the line on the board now >
-// the pick against the opener (finished games with no posted play).
+// once the game starts, the pick at the closing number (the last line the card
+// showed before kickoff), graded there; games with no closing number fall back
+// to the opener. Official posted plays are always graded at their posted number.
 function atsShown(g){var a=g&&g.ats_pick;if(!a)return null;
   if(a.posted)return {k:"posted",side:a.posted.side,nm:a.posted.abbr||a.posted.team||"",line:a.posted.line,line_str:a.posted.line_str,cp:a.posted.cover_prob,edge:a.posted.edge_pct,suspect:false};
   if(g.status!=="finished"&&g.status!=="live"&&a.now&&a.now.cover_prob!=null)
@@ -1672,6 +1674,10 @@ function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return
       extra=' <span class="ats-now">now '+fmtSpread(curSide)+'</span><span class="ats-mv '+(our?"ok":"no")+'" title="'+(our?"The line has moved toward this play since it was posted (closing-line value)":"The line has moved against this play since it was posted")+'">'+(our?"\u2197 moving our way":"\u2198 moving against")+'</span>';}
     else if(s.k==="now"&&s.side===a.side&&a.line_str&&a.line_str!==s.line_str){
       extra=' <span class="ats-now" title="The opening line">opened '+a.line_str+'</span>';}}
+  if(s.k==="open"&&(a.graded_at==="close"||(!a.result&&g.status==="live"))){
+    var og=a.open_grade;
+    var tip="Graded at the closing number: the last line on the board before kickoff."+(og&&og.line_str?" Against the opener ("+(og.abbr||"")+" "+og.line_str+") it was "+(og.result==="cover"?"a cover":og.result==="no"?"no cover":"a push")+".":"");
+    extra+=' <span class="ats-now" title="'+_attr(tip)+'">at the close</span>';}
   var tag=res==="cover"?'<span class="ats-res ok">\u2713 Covered</span>':res==="no"?'<span class="ats-res no">\u2717 No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
   var flag=(s.stale&&!res)?' <span class="ats-now" title="College ratings are out of date: no college play posts until they refresh.">ratings updating</span>':(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
   return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+extra+flag+tag+'</div>';}
@@ -6640,6 +6646,7 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.9", date:"2026-12-21", items:[
+    "Dec 24: game cards are graded at the closing number. All day a card shows the pick at the line on the board right now, but once the game ended it was graded at the opener, so a pick you saw as Jacksonville State +6.5 lost at +2.5. Cards (and the Day ATS count) now grade at the last line shown before kickoff; hover \u201cat the close\u201d to see the opener result too. Official posted plays are unchanged: always graded at the number they were posted at. The model\u2019s season record keeps its opening-line grades.",
     "Dec 22: bowl opt-outs now move college football projections. ESPN\u2019s college injury feed is close to empty, so a team missing its starting QB or half its secondary for a bowl was priced as if everyone played. Confirmed opt-outs, transfer-portal exits, injuries and suspensions from the bowl trackers are now on each game\u2019s Injuries tab with a link to the report, and each player is weighted by his 2026 role: a starting QB moves the line about 5 points, a starting corner about half a point, a reserve close to nothing.",
     "College basketball: the model was running on last season\u2019s ratings. A June 2026 ratings file left on the server took priority over the current-season file, so every college projection this season was built on how teams finished LAST year. It held up early (54% ATS through Dec 13) and broke as this season\u2019s teams moved away from last year\u2019s: 95-118 ATS from Dec 14 to Dec 21. Fixed today: the model reads whichever ratings file is newest, and it is now on current-season ratings.",
     "What current ratings would have done: re-pricing the 399 college games from Dec 9 to Dec 21 with the ratings available before each game (no hindsight) went 258-141 ATS against the opener (64.7%), versus 201-198 for what the site actually ran. That is a backtest, not a record. The record above stays exactly as it was graded, losses included.",

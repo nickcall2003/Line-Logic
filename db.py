@@ -154,6 +154,9 @@ def init_db() -> None:
         ("users", "stripe_customer", "TEXT"),
         ("users", "stripe_sub", "TEXT"),
         ("users", "trial_used_at", "DATETIME"),
+        ("ats_results", "close_spread", "FLOAT"),
+        ("ats_results", "close_side", "VARCHAR(8)"),
+        ("ats_results", "close_result", "VARCHAR(8)"),
     )
     try:
         from sqlalchemy import text

@@ -1461,6 +1461,7 @@ async def lifespan(app: FastAPI):
         print("[dvp] warmer started")
         if _pw is not None:
             _pw.start()
+        _thr_dvp.Thread(target=_backfill_ats_close, daemon=True).start()
         if _ph is not None:
             _ph.start()
         if not _regrade_state().get("done"):
@@ -4194,6 +4195,8 @@ def _flip_game_rows(db, sport, ref):
     for r in db.query(ATSResult).filter_by(sport=sport, ref=ref).all():
         r.open_spread, r.model_margin, r.actual_margin = neg(r.open_spread), neg(r.model_margin), neg(r.actual_margin)
         r.pick_side = _sw(r.pick_side)
+        if getattr(r, "close_spread", None) is not None:
+            r.close_spread, r.close_side = neg(r.close_spread), _sw(r.close_side)
         r.home_name, r.away_name = r.away_name, r.home_name
     for r in db.query(PickResult).filter_by(sport=sport, ref=ref).all():
         r.predicted, r.actual = _sw(r.predicted), _sw(r.actual)
@@ -4736,8 +4739,11 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
     try:
         odds = g.get("odds") or {}
         cur = odds.get("spread_home")
+        basis, opener = "open", None
         if graded:
-            result, side, op = graded
+            result, side, op = graded[:3]
+            if len(graded) >= 5:
+                basis, opener = graded[3], graded[4]
         else:
             result, side, op = None, None, None
         op = op if op is not None else (open_spread if open_spread is not None else cur)
@@ -4771,7 +4777,13 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                # cover % pulled to 50% because the model is on the market favorite
                # (no measured edge there in this sport): the board says so
                "fav_damped": bool(ATS_FAV_DAMP.get(sport) is not None and cp != _ats_cal(cp_raw, sport)),
-               "result": result}
+               "result": result, "graded_at": (basis if result else None)}
+        if result and basis == "close" and opener and opener[0] and opener[2] is not None:
+            # the same game against the opener, for the card's tooltip
+            _ol = float(opener[2]) if opener[1] == "home" else -float(opener[2])
+            _ot = (g.get("home") if opener[1] == "home" else g.get("away")) or {}
+            out["open_grade"] = {"result": opener[0], "line_str": _fmt_spread(_ol),
+                                 "abbr": _ot.get("abbr"), "side": opener[1]}
         if cur is not None:
             cl = float(cur) if side == "home" else -float(cur)
             out["cur_line"] = round(cl, 1)
@@ -4818,29 +4830,40 @@ def _attach_ats_picks(sport, games):
     the frozen openers and any graded results). Best-effort; never raises."""
     if sport not in ATS_SPORTS or not games:
         return games
-    opens, graded = {}, {}
+    opens, graded, closes = {}, {}, {}
     try:
         from models import OddsSnapshot, ATSResult
         refs = [str(g.get("id")) for g in games if g.get("id") is not None]
         with SessionLocal() as db:
             for i in range(0, len(refs), 400):
                 chunk = refs[i:i + 400]
-                for ref, osp in (db.query(OddsSnapshot.ref, OddsSnapshot.open_spread)
-                                 .filter(OddsSnapshot.sport == sport,
-                                         OddsSnapshot.ref.in_(chunk)).all()):
+                for ref, osp, lsp in (db.query(OddsSnapshot.ref, OddsSnapshot.open_spread,
+                                               OddsSnapshot.last_spread)
+                                      .filter(OddsSnapshot.sport == sport,
+                                              OddsSnapshot.ref.in_(chunk)).all()):
                     if osp is not None:
                         opens[str(ref)] = osp
-                for ref, res, side, osp in (db.query(ATSResult.ref, ATSResult.result,
-                                                     ATSResult.pick_side, ATSResult.open_spread)
-                                            .filter(ATSResult.sport == sport,
-                                                    ATSResult.ref.in_(chunk)).all()):
-                    graded[str(ref)] = (res, side, osp)
+                    if lsp is not None:
+                        closes[str(ref)] = lsp
+                for ref, res, side, osp, cres, cside, csp in (
+                        db.query(ATSResult.ref, ATSResult.result, ATSResult.pick_side,
+                                 ATSResult.open_spread, ATSResult.close_result,
+                                 ATSResult.close_side, ATSResult.close_spread)
+                        .filter(ATSResult.sport == sport, ATSResult.ref.in_(chunk)).all()):
+                    # the card shows the pick at the number it last showed (the
+                    # close); the opener grade rides along for the tooltip
+                    graded[str(ref)] = ((cres, cside, csp, "close", (res, side, osp)) if cres
+                                        else (res, side, osp))
     except Exception as e:
         print(f"[ats] attach lookup {sport} failed: {e}")
     for g in games:
         try:
             ref = str(g.get("id"))
-            ap = _ats_pick_for(sport, g, opens.get(ref), graded.get(ref))
+            gr = graded.get(ref)
+            if gr is None and str(g.get("status") or "") in ("live", "finished") and ref in closes:
+                # under way: the pick is the one shown at kickoff, at the closing number
+                gr = (None, None, closes[ref], "close", None)
+            ap = _ats_pick_for(sport, g, opens.get(ref), gr)
             if ap:
                 g["ats_pick"] = ap
         except Exception:
@@ -4965,11 +4988,15 @@ def _ats_for_unpriced(sport, games):
                                       .filter(OddsSnapshot.sport == sport,
                                               OddsSnapshot.ref.in_(chunk)).all()):
                     snaps[str(ref)] = (osp, lsp)
-                for ref, res, side, osp in (db.query(ATSResult.ref, ATSResult.result,
-                                                     ATSResult.pick_side, ATSResult.open_spread)
-                                            .filter(ATSResult.sport == sport,
-                                                    ATSResult.ref.in_(chunk)).all()):
-                    graded[str(ref)] = (res, side, osp)
+                for ref, res, side, osp, cres, cside, csp in (
+                        db.query(ATSResult.ref, ATSResult.result, ATSResult.pick_side,
+                                 ATSResult.open_spread, ATSResult.close_result,
+                                 ATSResult.close_side, ATSResult.close_spread)
+                        .filter(ATSResult.sport == sport, ATSResult.ref.in_(chunk)).all()):
+                    # the card shows the pick at the number it last showed (the
+                    # close); the opener grade rides along for the tooltip
+                    graded[str(ref)] = ((cres, cside, csp, "close", (res, side, osp)) if cres
+                                        else (res, side, osp))
     except Exception as e:
         print(f"[ats] unpriced lookup {sport} failed: {e}")
         return out
@@ -5966,6 +5993,34 @@ def _as_spread_play(p):
     return True
 
 
+def _backfill_ats_close():
+    """Grade already-settled games at their closing number too (once per row):
+    the locked pregame margin vs OddsSnapshot.last_spread. Idempotent."""
+    from models import ATSResult, OddsSnapshot
+    import ats
+    n = 0
+    try:
+        with SessionLocal() as db:
+            rows = db.query(ATSResult).filter(ATSResult.close_result.is_(None)).all()
+            if not rows:
+                return 0
+            snaps = {(s.sport, str(s.ref)): s.last_spread
+                     for s in db.query(OddsSnapshot.sport, OddsSnapshot.ref, OddsSnapshot.last_spread)
+                     .filter(OddsSnapshot.last_spread.isnot(None)).all()}
+            for r in rows:
+                cl = snaps.get((r.sport, str(r.ref)))
+                side, res = ats.close_grade(r.model_margin, cl, r.actual_margin)
+                if res:
+                    r.close_spread, r.close_side, r.close_result = float(cl), side, res
+                    n += 1
+            db.commit()
+    except Exception as e:
+        print(f"[ats] close backfill failed: {e}")
+    if n:
+        print(f"[ats] graded {n} settled games at their closing number")
+    return n
+
+
 def _grade_ats(db, sport, g):
     """Grade one finished team game ATS vs its OPENING spread. Pulls the frozen
     open_spread from the game's OddsSnapshot, computes the final home-relative
@@ -5996,7 +6051,8 @@ def _grade_ats(db, sport, g):
     return ats.record_ats(db, sport, ref, float(snap.open_spread),
                           float(model_margin), float(hs) - float(as_),
                           subcat=getattr(snap, "subcat", None),
-                          home_name=hn, away_name=an)
+                          home_name=hn, away_name=an,
+                          close_spread=snap.last_spread)
 
 
 def _is_soccer_push(r):

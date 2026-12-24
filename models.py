@@ -154,6 +154,15 @@ class ATSResult(Base):
     covered: Mapped[bool] = mapped_column()                  # True only on a cover (push=False)
     home_name: Mapped[str | None] = mapped_column(String(80), nullable=True)   # for the public log
     away_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # The same game graded at the CLOSING number (last spread the board showed
+    # before kickoff), side from the locked pregame projection vs that number.
+    # This is what each game card shows once it's final (Dec 24, 2026): the
+    # card shows the pick at the current number all day, so grading it at the
+    # opener made a pick shown as +6.5 lose at +2.5. The opener grade above
+    # stays for the historical record and the model's calibration.
+    close_spread: Mapped[float | None] = mapped_column(Float, nullable=True)
+    close_side: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    close_result: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     __table_args__ = (UniqueConstraint("sport", "ref", name="uq_ats_sport_ref"),)
 

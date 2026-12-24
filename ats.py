@@ -62,8 +62,19 @@ def grade(open_spread, actual_margin, side):
         return ("cover", True) if not home_covered else ("no", False)
 
 
+def close_grade(model_margin, close_spread, actual_margin):
+    """(side, result) at the closing number, or (None, None)."""
+    if close_spread is None or model_margin is None or actual_margin is None:
+        return None, None
+    side = pick_side(model_margin, close_spread)
+    if side is None:
+        return None, None
+    result, _ = grade(close_spread, actual_margin, side)
+    return side, result
+
+
 def record_ats(db, sport, ref, open_spread, model_margin, actual_margin,
-               subcat=None, when=None, home_name=None, away_name=None):
+               subcat=None, when=None, home_name=None, away_name=None, close_spread=None):
     """Grade and persist one ATS result (idempotent per sport+ref). Returns the
     outcome dict, or None if it couldn't be graded (missing opener/margin/lean).
     Never raises. home_name/away_name are stored for the public results log."""
@@ -75,9 +86,14 @@ def record_ats(db, sport, ref, open_spread, model_margin, actual_margin,
     if result is None:
         return None
     when = when or dt.datetime.utcnow()
+    c_side, c_result = close_grade(model_margin, close_spread, actual_margin)
     try:
         existing = db.query(ATSResult).filter_by(sport=sport, ref=str(ref)).first()
         if existing:
+            if c_result and not getattr(existing, "close_result", None):
+                existing.close_spread, existing.close_side, existing.close_result = (
+                    float(close_spread), c_side, c_result)
+                db.commit()
             # backfill names onto a row graded before we captured them
             if home_name and not getattr(existing, "home_name", None):
                 existing.home_name = home_name[:80]
@@ -90,7 +106,9 @@ def record_ats(db, sport, ref, open_spread, model_margin, actual_margin,
             open_spread=float(open_spread), model_margin=float(model_margin),
             actual_margin=float(actual_margin), pick_side=side,
             result=result, covered=bool(covered),
-            home_name=(home_name or None), away_name=(away_name or None))
+            home_name=(home_name or None), away_name=(away_name or None),
+            close_spread=(float(close_spread) if c_result else None),
+            close_side=c_side, close_result=c_result)
         db.add(row)
         db.commit()
         return {"sport": sport, "ref": str(ref), "result": result,
