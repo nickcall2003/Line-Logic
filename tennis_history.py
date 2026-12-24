@@ -201,6 +201,66 @@ def _get_json(url, timeout=25, tries=3):
     raise last
 
 
+_GENERIC = {"open", "cup", "finals", "final", "tour", "masters", "united", "davis", "olympics",
+            "laver", "next gen", "championships", "international", "classic", "ladies", "atp",
+            "wta", "grand prix", "challenger", "series", "trophy", "tennis", "billie jean king",
+            "hopman", "great", "atp cup", "united cup", "davis cup", "bjk cup"}
+
+
+def _clean_tname(t):
+    """'W75 Prague' / 'Prague CH' / 'Antalya 125 2' / 'Rome Masters' -> 'prague',
+    'antalya', 'rome': the city part of an archive tournament name."""
+    n = norm(t)
+    n = re.sub(r"^w\d+\s+", "", n)
+    for _ in range(3):
+        n = re.sub(r"\s+(ch|125|\d+|masters|open|ii|iii|2|1)$", "", n).strip()
+    return n
+
+
+def surface_map(rows):
+    """(tour, city) -> (year, surface code) from the archive: the latest year's
+    surface for each tournament city. ESPN names events by sponsor ("Livesport
+    Prague Open"), so the city inside the name finds the archive's surface."""
+    m = {}
+    for r in rows:
+        if r.get("src", 0) != 0 or not r.get("srf") or r.get("lvl") == "I":
+            continue
+        c = _clean_tname(r["t"])
+        if len(c) < 4 or c in _GENERIC:
+            continue
+        y = r["d"] // 10000
+        for key in ((r["tour"], c), (None, c)):
+            cur = m.get(key)
+            if cur is None or y > cur[0]:
+                m[key] = (y, r["srf"])
+    return m
+
+
+def surface_for(name, when, tour=None, smap=None):
+    """Surface code for an ESPN event: a city the archive knows (same tour first),
+    else the keyword/calendar rules the live board uses."""
+    if smap:
+        en = " " + norm(name) + " "
+        best = None
+        for (tr, c), (y, srf) in smap.items():
+            if tr not in (tour, None) or len(c) < 4:
+                continue
+            if re.search(r"\b" + re.escape(c) + r"\b", en):
+                rank = (len(c), tr is not None)
+                if best is None or rank > best[0]:
+                    best = (rank, srf)
+        if best:
+            return best[1]
+    tier = "WTA" if tour == 1 else ("ATP" if tour == 0 else None)
+    try:
+        from apitennis import _infer_surface
+        s = _infer_surface(name, tier, when)
+        return _SRF.get(str(s or "").lower(), "")
+    except Exception:
+        pass
+    return _surface_for(name, when)
+
+
 def _surface_for(name, when):
     try:
         from apitennis import _infer_surface
@@ -280,8 +340,8 @@ def espn_rows_from_payload(data, seen=None):
                     "d": dd.year * 10000 + dd.month * 100 + dd.day, "tour": tour, "lvl": lvl,
                     "srf": _surface_for(ename, dd), "t": ename, "rnd": rnd, "bo": bo,
                     "w": wn, "l": ln, "score": score, "min": 0,
-                    "wr": _i(((w.get("curatedRank") or {}).get("current"))),
-                    "lr": _i(((l.get("curatedRank") or {}).get("current"))), "src": 1,
+                    # ESPN's curatedRank is the tournament seed, not the ranking
+                    "wr": 0, "lr": 0, "src": 1,
                     "w_ioc": ioc.get(norm(wn), ""), "l_ioc": ioc.get(norm(ln), ""),
                     "cid": cid,
                 })
@@ -309,6 +369,86 @@ def espn_rows(start: dt.date, end: dt.date, step=2, log=print):
                 continue
             out.extend(espn_rows_from_payload(data, seen))
     return out
+
+
+# ------------------------------------------------------------------ names
+def _joins(t):
+    """Spellings of one name with the spaces taken out, in the orders sources use
+    ('Xin Yu Wang' / 'Wang Xinyu' both give 'wangxinyu')."""
+    if not t:
+        return set()
+    return {"".join(t), "".join(reversed(t)), "".join(sorted(t)), t[-1] + "".join(t[:-1])}
+
+
+def name_candidates(index, name):
+    """Archive player(s) an ESPN-style name may be. index = build_name_index().
+    Tries: the same words in any order or spacing ('Wang Xinyu' / 'Xin Yu
+    Wang'), first initial + surname ('Catherine McNally' / 'Caty McNally'), and
+    one name's words inside the other's ('Daniel Merida' / 'Daniel Merida
+    Aguilar'). When the exact spelling exists but is a stray one-off and another
+    spelling of the same player carries the history, the latter wins."""
+    k = norm(name)
+    t = k.split()
+    if not t:
+        return []
+    cnt = index["count"]
+
+    ex = index["exact"].get(k)
+
+    def alt():
+        c = [x for x in index["tokens"].get(" ".join(sorted(t)), ()) if x != ex]
+        if len(c) == 1:
+            return c[0]
+        hits = set()
+        for j in _joins(t):
+            hits.update(index["joined"].get(j, ()))
+        hits.discard(ex)
+        if len(hits) == 1:
+            return hits.pop()
+        if len(t) == 2:
+            # two-word names only: same surname and first names that start alike
+            # (Caty/Catherine, Aleksandr/Alexander), never just a shared initial
+            # (Jack/John) and never across longer names (Maria ... Garcia)
+            c = [x for x in index["init"].get(t[0][0] + " " + t[-1], ())
+                 if x != ex and len(norm(x).split()) == 2 and norm(x).split()[0][:3] == t[0][:3]]
+            if len(c) == 1:
+                return c[0]
+        ts = set(t)
+        hits = {nm for tok in t for nm, toks in index["by_tok"].get(tok, ())
+                if (ts <= toks or toks <= ts) and len(ts & toks) >= 2}
+        hits.discard(ex)
+        return hits.pop() if len(hits) == 1 else None
+
+    a = alt()
+    if ex and a and a != ex and cnt.get(a, 0) >= 5 * max(1, cnt.get(ex, 0)):
+        return [a]
+    if ex:
+        return [ex]
+    return [a] if a else []
+
+
+def build_name_index(names):
+    """names: {display name: match count} (or any iterable of names)."""
+    if not isinstance(names, dict):
+        names = {n: 1 for n in names}
+    ex, tok, init, by_tok, joined = {}, {}, {}, {}, {}
+    for nm in names:
+        k = norm(nm)
+        if not k:
+            continue
+        if k not in ex or names.get(nm, 0) > names.get(ex[k], 0):
+            ex[k] = nm
+        t = k.split()
+        tok.setdefault(" ".join(sorted(t)), set()).add(nm)
+        if len(t) >= 2:
+            init.setdefault(t[0][0] + " " + t[-1], set()).add(nm)
+        for x in t:
+            by_tok.setdefault(x, []).append((nm, set(t)))
+        for j in _joins(t):
+            joined.setdefault(j, set()).add(nm)
+    return {"exact": ex, "tokens": {a: sorted(b) for a, b in tok.items()},
+            "init": {a: sorted(b) for a, b in init.items()}, "by_tok": by_tok,
+            "joined": joined, "count": dict(names)}
 
 
 # ------------------------------------------------------------------ the file

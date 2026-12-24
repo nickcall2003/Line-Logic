@@ -30,12 +30,21 @@ def _sackmann(arc, tour_from, chall_from, this_year):
         for y in range(chall_from, this_year + 1):
             for r in H.sackmann_csv_rows(os.path.join(arc, tour, f"{stem}_{y}.csv"), code):
                 # Challengers / WTA 125s and tour-event qualifying; not the ITF circuit
-                if r["lvl"] in ("C", "Q") or r["rnd"].startswith("Q"):
-                    if r["rnd"].startswith("Q") and r["lvl"] not in ("C",):
-                        r["lvl"] = "Q"
+                # ("Q" here is qualifying for a tour event; ITF rows, qualifying
+                # included, are level "I" and stay out)
+                if r["lvl"] in ("C", "Q"):
                     rows.append(r)
     # walkovers never count
     return [r for r in rows if H.parse_score(r["score"])[1] != "wo" and r["w"] and r["l"]]
+
+
+def _name_counts(rows, tour, since):
+    c = {}
+    for r in rows:
+        if r["tour"] == tour and r["d"] >= since:
+            for x in (r["w"], r["l"]):
+                c[x] = c.get(x, 0) + 1
+    return c
 
 
 def _pair(r):
@@ -105,6 +114,21 @@ def main():
                 except Exception:
                     continue
             return False
+        # ESPN spells some players differently from the archive ('Wang Xinyu' /
+        # 'Xinyu Wang', 'Catherine McNally' / 'Caty McNally'). Put ESPN rows
+        # under the archive's name so a player's history is one list.
+        recent = 20240101
+        idx = {t: H.build_name_index(_name_counts(sk, t, recent)) for t in (0, 1)}
+        renamed = {}
+        for r in keep + fresh:
+            for f in ("w", "l"):
+                c = H.name_candidates(idx[r["tour"]], r[f])
+                if c and c[0] != r[f]:
+                    renamed[r[f]] = c[0]
+                    r[f] = c[0]
+        if renamed:
+            print(f"[history] {len(renamed)} ESPN names mapped to the archive's spelling, e.g. "
+                  + ", ".join(f"{a} -> {b}" for a, b in list(renamed.items())[:8]))
         seen, espn = set(), []
         for r in keep + fresh:
             k = (_pair(r), r["d"], r["t"])
@@ -115,7 +139,43 @@ def main():
         espn_through = today.isoformat()
     else:
         espn = [r for r in prev_rows if r["src"] == 1]
+        recent = 20240101
+        idx = {t: H.build_name_index(_name_counts(sk, t, recent)) for t in (0, 1)}
+        n_ren = 0
+        for r in espn:
+            for f in ("w", "l"):
+                c = H.name_candidates(idx[r["tour"]], r[f])
+                if c and c[0] != r[f]:
+                    r[f] = c[0]
+                    n_ren += 1
+        sk_keys = {}
+        for r in sk:
+            sk_keys.setdefault(_pair(r), []).append(r["d"])
 
+        def _dup2(r):
+            for d in sk_keys.get(_pair(r), ()):
+                if abs((dt.date(d // 10000, (d // 100) % 100, d % 100)
+                        - dt.date(r["d"] // 10000, (r["d"] // 100) % 100, r["d"] % 100)).days) <= 16:
+                    return True
+            return False
+        before = len(espn)
+        espn = [r for r in espn if not _dup2(r)]
+        print(f"[history] reused {before} ESPN rows: {n_ren} names mapped, {before - len(espn)} duplicates dropped")
+
+    # surfaces for ESPN rows, recomputed every build so a fix to the rules
+    # reaches rows fetched earlier too
+    smap = H.surface_map(sk)
+    memo = {}
+    for r in espn:
+        r["wr"] = r["lr"] = 0     # rows fetched before this fix carried seeds as ranks
+        k = (r["t"], r["tour"], r["d"] // 100)
+        if k not in memo:
+            try:
+                when = dt.date(r["d"] // 10000, (r["d"] // 100) % 100, r["d"] % 100)
+            except Exception:
+                when = None
+            memo[k] = H.surface_for(r["t"], when, r["tour"], smap) or r.get("srf", "")
+        r["srf"] = memo[k]
     rows = sk + espn
     meta = {"sackmann_through": f"{sk_through // 10000}-{(sk_through // 100) % 100:02d}-{sk_through % 100:02d}",
             "espn_through": espn_through, "counts": {"sackmann": len(sk), "espn": len(espn)}}

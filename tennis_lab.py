@@ -70,7 +70,14 @@ def _ensure():
                 sur.setdefault(parts[-1], []).append(pi)
         for v in by.values():
             v.sort(key=lambda i: rows[i][0], reverse=True)
-        _S.update(path=path, mtime=mt, data=data, by=by, init=init, sur=sur,
+        counts = {0: {}, 1: {}, None: {}}
+        for r in rows:
+            for pi in (r[7], r[8]):
+                nm = names[pi]
+                for key in (r[1], None):
+                    counts[key][nm] = counts[key].get(nm, 0) + 1
+        nidx = {k: H.build_name_index(v) for k, v in counts.items()}
+        _S.update(path=path, mtime=mt, data=data, by=by, init=init, sur=sur, nidx=nidx,
                   norm={H.norm(n): i for i, n in enumerate(names)}, loaded_at=time.time())
     return _S
 
@@ -83,6 +90,13 @@ def resolve(name, tour=None):
     if not S or not name:
         return None
     k = H.norm(name)
+    # the same spelling rules the history build used to merge ESPN names into
+    # the archive's ('Wang Xinyu' -> 'Xin Yu Wang')
+    c = H.name_candidates(S["nidx"].get(tour if tour in (0, 1) else None) or S["nidx"][None], name)
+    if c:
+        i = S["norm"].get(H.norm(c[0]))
+        if i is not None:
+            return i
     i = S["norm"].get(k)
     if i is not None:
         return i

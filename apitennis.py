@@ -62,15 +62,26 @@ _CLAY_KW = ("roland garros", "french open", "monte-carlo", "monte carlo", "madri
             "bogota", "houston", "charleston", "parma", "belgrade", "cordoba",
             "rio de janeiro", "rio open", "buenos aires", "santiago", "sao paulo",
             "iasi", "palermo", "warsaw", "prague", "strasbourg", "rouen",
-            "saint-malo", "saint malo", "tunis", "porsche")
+            "saint-malo", "saint malo", "tunis", "porsche",
+            # ESPN lists many events by sponsor name with no city in it
+            "nordea", "generali open", "grand est", "contrexeville", "montreux",
+            "valencia", "ljubljana", "tolentino", "queretaro", "quito", "brescia",
+            "puglie", "makarska", "grado", "curitiba", "argentina open", "lima ",
+            "bari ", "antalya", "eugenio fontana", "directv open")
 _GRASS_KW = ("wimbledon", "halle", "queen", "eastbourne", "mallorca",
              "hertogenbosch", "bois-le-duc", "'s-hertogenbosch", "newport",
-             "bad homburg", "nottingham", "birmingham", "ilkley", "surbiton")
+             "bad homburg", "nottingham", "birmingham", "ilkley", "surbiton",
+             # sponsor names ESPN uses: Queen's, Halle, 's-Hertogenbosch, Stuttgart
+             # (men), Newport. These were all priced as hard courts.
+             "hsbc championships", "terra wortmann", "libema", "boss open",
+             "hall of fame", "cinch championships", "berlin tennis open")
 # Same city, different surface by tour: resolve with the tier we already classified.
 _SURFACE_OVERRIDE = (
     ("stuttgart", "ATP", "Grass"),   # Boss Open is grass (men)
     ("stuttgart", "WTA", "Clay"),    # Porsche Tennis GP is indoor clay (women)
     ("berlin", "WTA", "Grass"),      # WTA Berlin is grass
+    ("prague", "WTA", "Hard"),       # Livesport Prague Open (WTA) is hard; the Challenger is clay
+    ("warsaw", "WTA", "Hard"),       # WTA Warsaw is hard
 )
 
 
@@ -79,15 +90,17 @@ def _infer_surface(name, tier=None, when=None):
     so map by tournament name (tier-aware for the few cities that differ by tour),
     then fall back to the clay/grass calendar windows, else Hard (the modal
     surface). Feeds both the Surface-tab highlight and surface-aware predictions."""
-    n = (name or "").lower()
+    import unicodedata as _ud
+    n = "".join(c for c in _ud.normalize("NFKD", str(name or "")) if not _ud.combining(c)).lower() + " "
     for kw, tr, surf in _SURFACE_OVERRIDE:
         if kw in n and tr == tier:
             return surf
-    if any(k in n for k in _GRASS_KW):
-        return "Grass"
-    if any(k in n for k in _CLAY_KW):
-        return "Clay"
     import re as _re
+    # keyword must start a word, so "rome" can't fire inside another word
+    if any(_re.search(r"\b" + _re.escape(k), n) for k in _GRASS_KW):
+        return "Grass"
+    if any(_re.search(r"\b" + _re.escape(k), n) for k in _CLAY_KW):
+        return "Clay"
     is_itf = (str(tier or "").upper() == "ITF") or bool(_re.match(r"^[mw]\d{2,3}\b", n))
     try:
         mo, dy = when.month, when.day
