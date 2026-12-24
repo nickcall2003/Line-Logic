@@ -205,6 +205,17 @@ def register(app):
                 rec = tp.get("h2h", {}).get("~~".join(sorted([ka, kb])))
                 if rec:
                     h2h = {"a": rec.get(ka, 0), "b": rec.get(kb, 0)}
+            # The Match Lab counts every meeting since 2020 (profiles keep four
+            # seasons); use its count so the two tabs never disagree.
+            try:
+                import tennis_lab as _tl
+                _tour = 1 if tour == "wta" else 0
+                _meet = _tl.h2h(_tl.resolve(m.player_a, _tour), _tl.resolve(m.player_b, _tour))
+                if _meet:
+                    _aw = sum(x["w"] for x in _meet)
+                    h2h = {"a": _aw, "b": len(_meet) - _aw}
+            except Exception:
+                pass
 
             market = {}
             try:

@@ -112,6 +112,7 @@ def usage(month=None):
 # until the pace catches up. ODDS_MONTHLY_PLAN = your plan's monthly credits.
 _MONTHLY_PLAN = int(os.environ.get("ODDS_MONTHLY_PLAN", "20000"))
 _PACE_SLACK = float(os.environ.get("ODDS_PACE_SLACK", "1.35"))  # allow 35% ahead (the daily cap bounds the month)
+_PACE_HEADROOM = float(os.environ.get("ODDS_PACE_HEADROOM", "0.08"))  # but never more than 8% of the plan ahead
 
 
 def _over_pace():
@@ -128,7 +129,12 @@ def _over_pace():
     today = dt.date.today()
     dim = calendar.monthrange(today.year, today.month)[1]
     # allowance through END of today, with slack
-    target = _MONTHLY_PLAN * (today.day / dim) * _PACE_SLACK
+    # Fixed headroom (a share of the plan), not a multiplier: 35% ahead of an
+    # even pace let December 2026 reach the full 20,000 credits by the 23rd and
+    # leave nothing for tennis's season start. 8% of the plan ahead of pace is
+    # enough for a heavy slate without draining the month early.
+    share = today.day / dim
+    target = min(_MONTHLY_PLAN * share * _PACE_SLACK, _MONTHLY_PLAN * (share + _PACE_HEADROOM))
     return used > target
 
 
