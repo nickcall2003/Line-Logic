@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=102">
+<link rel="stylesheet" href="/app.css?v=103">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -1129,7 +1129,9 @@ function closeDetail(){detailId=null;if(detailTimer)clearInterval(detailTimer);
   if(view==="home"){document.getElementById("detail").style.display="none";document.getElementById("home").classList.add("show");return;}
   showView(false);renderCurrent();}
 function renderCurrent(){if(view==="free"||view==="best")renderPicks();else if(view==="parlays")renderParlays();else if(view==="news")renderNews();else if(sport==="soccer")renderSoccer();else if(sport==="ufc")renderUFC();else if(sport==="golf")renderGolf();else if(isTeam(sport))renderTeam();else render();}
-async function refreshDetail(){let m;try{m=await getJSON("/api/match/"+detailId);}catch(e){return;}if(detailId!==m.id)return;keepScroll(function(){renderDetail(m);});}
+async function refreshDetail(){let m;try{m=await getJSON("/api/match/"+detailId);}catch(e){return;}if(detailId!==m.id)return;
+  var ae=document.activeElement;if(detailTab==="lab"&&ae&&ae.type==="range"&&m.status!=="live"){window._detailMatch=m;return;}
+  keepScroll(function(){renderDetail(m);});}
 function formPills(arr){if(!arr||!arr.length)return "";return '<span class="form-pills">'+arr.slice(0,5).map(r=>{const w=r[0]==="W";return '<span class="fp '+(w?'w':'l')+'" title="'+r+'">'+r[0]+'</span>';}).join("")+'</span>';}
 function tennisLinesHTML(m){const L=m.lines;if(!L)return "";const pc=v=>Math.round(v*100)+"%";
   const fav=(m.prediction&&m.prediction.prob_a>=0.5)?m.player_a:m.player_b;const favL=fav.split(" ").pop();
@@ -1157,6 +1159,7 @@ function renderDetail(m){const sc=m.score||{},live=m.status==="live",fin=m.statu
   const hero='<div class="tpv">'+tennisHeroHTML(m,dcache)+flashScoreHTML(m)+'</div>';
   const _hasSurf=m.surface_records&&(m.surface_records.a||m.surface_records.b);
   const tabs='<div class="d-tabs"><button class="d-tab '+(detailTab==="analysis"?"active":"")+'" onclick="setDetailTab(\'analysis\')">Analysis</button>'+
+    '<button class="d-tab '+(detailTab==="lab"?"active":"")+'" onclick="setDetailTab(\'lab\')">Match Lab</button>'+
     (_hasSurf?'<button class="d-tab '+(detailTab==="surface"?"active":"")+'" onclick="setDetailTab(\'surface\')">Surface</button>':"")+
     '<button class="d-tab '+(detailTab==="stats"?"active":"")+'" onclick="setDetailTab(\'stats\')">Match Stats</button></div>';
   let body;
@@ -1165,12 +1168,213 @@ function renderDetail(m){const sc=m.score||{},live=m.status==="live",fin=m.statu
     body='<div class="panel"><div id="tdeep-mount" class="tdeep tpv">'+tdeepSkeleton()+'</div>'
        +(paras?('<div class="analysis" style="margin-top:16px">'+paras+'</div>'):'')
        +'<div class="meta-line" style="margin-top:10px"><b>Model confidence:</b> '+confLabel+' <span style="color:var(--muted);font-size:12px">\u00b7 tennis wagers are paused until the model beats the closing line</span></div></div>';
+  }else if(detailTab==="lab"){body='<div class="panel">'+labTabHTML(m)+'</div>';
   }else if(detailTab==="surface"){body='<div class="panel">'+surfaceHTML(m)+'</div>';
   }else{body='<div class="panel">'+statsHTML(m)+'</div>';}
   setDetailHTML('<button class="back" onclick="goBack()">\u2039 Back to matches</button>'+hero+(live?'<div id="twp-host" class="twp-host" style="margin:0 0 14px"></div>':"")+tabs+body);
   if(live){try{loadTennisWinProb(m.id);}catch(e){}}
   if(detailTab==="analysis"){try{loadDeep(m.id);}catch(e){}}}
 function setDetailTab(t){detailTab=t;refreshDetail(true);}
+/* ===== Tennis Match Lab: H2H, form, sets, games and the live read, counted from the match history ===== */
+var _labS={id:null,d:null,err:false,loading:false,tab:"h2h",srf:"this",win:"52w",tl:null,hc:null,bo:null};
+var _LAB_SRF={H:"Hard",C:"Clay",G:"Grass",P:"Carpet"};
+function _labSc(sc){var out=[],ret=/RET|DEF|ABD/i.test(sc||"");(sc||"").split(" ").forEach(function(t){var m=/^(\d+)-(\d+)(\((\d+)\))?$/.exec(t);if(!m)return;var a=+m[1],b=+m[2];out.push({a:a,b:b,tb:!!m[3]||(Math.max(a,b)===7&&Math.min(a,b)===6)});});return {sets:out,ret:ret};}
+function _labDate(d){var y=Math.floor(d/10000),mo=Math.floor(d/100)%100,da=d%100;return new Date(y,mo-1,da);}
+function _labD(d,yr){try{var dt=_labDate(d);if(yr)return dt.toLocaleDateString("en-US",{month:"short",year:"numeric"});
+  var t=dt.toLocaleDateString("en-US",{month:"short",day:"numeric"});return dt.getFullYear()===new Date().getFullYear()?t:t+" \u2019"+String(dt.getFullYear()).slice(2);}catch(e){return String(d);}}
+function _labPct(k,n){return n?Math.round(100*k/n)+"%":"\u2014";}
+function _labFilter(ms,srf,win,code){var x=(ms||[]).slice();
+  if(srf==="this"&&code)x=x.filter(function(r){return r.srf===code;});
+  if(win==="10")x=x.slice(0,10);else if(win==="25")x=x.slice(0,25);
+  else{var cut=new Date();cut.setDate(cut.getDate()-365);var ci=cut.getFullYear()*10000+(cut.getMonth()+1)*100+cut.getDate();x=x.filter(function(r){return r.d>=ci;});}
+  return x;}
+// every number in the Sets and Games labs comes from here: rows are one player's matches, from that player's side
+function _labStats(ms){var S={n:0,w:0,l:0,c:0,sw:0,sl:0,ssw:0,ssl:0,dist:0,distW:0,fs:0,fsN:0,conv:0,convN:0,cb:0,cbN:0,tb:0,tbW:0,ga:0,gb:0,sets:0,t3:[],t5:[],m3:[],m5:[],mins:[],ret:0};
+  (ms||[]).forEach(function(r){S.n++;if(r.w)S.w++;else S.l++;
+    if(r.st!=="ok"){S.ret++;return;}
+    var p=_labSc(r.sc),ss=p.sets;if(!ss.length)return;S.c++;
+    var sw=0,sl=0,ga=0,gb=0;ss.forEach(function(s){if(s.a>s.b)sw++;else sl++;ga+=s.a;gb+=s.b;if(s.tb){S.tb++;if(s.a>s.b)S.tbW++;}});
+    S.sw+=sw;S.sl+=sl;S.sets+=ss.length;S.ga+=ga;S.gb+=gb;
+    if(r.w&&sl===0)S.ssw++;if(!r.w&&sw===0)S.ssl++;
+    var max=r.bo===5?5:3;if(ss.length===max){S.dist++;if(r.w)S.distW++;}
+    S.fsN++;var f=ss[0].a>ss[0].b;if(f){S.fs++;S.convN++;if(r.w)S.conv++;}else{S.cbN++;if(r.w)S.cb++;}
+    if(r.bo===5){S.t5.push(ga+gb);S.m5.push(ga-gb);}else{S.t3.push(ga+gb);S.m3.push(ga-gb);}
+    if(r.min)S.mins.push(r.min);});
+  return S;}
+function _labRateRow(lab,a,an,b,bn,hint){
+  var pa=an?a/an:null,pb=bn?b/bn:null;
+  var va=an?Math.round(100*pa)+'%<small> '+a+'/'+an+'</small>':'\u2014',vb=bn?Math.round(100*pb)+'%<small> '+b+'/'+bn+'</small>':'\u2014';
+  var aw=pa==null?50:pa*100,bw=pb==null?50:pb*100,tot=(aw+bw)||1;
+  return '<div class="stat lab-stat"'+(hint?' title="'+_attr(hint)+'"':'')+'><div class="stat-top"><span class="v">'+va+'</span><span class="lab">'+lab+'</span><span class="v">'+vb+'</span></div><div class="stat-bar"><div class="a" style="width:'+aw/tot*100+'%"></div><div class="b" style="width:'+bw/tot*100+'%"></div></div></div>';}
+function _labNumRow(lab,a,b,dp){var f=function(v){return v==null||!isFinite(v)?'\u2014':(Math.round(v*Math.pow(10,dp||1))/Math.pow(10,dp||1)).toFixed(dp==null?1:dp);};
+  return '<div class="stat lab-stat"><div class="stat-top"><span class="v">'+f(a)+'</span><span class="lab">'+lab+'</span><span class="v">'+f(b)+'</span></div></div>';}
+function _labTxtRow(lab,a,b){return '<div class="stat lab-stat"><div class="stat-top"><span class="v">'+esc2(a)+'</span><span class="lab">'+lab+'</span><span class="v">'+esc2(b)+'</span></div></div>';}
+function _labMean(xs){return xs&&xs.length?xs.reduce(function(s,x){return s+x;},0)/xs.length:null;}
+function labTabHTML(m){
+  var key=m.id;
+  if(_labS.id!==key){_labS={id:key,d:null,err:false,loading:false,tab:(m.status==="live"?"live":"h2h"),srf:"this",win:"52w",tl:null,hc:null,bo:null,more:false};}
+  if(!_labS.d&&!_labS.loading&&!_labS.err)labLoad(m);
+  return '<div id="lab-mount">'+labBodyHTML(m)+'</div>';}
+async function labLoad(m){_labS.loading=true;var id=m.id;
+  try{var r=await fetch("/api/tennis/lab/"+encodeURIComponent(id),{headers:authHeaders(),credentials:"same-origin",cache:"no-store"});
+    var d=r.ok?await r.json():null;if(_labS.id!==id)return;_labS.d=d;_labS.err=!d;}catch(e){if(_labS.id===id)_labS.err=true;}
+  _labS.loading=false;labPaint();}
+function labPaint(){var mt=document.getElementById("lab-mount"),m=window._detailMatch;if(!mt||!m||m.id!==_labS.id)return;keepScroll(function(){mt.innerHTML=labBodyHTML(m);});}
+function labSet(k,v){_labS[k]=v;labPaint();}
+function labBodyHTML(m){
+  var d=_labS.d,A=lastName(m.player_a),B=lastName(m.player_b),live=m.status==="live";
+  var head='<div class="lab-h"><span class="lab-t">Match Lab</span>'+(d&&d.locked?'<span class="pw-pro">PRO</span>':'')+'</div>';
+  if(_labS.err)return head+'<div class="stat-na" style="padding:16px 0">Match history didn\u2019t load. It retries when you reopen this tab.</div>';
+  if(!d)return head+'<div class="lab-skel"><div></div><div></div><div></div></div>';
+  if(!d.available)return head+'<div class="stat-na" style="padding:16px 0">'+esc2(d.note||"Match history is loading.")+'</div>';
+  var tabs=[["h2h","H2H"],["form","Form"],["sets","Sets"],["games","Games"]];if(live)tabs.unshift(["live","Live"]);
+  if(!tabs.some(function(t){return t[0]===_labS.tab;}))_labS.tab="h2h";
+  var seg='<div class="pw-seg lab-seg">'+tabs.map(function(t){return '<button class="'+(t[0]===_labS.tab?'on':'')+'" onclick="labSet(\'tab\',\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>';
+  var code=d.match&&d.match.surface,sname=_LAB_SRF[code]||"";
+  var filt='';
+  if(!d.locked&&(_labS.tab==="form"||_labS.tab==="sets"||_labS.tab==="games")){
+    var fb=function(k,v,l){return '<button class="'+(_labS[k]===v?'on':'')+'" onclick="labSet(\''+k+'\',\''+v+'\')">'+l+'</button>';};
+    filt='<div class="lab-filt">'+(sname?'<div class="lab-fg">'+fb("srf","this",sname)+fb("srf","all","All courts")+'</div>':'')+
+      '<div class="lab-fg">'+fb("win","10","Last 10")+fb("win","25","Last 25")+fb("win","52w","12 months")+'</div></div>';}
+  var body="";
+  if(_labS.tab==="h2h")body=labH2H(m,d,A,B);
+  else if(_labS.tab==="form")body=labForm(m,d,A,B,code);
+  else if(_labS.tab==="sets")body=d.locked?labGate("sets",A,B):labSets(m,d,A,B,code);
+  else if(_labS.tab==="games")body=d.locked?labGate("games",A,B):labGames(m,d,A,B,code);
+  else if(_labS.tab==="live")body=d.locked?labGate("live",A,B):labLive(m,d,A,B,code);
+  var foot='<div class="lab-foot">Counted from ATP/WTA tour-level, Slam and qualifying results'+(d.meta&&d.meta.through?' through '+esc2(_labD(+String(d.meta.through).replace(/-/g,"")))+', '+esc2(String(d.meta.through).slice(0,4)):'')+' (Challengers through '+esc2((d.meta&&d.meta.sackmann_through)?_labD(+String(d.meta.sackmann_through).replace(/-/g,""),true):"June")+'). Walkovers are left out; retirements count in the record but not in set or game rates.</div>';
+  var miss=(!d.found.a||!d.found.b)?'<div class="lab-miss">No match history found for '+esc2((!d.found.a?m.player_a:"")+((!d.found.a&&!d.found.b)?" or ":"")+(!d.found.b?m.player_b:""))+' (often a qualifier or a first tour-level event).</div>':'';
+  return head+seg+filt+miss+body+foot;}
+function labGate(which,A,B){
+  var t={sets:"Sets lab",games:"Games lab",live:"Live read"}[which];
+  var s={sets:"Straight-set rates, going the distance, first-set conversion and comebacks, tiebreaks won, for "+A+" and "+B+", by surface and window.",
+    games:"Total-games and game-spread hit rates at any line, games won and lost, and the total-games spread of both players\u2019 matches, with the market line marked.",
+    live:"While the match is on: whether the pre-match reads (winner, straight sets, total games) are holding, with games played vs the line."}[which];
+  return llGateHTML("lab",t,s);}
+function _labMeet(x,A,B){var won=!!x.w,s=_LAB_SRF[x.srf]||"";
+  return '<div class="lab-row"><span class="lab-d">'+esc2(_labD(x.d,true))+'</span><div class="lab-rm"><span class="lab-ev">'+esc2(x.t)+'<small>'+esc2(x.rnd||"")+(s?' \u00b7 '+s:'')+'</small></span>'+
+    '<span class="lab-sc"><b class="'+(won?'lab-wa':'lab-wb')+'">'+esc2(won?A:B)+'</b> '+esc2(won?x.sc:_labFlip(x.sc))+'</span></div></div>';}
+function _labFlip(sc){return (sc||"").split(" ").map(function(t){var m=/^(\d+)-(\d+)(\(\d+\))?$/.exec(t);return m?(m[2]+"-"+m[1]+(m[3]||"")):t;}).join(" ");}
+function labH2H(m,d,A,B){var h=d.h2h||{},n=h.n||0;
+  if(!n)return '<div class="lab-empty">'+esc2(A)+' and '+esc2(B)+' haven\u2019t met at tour level since 2020.</div>';
+  var lead=h.a>h.b?A:(h.b>h.a?B:null);
+  var os=h.on_surface||{},sname=_LAB_SRF[d.match.surface]||"";
+  var big='<div class="lab-rec"><div><b>'+h.a+'</b><span>'+esc2(A)+'</span></div><div class="lab-rec-m">'+(lead?esc2(lead)+' leads':'Level')+(os.n&&sname?'<small>'+sname+': '+esc2(A)+' '+os.a+'\u2013'+(os.n-os.a)+'</small>':'')+'</div><div><b>'+h.b+'</b><span>'+esc2(B)+'</span></div></div>';
+  var list=(h.meetings||[]).map(function(x){return _labMeet(x,A,B);}).join("");
+  var more=d.locked&&n>(h.meetings||[]).length?'<div class="lab-more">'+(n-(h.meetings||[]).length)+' more meeting'+(n-(h.meetings||[]).length===1?'':'s')+' and the meeting-by-meeting set and game counts are in Pro.</div>'+llLockBtn("lab"):'';
+  var extra="";
+  if(!d.locked){var S=_labStats(h.meetings);
+    var t3=_labMean(S.t3),t5=_labMean(S.t5);
+    extra='<div class="lab-kv">'+
+      (t3!=null?'<div><small>Avg games, best of 3</small><b>'+t3.toFixed(1)+'</b><span>'+S.t3.length+' meeting'+(S.t3.length===1?'':'s')+'</span></div>':'')+
+      (t5!=null?'<div><small>Avg games, best of 5</small><b>'+t5.toFixed(1)+'</b><span>'+S.t5.length+'</span></div>':'')+
+      '<div><small>Went the distance</small><b>'+_labPct(S.dist,S.c)+'</b><span>'+S.dist+' of '+S.c+'</span></div>'+
+      '<div><small>Tiebreaks a meeting</small><b>'+(S.c?(S.tb/S.c).toFixed(1):'\u2014')+'</b><span>'+esc2(A)+' won '+S.tbW+' of '+S.tb+'</span></div></div>';}
+  return big+extra+'<div class="lab-list">'+list+'</div>'+more;}
+function _labFormCol(name,ms,cap){
+  var all=ms;if(cap&&ms.length>cap)ms=ms.slice(0,cap);
+  var w=all.filter(function(r){return r.w;}).length;
+  var streak=0,sk="";for(var i=0;i<all.length;i++){var k=all[i].w?"W":"L";if(!sk)sk=k;if(k!==sk)break;streak++;}
+  var rows=ms.map(function(r){var s=_LAB_SRF[r.srf]||"";return '<div class="lab-frow"><span class="fp '+(r.w?'w':'l')+'">'+(r.w?'W':'L')+'</span><span class="lab-fo">'+esc2(r.opp)+(r.or?' <small>#'+r.or+'</small>':'')+'<small class="lab-fe">'+esc2(r.t)+' \u00b7 '+esc2(r.rnd||"")+(s?' \u00b7 '+s:'')+' \u00b7 '+esc2(_labD(r.d))+'</small></span><span class="lab-fs">'+esc2(r.sc)+'</span></div>';}).join("");
+  return '<div class="lab-fcol"><div class="lab-fh"><b>'+esc2(name)+'</b><span>'+w+'\u2013'+(all.length-w)+(sk&&streak>1?' \u00b7 '+streak+sk+' streak':'')+'</span></div>'+(rows||'<div class="lab-empty">No matches in this window.</div>')+'</div>';}
+function labForm(m,d,A,B,code){
+  var ma=d.locked?d.a.matches:_labFilter(d.a.matches,_labS.srf,_labS.win,code),mb=d.locked?d.b.matches:_labFilter(d.b.matches,_labS.srf,_labS.win,code);
+  var tr="";
+  if(!d.locked){var tf=function(ms){var a=_labStats(ms.slice(0,10)),b=_labStats(ms.slice(10,20));if(!a.c||!b.c)return null;return [a.ga/(a.ga+a.gb),b.ga/(b.ga+b.gb)];};
+    var x=tf(ma),y=tf(mb),fmt=function(n,v){if(!v)return '';var dd=Math.round((v[0]-v[1])*1000)/10;return '<div><small>'+esc2(n)+', games won, last 10</small><b>'+Math.round(v[0]*100)+'%</b><span>'+(Math.abs(dd)<1?'level with':(dd>0?'\u2191 '+dd+' pts on':'\u2193 '+Math.abs(dd)+' pts on'))+' the 10 before</span></div>';};
+    if(x||y)tr='<div class="lab-kv">'+fmt(A,x)+fmt(B,y)+'</div>';}
+  var lockNote=d.locked?'<div class="lab-more">Last 5 shown. Pro opens each player\u2019s last 18 months with surface and window filters, and the game-share trend.</div>'+llLockBtn("lab"):'';
+  if(d.locked)ma=ma.slice(0,5),mb=mb.slice(0,5);
+  var cap=(!d.locked&&!_labS.more)?10:0,hid=cap?Math.max(0,ma.length-cap)+Math.max(0,mb.length-cap):0;
+  var moreBtn=hid?'<button class="lab-showall" onclick="labSet(\'more\',true)">Show all '+(ma.length+mb.length)+' matches</button>':'';
+  return tr+'<div class="lab-fgrid">'+_labFormCol(m.player_a,ma,cap)+_labFormCol(m.player_b,mb,cap)+'</div>'+moreBtn+lockNote;}
+function _labModelStraights(m){var L=m.lines;if(!L||L.straight_sets==null)return null;var fa=(m.prediction&&m.prediction.prob_a>=0.5);return {p:L.straight_sets,fav:lastName(fa?m.player_a:m.player_b),favA:fa};}
+function labSets(m,d,A,B,code){
+  var a=_labStats(_labFilter(d.a.matches,_labS.srf,_labS.win,code)),b=_labStats(_labFilter(d.b.matches,_labS.srf,_labS.win,code));
+  var ms=_labModelStraights(m);
+  var model=ms?'<div class="lab-kv"><div><small>Model: '+esc2(ms.fav)+' in straight sets</small><b>'+Math.round(ms.p*100)+'%</b><span>'+esc2(ms.fav)+' history: '+_labPct(ms.favA?a.ssw:b.ssw,ms.favA?a.w:b.w)+' of wins in straights</span></div>'+
+    '<div><small>Model: goes the distance</small><b>'+(m.lines&&m.lines.set_scores?Math.round(100*m.lines.set_scores.filter(function(s){return /\b(2-1|1-2|3-2|2-3)\b/.test(s[0]);}).reduce(function(t,s){return t+s[1];},0))+'%':'\u2014')+'</b><span>history: '+esc2(A)+' '+_labPct(a.dist,a.c)+' \u00b7 '+esc2(B)+' '+_labPct(b.dist,b.c)+'</span></div></div>':'';
+  return model+'<div class="lab-names"><b>'+esc2(A)+'</b><span>'+a.n+' vs '+b.n+' matches</span><b>'+esc2(B)+'</b></div>'+
+    _labRateRow("Match wins",a.w,a.n,b.w,b.n)+
+    _labRateRow("Sets won",a.sw,a.sw+a.sl,b.sw,b.sl+b.sw)+
+    _labRateRow("Wins in straight sets",a.ssw,a.w,b.ssw,b.w,"Share of the player\u2019s wins that came without dropping a set")+
+    _labRateRow("Losses in straight sets",a.ssl,a.l,b.ssl,b.l,"Share of the player\u2019s losses where they didn\u2019t win a set")+
+    _labRateRow("Went the distance",a.dist,a.c,b.dist,b.c,"Matches that needed a deciding set")+
+    _labRateRow("Deciding sets won",a.distW,a.dist,b.distW,b.dist)+
+    _labRateRow("Won the 1st set",a.fs,a.fsN,b.fs,b.fsN)+
+    _labRateRow("Won after taking the 1st set",a.conv,a.convN,b.conv,b.convN)+
+    _labRateRow("Came back after losing the 1st set",a.cb,a.cbN,b.cb,b.cbN)+
+    _labNumRow("Tiebreaks a match",a.c?a.tb/a.c:null,b.c?b.tb/b.c:null,2)+
+    _labRateRow("Tiebreaks won",a.tbW,a.tb,b.tbW,b.tb);}
+function _labHist(xs,line,lo,hi){if(!xs.length)return "";var bins={},mx=0;xs.forEach(function(x){var k=Math.max(lo,Math.min(hi,x));bins[k]=(bins[k]||0)+1;if(bins[k]>mx)mx=bins[k];});
+  var out="";for(var k=lo;k<=hi;k++){var c=bins[k]||0;out+='<div class="lab-hb'+(k>line?' ov':'')+'" title="'+k+' games: '+c+'"><i style="height:'+(mx?Math.max(c?6:0,Math.round(100*c/mx)):0)+'%"></i><span>'+((k-lo)%4===0?k:'')+'</span></div>';}
+  return '<div class="lab-hist">'+out+'</div><div class="lab-hl"><span>\u25a0 over '+line+'</span> both players\u2019 matches in this window</div>';}
+function labGames(m,d,A,B,code){
+  var fa=_labFilter(d.a.matches,_labS.srf,_labS.win,code),fb=_labFilter(d.b.matches,_labS.srf,_labS.win,code);
+  var a=_labStats(fa),b=_labStats(fb),h=_labStats((d.h2h&&d.h2h.meetings)||[]);
+  var bo=(d.match&&d.match.bo)===5?5:3,lo=bo===5?28:15,hi=bo===5?52:32;
+  var tg=m.props&&m.props.total_games,mline=tg&&tg.line!=null?+tg.line:null;
+  if(_labS.tl==null)_labS.tl=mline!=null?mline:(bo===5?38.5:22.5);
+  var L=_labS.tl,ta=bo===5?a.t5:a.t3,tb=bo===5?b.t5:b.t3,th=bo===5?h.t5:h.t3;
+  var ov=function(xs){return xs.filter(function(x){return x>L;}).length;};
+  var fav=(m.prediction&&m.prediction.prob_a>=0.5);
+  if(_labS.hc==null)_labS.hc=fav?-3.5:3.5;
+  var HC=_labS.hc,mA=bo===5?a.m5:a.m3,mB=bo===5?b.m5:b.m3,mH=bo===5?h.m5:h.m3;
+  var cA=mA.filter(function(x){return x+HC>0;}).length,cB=mB.filter(function(x){return x<HC;}).length,cH=mH.filter(function(x){return x+HC>0;}).length;
+  var hcTxt=(HC>0?"+":"")+HC;
+  var sl='<div class="lab-sl"><div class="lab-slh"><span>Total games</span><b>'+L+'</b>'+(mline!=null?'<em>'+(L===mline?'market line':'line '+mline+'\u2009\u00b7\u2009<a onclick="labSet(\'tl\','+mline+')">reset</a>')+'</em>':'')+'</div>'+
+    '<input type="range" min="'+(lo+0.5)+'" max="'+(hi-0.5)+'" step="1" value="'+L+'" oninput="_labS.tl=+this.value;labPaintGames()" aria-label="Total games line"></div>';
+  var model=tg&&tg.line!=null&&tg.over!=null?'<div class="lab-kv"><div><small>Model at '+tg.line+'</small><b>'+(tg.over>=0.5?'Over '+Math.round(tg.over*100):'Under '+Math.round((1-tg.over)*100))+'%</b><span>projects '+(tg.proj!=null?(+tg.proj).toFixed(1):'\u2014')+' games</span></div>'+
+    '<div><small>History average</small><b>'+(_labMean(ta.concat(tb))!=null?_labMean(ta.concat(tb)).toFixed(1):'\u2014')+'</b><span>'+(ta.length+tb.length)+' best-of-'+bo+' matches</span></div></div>':'';
+  var rows='<div class="lab-names"><b>'+esc2(A)+'</b><span>best of '+bo+'</span><b>'+esc2(B)+'</b></div>'+
+    _labRateRow("Over "+L+" in their matches",ov(ta),ta.length,ov(tb),tb.length)+
+    _labNumRow("Avg total games",_labMean(ta),_labMean(tb))+
+    _labRateRow("Games won",a.ga,a.ga+a.gb,b.ga,b.ga+b.gb)+
+    _labTxtRow("Avg games won / lost",a.c?(a.ga/a.c).toFixed(1)+" / "+(a.gb/a.c).toFixed(1):"\u2014",b.c?(b.ga/b.c).toFixed(1)+" / "+(b.gb/b.c).toFixed(1):"\u2014")+
+    (th.length?'<div class="lab-h2hl">Head-to-head: over '+L+' in <b>'+ov(th)+' of '+th.length+'</b> best-of-'+bo+' meetings</div>':'');
+  var hc='<div class="lab-sl"><div class="lab-slh"><span>Game spread, '+esc2(A)+'</span><b>'+hcTxt+'</b></div>'+
+    '<input type="range" min="-8.5" max="8.5" step="1" value="'+HC+'" oninput="_labS.hc=+this.value;labPaintGames()" aria-label="Game spread"></div>'+
+    '<div class="lab-kv"><div><small>'+esc2(A)+(HC<0?' won by '+Math.ceil(-HC)+'+ games':' won, or lost by '+Math.floor(HC)+' or fewer')+'</small><b>'+_labPct(cA,mA.length)+'</b><span>'+cA+' of '+esc2(A)+'\u2019s '+mA.length+'</span></div>'+
+    '<div><small>'+esc2(B)+(HC<0?' lost by '+Math.ceil(-HC)+'+ games':' didn\u2019t win by '+Math.ceil(HC)+'+')+'</small><b>'+_labPct(cB,mB.length)+'</b><span>'+cB+' of '+esc2(B)+'\u2019s '+mB.length+'</span></div>'+
+    (mH.length?'<div><small>'+esc2(A)+' '+hcTxt+' in their meetings</small><b>'+_labPct(cH,mH.length)+'</b><span>'+cH+' of '+mH.length+'</span></div>':'')+'</div>';
+  return '<div id="lab-games">'+model+sl+_labHist(ta.concat(tb),L,lo,hi)+rows+hc+'</div>';}
+function labPaintGames(){var el=document.getElementById("lab-games"),m=window._detailMatch;if(!el||!m||!_labS.d)return;
+  var code=_labS.d.match&&_labS.d.match.surface;var tmp=document.createElement("div");tmp.innerHTML=labGames(m,_labS.d,lastName(m.player_a),lastName(m.player_b),code);
+  // keep the slider being dragged in place so the drag doesn't break
+  var act=document.activeElement,ai=act&&act.type==="range"?Array.prototype.indexOf.call(el.querySelectorAll('input[type=range]'),act):-1;
+  var nx=tmp.firstChild;if(ai<0){el.replaceWith(nx);return;}
+  var olds=el.querySelectorAll('input[type=range]'),news=nx.querySelectorAll('input[type=range]');
+  news[ai].replaceWith(olds[ai]);el.replaceWith(nx);try{olds[ai].focus();}catch(e){}}
+function _labExpSets(s,wa,wb,need,memo){if(wa>=need||wb>=need)return 0;var k=wa+"-"+wb;if(memo[k]!=null)return memo[k];
+  var v=1+s*_labExpSets(s,wa+1,wb,need,memo)+(1-s)*_labExpSets(s,wa,wb+1,need,memo);memo[k]=v;return v;}
+function labLive(m,d,A,B,code){
+  var sc=m.score||{},sa=sc.sets_a||[],sb=sc.sets_b||[],need=m.best_of===5?3:2;
+  if(!sa.length&&!sb.length)return '<div class="lab-empty">The live read starts with the first game.</div>';
+  var wa=0,wb=0,ga=0,gb=0,played=0,n=Math.max(sa.length,sb.length);
+  for(var i=0;i<n;i++){var x=sa[i]||0,y=sb[i]||0;played+=x+y;if((x>=6&&x-y>=2)||x>=7)wa++;else if((y>=6&&y-x>=2)||y>=7)wb++;else{ga=x;gb=y;}}
+  var over=m.status==="finished"||wa>=need||wb>=need;
+  var pA=(m.prediction&&m.prediction.prob_a!=null)?m.prediction.prob_a:0.5,favA=pA>=0.5,fav=favA?A:B,pf=favA?pA:1-pA;
+  var lp=tennisLivePred(m),nowA=lp?lp.probA:pA,nowF=favA?nowA:1-nowA;
+  var st=function(cls,t){return '<span class="lab-st '+cls+'">'+t+'</span>';};
+  var reads=[];
+  var wst=over?((favA?wa>=need:wb>=need)?st("ok","Cashed"):st("bad","Lost")):(nowF>=0.5?(nowF>=pf-0.1?st("ok","Holding"):st("warn","Wobbling")):st("bad","Flipped"));
+  reads.push('<div class="lab-read"><div><small>Winner</small><b>'+esc2(fav)+' '+Math.round(pf*100)+'% pre-match</b><span>now '+Math.round(nowF*100)+'% from the score</span></div>'+wst+'</div>');
+  var ms=_labModelStraights(m);
+  if(ms&&ms.p>=0.45){var oppSets=ms.favA?wb:wa,favSets=ms.favA?wa:wb;
+    var sst=oppSets>0?st("bad","Busted"):(favSets>=need?st("ok","Cashed"):(favSets>0?st("ok","On track"):st("warn","Level")));
+    reads.push('<div class="lab-read"><div><small>Straight sets</small><b>'+esc2(ms.fav)+' in straights '+Math.round(ms.p*100)+'%</b><span>sets '+wa+'\u2013'+wb+' ('+esc2(A)+' first)</span></div>'+sst+'</div>');}
+  var tg=m.props&&m.props.total_games;
+  if(tg&&tg.line!=null&&tg.over!=null){var line=+tg.line,leanO=tg.over>=0.5;
+    var all=_labStats(d.a.matches.concat(d.b.matches)),gps=all.sets?(all.ga+all.gb)/all.sets:9.6;
+    var s=_tnsSolveSet(pA,need),pg=_tnsSolveGame(s),cs=_tnsSetFromGames(ga,gb,pg),memo={};
+    var inSet=over?0:Math.max(1,gps-(ga+gb));
+    var further=over?0:(cs*_labExpSets(s,wa+1,wb,need,memo)+(1-cs)*_labExpSets(s,wa,wb+1,need,memo));
+    var proj=over?played:played+inSet+further*gps;
+    var tst=played>line?(leanO?st("ok","Cashed"):st("bad","Lost")):(over?(leanO?st("bad","Lost"):st("ok","Cashed")):((proj>line)===leanO?st("ok","On pace"):st("warn","Behind")));
+    reads.push('<div class="lab-read"><div><small>Total games</small><b>'+(leanO?'Over':'Under')+' '+line+' ('+Math.round((leanO?tg.over:1-tg.over)*100)+'% pre-match)</b><span>'+played+' played'+(over?'':' \u00b7 on pace for about '+Math.round(proj))+'</span></div>'+tst+'</div>');}
+  return '<div class="lab-reads">'+reads.join("")+'</div><div class="lab-foot">The pace is a rough projection: games so far, plus this set\u2019s remaining games and the expected sets still to play at '+gps_txt(d)+' games a set (both players\u2019 recent average), weighted by the score.</div>';}
+function gps_txt(d){var all=_labStats(((d&&d.a&&d.a.matches)||[]).concat((d&&d.b&&d.b.matches)||[]));return all.sets?((all.ga+all.gb)/all.sets).toFixed(1):"9.6";}
+
 function preMatchFormHTML(m){
   let h='<div class="season-hdr">Pre-match form<br><span>Serve &amp; return stats take over once play begins</span></div>';
   let any=false;
@@ -6646,6 +6850,8 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.9", date:"2026-12-21", items:[
+    "Dec 24: tennis Match Lab. Every tennis match page has a Match Lab tab: the full head-to-head (every meeting since 2020 with the score, surface and round), both players\u2019 recent matches, and Sets and Games labs counted from them: straight-set and deciding-set rates, first-set conversion and comebacks, tiebreaks won, and how often each player\u2019s matches went over any total-games line or covered any game spread (drag the line; the market\u2019s is marked). While a match is on, Live shows whether the pre-match reads are holding. Free: the head-to-head record, the last 3 meetings and each player\u2019s last 5. Pro: everything else.",
+    "Dec 24: tennis form was six months old. The match archive behind player form, streaks, last 5, this season\u2019s record, head-to-heads and the fatigue gauge stops at Roland Garros 2026, so all of those were frozen in June (a player\u2019s 2026 record read 12-10 in December). Every ATP/WTA tour-level and Slam result since then now comes in from ESPN twice a day, and the H2H line and form strips on match pages, empty since the switch to the ESPN feed, are back. Serve and return stats still come from the archive (ESPN has no per-match serve stats), so they run through June.",
     "Dec 24: game cards are graded at the closing number. All day a card shows the pick at the line on the board right now, but once the game ended it was graded at the opener, so a pick you saw as Jacksonville State +6.5 lost at +2.5. Cards (and the Day ATS count) now grade at the last line shown before kickoff; hover \u201cat the close\u201d to see the opener result too. Official posted plays are unchanged: always graded at the number they were posted at. The model\u2019s season record keeps its opening-line grades.",
     "Dec 22: bowl opt-outs now move college football projections. ESPN\u2019s college injury feed is close to empty, so a team missing its starting QB or half its secondary for a bowl was priced as if everyone played. Confirmed opt-outs, transfer-portal exits, injuries and suspensions from the bowl trackers are now on each game\u2019s Injuries tab with a link to the report, and each player is weighted by his 2026 role: a starting QB moves the line about 5 points, a starting corner about half a point, a reserve close to nothing.",
     "College basketball: the model was running on last season\u2019s ratings. A June 2026 ratings file left on the server took priority over the current-season file, so every college projection this season was built on how teams finished LAST year. It held up early (54% ATS through Dec 13) and broke as this season\u2019s teams moved away from last year\u2019s: 95-118 ATS from Dec 14 to Dec 21. Fixed today: the model reads whichever ratings file is newest, and it is now on current-season ratings.",

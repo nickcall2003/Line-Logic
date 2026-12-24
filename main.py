@@ -1635,6 +1635,14 @@ except Exception as _pw_err:
     _pw = None
     print(f"[startup] price watch not loaded: {_pw_err}")
 
+# Tennis Match Lab (tennis_lab.py): head-to-head and both players' recent
+# matches from tennis_matches.json, which the Labs on the match page count from.
+try:
+    import tennis_lab as _tlab
+    app.include_router(_tlab.router)
+except Exception as _tlab_err:
+    print(f"[startup] tennis lab not loaded: {_tlab_err}")
+
 # Projection history (proj_history.py): every board build stores a snapshot
 # of a pregame game's model and market numbers when they move.
 try:
@@ -3900,6 +3908,17 @@ def match_detail(match_id: int):
                                  "a": sa or {}, "b": sb or {}}
             except Exception as e:
                 print(f"[detail] stats failed: {e}")
+
+        # The ESPN feed has no head-to-head or recent results of its own, so the
+        # match history (tennis_history / tennis_lab) fills them; without this
+        # the H2H line and both form strips were blank on every match.
+        if not h2h and not fa and not fb:
+            try:
+                import tennis_lab as _tl
+                _tour = 1 if (m.tier or "").upper() == "WTA" else (0 if (m.tier or "").upper() == "ATP" else None)
+                h2h, fa, fb, ra_list, rb_list = _tl.summary(m.player_a, m.player_b, _tour)
+            except Exception as e:
+                print(f"[detail] history h2h failed: {e}")
 
         # data-backed facts for the deeper writeup
         facts = {}

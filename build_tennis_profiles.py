@@ -186,7 +186,10 @@ def aggregate(rows):
         date = _i(row.get("tourney_date")) or 0
         yr = str(date)[:4] if date else "?"
         rnd = (row.get("round") or "").strip().upper()
-        mins = _i(row.get("minutes"))
+        # ESPN rows (tennis_history) carry no minutes: an estimate from games
+        # played keeps the fatigue gauge honest without inventing serve stats.
+        mins = _i(row.get("minutes")) or _i(row.get("minutes_est"))
+        has_stats = bool(_i(row.get("w_svpt")) or _i(row.get("l_svpt")))
 
         # pairwise head-to-head (one entry per match, keyed by the sorted pair)
         kw, kl = name_key(row.get("winner_name") or ""), name_key(row.get("loser_name") or "")
@@ -233,15 +236,17 @@ def aggregate(rows):
             if fs is not None:
                 P["first_sets"].append(1 if fs else 0)
             # serve counters (this player's own serve row)
+            # (only rows that have them: a scores-only row must not dilute the
+            # per-match averages by counting as a match with zero aces)
             pre = "w" if win else "l"
-            _add_serve(P["serve"], row, pre)
-            if surface:
-                _add_serve(P["serve_surf"].setdefault(surface, _blank_serve()), row, pre)
-            # return counters (the OPPONENT's serve row)
             opp_pre = "l" if win else "w"
-            _add_ret(P["ret"], row, opp_pre)
-            if surface:
-                _add_ret(P["ret_surf"].setdefault(surface, _blank_ret()), row, opp_pre)
+            if has_stats:
+                _add_serve(P["serve"], row, pre)
+                if surface:
+                    _add_serve(P["serve_surf"].setdefault(surface, _blank_serve()), row, pre)
+                _add_ret(P["ret"], row, opp_pre)
+                if surface:
+                    _add_ret(P["ret_surf"].setdefault(surface, _blank_ret()), row, opp_pre)
             if mins:
                 P["minutes"].append((date, mins))
 
@@ -306,8 +311,11 @@ def finalize_player(P: dict) -> dict:
     # Energy / freshness: recent match load in the 14 days up to the last match.
     # More minutes on court recently = more fatigue = lower energy. A quiet fortnight
     # reads fresh. Scaled so a heavy week (~3 long matches) lands mid-pack.
-    last = P["last_date"] or 0
-    load = sum(mm for (dd, mm) in P["minutes"] if last and _ddiff(last, dd) <= 14)
+    # Measured back from the build day, not from the player's last match: a
+    # player who last played in October is fresh in December, not "tired".
+    t = dt.date.today()
+    last = t.year * 10000 + t.month * 100 + t.day
+    load = sum(mm for (dd, mm) in P["minutes"] if dd <= last and _ddiff(last, dd) <= 14)
     energy = max(20, min(100, round(100 - load / 9.0)))
 
     by_surface = {}
@@ -402,6 +410,23 @@ def _fetch(tour: str, stem: str, yr: int):
     return []
 
 
+def _extra_rows(tour):
+    """ESPN-sourced rows from tennis_matches.json for one tour, in Sackmann's
+    column names. Empty when EXTRA_ROWS_FILE isn't set or can't be read."""
+    path = os.environ.get("EXTRA_ROWS_FILE")
+    if not path:
+        return []
+    try:
+        import tennis_history as H
+        with open(path) as f:
+            data = json.load(f)
+        code = 0 if tour == "atp" else 1
+        return [H.as_sackmann(r) for r in H.expand(data) if r["src"] == 1 and r["tour"] == code]
+    except Exception as e:
+        print(f"[profiles] extra rows unreadable ({e}); building from the archive alone")
+        return []
+
+
 def build(years_recent=4, out_path="tennis_profiles.json", tours=("atp", "wta")):
     this_year = dt.date.today().year
     years = range(this_year - years_recent + 1, this_year + 1)
@@ -412,6 +437,13 @@ def build(years_recent=4, out_path="tennis_profiles.json", tours=("atp", "wta"))
         for stem in _FILE_STEMS.get(tour, [f"{tour}_matches"]):
             for yr in years:
                 rows.extend(_fetch(tour, stem, yr))
+        # Everything after the archive's last tournament, from ESPN (see
+        # tennis_history.py): without it form, streaks, this season's record and
+        # the head-to-heads all stop in June.
+        extra = _extra_rows(tour)
+        if extra:
+            print(f"[profiles] {tour}: +{len(extra)} matches from {os.environ.get('EXTRA_ROWS_FILE')}")
+            rows.extend(extra)
         players, tourneys, h2h = aggregate(rows)
         fin = {k: finalize_player(P) for k, P in players.items() if (P["wins"] + P["losses"]) >= 3}
         # keep only head-to-heads where both players survived the min-match filter

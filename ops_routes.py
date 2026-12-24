@@ -88,27 +88,38 @@ def _check_sgo():
 def _check_model_files():
     """The failures that don't crash anything but quietly degrade every pick."""
     out = []
+    # The tennis engine lives in main (main._MODEL_STATUS records what loaded at
+    # boot). This used to look for an engine on the predictions module, found
+    # none, and reported "ranking-only" while 23k surface-Elo ratings were live.
     try:
-        import predictions  # noqa
-        eng = None
-        for attr in ("ENGINE", "engine", "_engine"):
-            eng = getattr(predictions, attr, None)
-            if eng is not None:
-                break
-        n = None
-        for attr in ("ratings", "_ratings"):
-            r = getattr(eng, attr, None) if eng is not None else None
-            if isinstance(r, dict):
-                n = len(r)
-                break
+        import sys
+        st = (getattr(sys.modules.get("main"), "_MODEL_STATUS", None)
+              or getattr(sys.modules.get("__main__"), "_MODEL_STATUS", None) or {})
+        n = int(st.get("ratings_loaded") or 0)
         if n:
-            out.append(_ok("tennis_ratings", f"{n:,} precomputed player ratings loaded"))
-        else:
+            out.append(_ok("tennis_ratings", f"{n:,} surface-Elo player ratings loaded"))
+        elif st:
             out.append(_warn("tennis_ratings",
-                             "no precomputed ratings — tennis is running "
+                             "no precomputed ratings: tennis is running "
                              "ranking-only (rebuild + commit ratings.json)"))
+        else:
+            out.append(_ok("tennis_ratings", "tennis engine not started in this process"))
     except Exception as e:
         out.append(_warn("tennis_ratings", f"not inspectable: {e}"))
+    # Match history behind the Match Lab, form and head-to-heads
+    try:
+        import tennis_lab
+        md = tennis_lab.meta()
+        if not md.get("available"):
+            out.append(_warn("tennis_history", "tennis_matches.json missing: Lab, form and H2H are empty"))
+        else:
+            import datetime as _dt
+            thr = md.get("through") or ""
+            age = (_dt.date.today() - _dt.date.fromisoformat(thr[:10])).days if thr else 999
+            msg = f"{md.get('matches', 0):,} matches through {thr}"
+            out.append(_ok("tennis_history", msg) if age <= 3 else _warn("tennis_history", msg + f" ({age} days old)"))
+    except Exception as e:
+        out.append(_warn("tennis_history", f"not inspectable: {e}"))
 
     try:
         import cfbd_usage as CU
