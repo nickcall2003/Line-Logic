@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-23T19:48:17.707197Z",
+ "updated": "2026-12-24T19:48:57.433722Z",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -3305,6 +3305,33 @@
    "pos": "S",
    "type": "injury",
    "source": "https://sports.yahoo.com/articles/kobe-black-miss-rest-season-185222201.html"
+  },
+  {
+   "team": "Tulane",
+   "team_id": "2655",
+   "abbr": "TULN",
+   "player": "Anthony Brown-Stephens",
+   "pos": "WR",
+   "type": "other",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Jontez Williams",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Blake Hebert",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.si.com/college/notredame/football/notre-dame-healthy-updated-depth-chart-iowa"
   }
  ]
 }
