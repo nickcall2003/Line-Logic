@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db import Base
@@ -825,3 +825,77 @@ class TennisLine(Base):
 
     __table_args__ = (UniqueConstraint("ref", "market", name="uq_tennis_line"),)
 
+
+
+# ---------------------------------------------------------------- table tennis
+class TTPlayer(Base):
+    """Table tennis player (tt_feed.py). id is the feed's own player id."""
+    __tablename__ = "tt_players"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(80), index=True)
+
+
+class TTMatch(Base):
+    """One table tennis match. sc is every set from A's side: "11-7 9-11 11-5".
+    ml_* are decimal prices, hcp is A's points handicap, tot the total points
+    line, all last seen before the first point."""
+    __tablename__ = "tt_matches"
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=False)
+    ts: Mapped[int] = mapped_column(Integer, index=True)          # start, epoch seconds
+    lg: Mapped[int] = mapped_column(Integer)
+    a: Mapped[int] = mapped_column(Integer)
+    b: Mapped[int] = mapped_column(Integer)
+    st: Mapped[int] = mapped_column(Integer, default=0)           # 0 scheduled, 3 finished, 4+ off/retired
+    sa: Mapped[int] = mapped_column(Integer, default=0)
+    sb: Mapped[int] = mapped_column(Integer, default=0)
+    sc: Mapped[str] = mapped_column(String(80), default="")
+    tries: Mapped[int] = mapped_column(Integer, default=0)        # detail lookups for missing set scores
+    ml_a: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ml_b: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hcp: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tot: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tot_o: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tot_u: Mapped[float | None] = mapped_column(Float, nullable=True)
+    odds_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    __table_args__ = (Index("ix_tt_a_ts", "a", "ts"), Index("ix_tt_b_ts", "b", "ts"),
+                      Index("ix_tt_lg_ts", "lg", "ts"))
+
+
+class TTState(Base):
+    """Where the history download is up to (tt_feed.py)."""
+    __tablename__ = "tt_state"
+
+    k: Mapped[str] = mapped_column(String(40), primary_key=True)
+    v: Mapped[str] = mapped_column(String(200))
+
+
+class TTRead(Base):
+    """Private model test for table tennis (tt_model.py): what the model said
+    before the match against the line at the time. Never shown publicly and
+    never part of the posted-plays record."""
+    __tablename__ = "tt_reads"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    ts: Mapped[int] = mapped_column(Integer, index=True)
+    lg: Mapped[int] = mapped_column(Integer)
+    made_at: Mapped[int] = mapped_column(Integer)
+    n_a: Mapped[int] = mapped_column(Integer)
+    n_b: Mapped[int] = mapped_column(Integer)
+    p_a: Mapped[float] = mapped_column(Float)                     # model P(A wins)
+    mkt_a: Mapped[float | None] = mapped_column(Float, nullable=True)   # no-vig market P(A wins)
+    exp_tot: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tot: Mapped[float | None] = mapped_column(Float, nullable=True)
+    p_over: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ml_side: Mapped[str | None] = mapped_column(String(2), nullable=True)     # a | b when the edge clears the bar
+    ml_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tot_side: Mapped[str | None] = mapped_column(String(6), nullable=True)    # over | under
+    tot_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    win_a: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pts: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    ml_u: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tot_u: Mapped[float | None] = mapped_column(Float, nullable=True)
+    graded: Mapped[int] = mapped_column(Integer, default=0)

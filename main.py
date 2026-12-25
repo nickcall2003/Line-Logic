@@ -1464,6 +1464,8 @@ async def lifespan(app: FastAPI):
         _thr_dvp.Thread(target=_backfill_ats_close, daemon=True).start()
         if _ph is not None:
             _ph.start()
+        if _ttf is not None:
+            _ttf.start()
         if not _regrade_state().get("done"):
             _thr_dvp.Thread(target=_regrade_props_job, daemon=True).start()
         else:
@@ -1642,6 +1644,15 @@ try:
     app.include_router(_tlab.router)
 except Exception as _tlab_err:
     print(f"[startup] tennis lab not loaded: {_tlab_err}")
+
+# Table tennis (tt_feed.py, tt_lab.py, ll-tt.js): off until BETSAPI_TOKEN is set.
+try:
+    import tt_feed as _ttf
+    import tt_lab as _ttl
+    app.include_router(_ttl.router)
+except Exception as _tt_err:
+    _ttf = None
+    print(f"[startup] table tennis not loaded: {_tt_err}")
 
 # Projection history (proj_history.py): every board build stores a snapshot
 # of a pregame game's model and market numbers when they move.

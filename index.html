@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=103">
+<link rel="stylesheet" href="/app.css?v=104">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -568,6 +568,7 @@ font-family:var(--body);color:var(--fg)}
           <div class="menu-item" data-sport="ncaab">&#127936; NCAA Basketball</div>
           <div class="menu-item" data-sport="soccer">&#9917; Soccer</div>
           <div class="menu-item" data-sport="tennis">&#127934; Tennis</div>
+          <div class="menu-item" data-view="tt" id="tt-nav" style="display:none">&#127955; Table Tennis</div>
           <div class="menu-item" data-sport="ufc">&#129354; UFC</div>
           <div class="menu-item" data-sport="ncaabb">&#9918; NCAA Baseball</div>
           <div class="menu-item" data-sport="wncaab">&#127936; Women's CBB</div>
@@ -1598,6 +1599,7 @@ function _trap(){try{history.pushState({_t:1},"");}catch(e){}}
 function goBack(){try{history.back();}catch(e){if(detailId)closeDetail();else openHome();}}
 window.addEventListener("popstate",function(){
   if(detailId){closeDetail();_trap();return;}
+  if(typeof ttBack==="function"&&ttBack()){_trap();return;}
   if(view!=="home"){openHome();_trap();return;}
 });
 _trap();
@@ -1748,6 +1750,7 @@ function selectMenu(el){
   else if(el.dataset.view==="writeups"){openWriteups();}
   else if(el.dataset.view==="ladder"){openLadder();}
   else if(el.dataset.view==="stocks"){if(typeof openStocks==="function")openStocks();}
+  else if(el.dataset.view==="tt"){if(typeof openTT==="function")openTT();}
   else if(el.dataset.view==="calibration"){openCalibration();}
   else if(el.dataset.view==="transparency"){openTransparency();}
   else if(el.dataset.view==="verify"){openVerify();}
@@ -7365,7 +7368,7 @@ async function renderNews(){
 function newsTab(label,sp){return '<button class="pill'+(newsSport===sp?" active":"")+'" onclick="newsSport=\''+sp+'\';renderNews();">'+label+'</button>';}
 
 function _clearViewHash(){try{var h=location.hash,q=location.search;if(/[?&]group=/.test(q))q="";
-  if(h==="#tracker"||h==="#verify"||h==="#record"||h==="#results"||q!==location.search)history.replaceState(null,"",location.pathname+q);}catch(e){}}
+  if(h==="#tracker"||h==="#verify"||h==="#record"||h==="#results"||/^#tt(-\d+)?$/.test(h)||q!==location.search)history.replaceState(null,"",location.pathname+q);}catch(e){}}
 function openHome(){view="home";if(detailId)closeDetail();_clearViewHash();
   document.getElementById("main").style.display="none";
   document.getElementById("detail").style.display="none";
@@ -8993,6 +8996,7 @@ function llRefreshView(){try{
   else if(view==="pro")renderPro();
   else if(view==="parlays"&&typeof renderParlays==="function")renderParlays();
   else if(view==="writeup"){var m=/^#w-([a-z]+)-(.+)$/.exec(location.hash||"");if(m)openWriteup(m[1],m[2]);else openWriteups();}
+  else if(view==="tt"&&typeof ttRefresh==="function")ttRefresh();
   else if(view==="sport"&&typeof silentReload==="function")silentReload();
   if(typeof loadHotPick==="function")loadHotPick();
 }catch(e){}}
@@ -9221,6 +9225,7 @@ window.addEventListener("hashchange",()=>{if(!location.hash&&detailId)closeDetai
     else if(/^#game-[a-z]+-[0-9A-Za-z_]+(-[a-z]+)?$/.test(h)){var _gp=h.slice(6).split("-");window._wuWantTab=_gp[2]||null;sport="";setSport(_gp[0]);openGameFromPlay(_gp[0],_gp[1]);}
     else if(/^#g\d+$/.test(h)){sport="";setSport("mlb");openMLBDetail(h.slice(2));}
     else if(h==="#tracker"){openBets();}
+    else if(/^#tt(-\d+)?$/.test(h)){_llWhenFn("openTT",function(){openTT(h.length>4?h.slice(4):null);},openHome);}   // ll-tt.js loads after this runs
     else if(h.indexOf("#t")===0){openHome();}
     else if(h==="#plays"){openPlays();}
     else if(h==="#watch"){openWatch();}
@@ -9536,6 +9541,7 @@ function _llHit(path){try{if(navigator.webdriver)return;var b=JSON.stringify({p:
 </script>
 <script src="/ll-enhance.js?v=39"></script>
 <script src="/ll-stocks.js?v=2"></script>
+<script src="/ll-tt.js?v=1"></script>
 
 <script id="tdeep-js">
 var _deepCache={};

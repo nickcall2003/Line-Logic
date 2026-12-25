@@ -120,6 +120,12 @@ def _check_model_files():
             out.append(_ok("tennis_history", msg) if age <= 3 else _warn("tennis_history", msg + f" ({age} days old)"))
     except Exception as e:
         out.append(_warn("tennis_history", f"not inspectable: {e}"))
+    try:
+        import tt_lab
+        lv, msg = tt_lab.health()
+        out.append(_ok("table_tennis", msg) if lv == "ok" else _warn("table_tennis", msg))
+    except Exception as e:
+        out.append(_warn("table_tennis", f"not inspectable: {e}"))
 
     try:
         import cfbd_usage as CU
