@@ -56,8 +56,8 @@
   function lgShort(id){var n=(S.b&&S.b.leagues||{})[String(id)]||"";return n.replace(" Series","");}
   function setCells(sc,cur,side){return sets(sc).map(function(s){var w=s[side]>s[1-side];return '<i class="'+(w?"w":"")+'">'+s[side]+'</i>';}).join("")+(cur?'<i class="c">'+cur[side]+'</i>':"");}
   function pickStrip(m){var k=m.k,g=m.g;if(!k)return "";var N=short2(m.a,m.b);
-    var c=function(p,t,h){return '<i class="tt-c c'+lvl(p/100)+'">'+E(t)+' <b>'+p+'%</b>'+(g&&h!==undefined?tick(h):"")+'</i>';};
-    return '<span class="tt-k">'+c(k.w[1],N[k.w[0]],g?g.w:undefined)+(k.t?c(k.t[2],(k.t[0]==="o"?"Over ":"Under ")+k.t[1],g?g.t:undefined):"")+(k.s?c(k.s[2],N[k.s[0]]+" "+sg(k.s[1]),g?g.s:undefined):"")+'</span>';}
+    var v=k.v||[],c=function(p,t,h,x){return '<i class="tt-c c'+lvl(p/100)+'">'+(v.indexOf(x)>=0?'<u title="Worth it at the posted price">\u2605</u> ':"")+E(t)+' <b>'+p+'%</b>'+(g&&h!==undefined?tick(h):"")+'</i>';};
+    return '<span class="tt-k">'+c(k.w[1],N[k.w[0]],g?g.w:undefined,"w")+(k.t?c(k.t[2],(k.t[0]==="o"?"Over ":"Under ")+k.t[1],g?g.t:undefined,"t"):"")+(k.s?c(k.s[2],N[k.s[0]]+" "+sg(k.s[1]),g?g.s:undefined,"s"):"")+'</span>';}
   function rowHTML(m,kind){
     var h=m.h||[0,0],n=h[0]+h[1],st=m.live||m.fin,wA=st&&st.sa>st.sb,wB=st&&st.sb>st.sa;
     var ln=m.line||{},bits=[];
@@ -166,13 +166,16 @@
     if(!s)return '<div class="lab-empty">'+(d.why==="load"?"The model is warming up. Check back in a minute or two.":(d.why==="new"?"No prediction yet. The model needs 20 past matches from each player, and "+E(d.seen[0]<20?d.a:d.b)+" has "+Math.min.apply(null,d.seen)+".":"No prediction was locked in before this one started."))+'</div>';
     var k=s.k,h=s.hit||{},w=k.win,cb=_confBits(w.p,null);
     var bd=function(n){var b=s.band&&s.band[n];return b?'<div class="tt-band">Picks this strong hit <b>'+b[2]+'%</b> of the time in testing <small>('+Number(b[3]).toLocaleString()+' matches)</small></div>':"";};
-    var need=function(p){return p?'At '+am(p)+' you need '+(100/p).toFixed(1)+'% to break even.':"";};
+    // the price test: our chance against the break-even at the posted price
+    var need=function(n){var x=k[n],v=s.v&&s.v[n];if(!x.pr)return "";var be=(100/x.pr).toFixed(1),us=(100*x.p).toFixed(1),t='you need '+be+'% to break even and we have it at '+us+'%.';
+      if(s.locked_in||!v)return 'Price was '+am(x.pr)+', which needs '+be+'% to break even.';
+      return v==="yes"?'<b class="tt-v on">\u2605 Worth it at '+am(x.pr)+':</b> '+t:(v==="thin"?'<b class="tt-v">Small edge at '+am(x.pr)+', not proven yet:</b> '+t:(v==="fair"?'<b class="tt-v">About a fair price at '+am(x.pr)+':</b> '+t:'<b class="tt-v off">Pass at '+am(x.pr)+':</b> '+t));};
     var o='<div class="pr-card tt-w"><div class="pr-top"><div><div class="pr-k">Predicted winner</div><div class="pr-win">'+E(F2[w.s])+(h.win!==undefined?" "+tick(h.win):"")+'</div></div><div class="pr-wp"><div class="pr-wpn">'+Math.round(100*w.p)+'%</div><div class="pr-k">win prob</div></div></div>'+
-      '<div class="pr-conf"><span class="pr-k">Confidence</span>'+meter(w.p)+'</div>'+(w.pr?'<div class="tt-need">'+need(w.pr)+'</div>':"")+bd("win")+'</div>';
+      '<div class="pr-conf"><span class="pr-k">Confidence</span>'+meter(w.p)+'</div>'+(w.pr?'<div class="tt-need">'+need("win")+'</div>':"")+bd("win")+'</div>';
     if(d.locked)return o+gate("Total and spread picks","Over or under, the sets spread and the exact score chances for "+N[0]+" and "+N[1]+", each with its own confidence meter.");
     var card=function(t,p,x,n,sub){return '<div class="tt-pick"><div class="tt-pt"><div><div class="pr-k">'+t+'</div><div class="tt-pv">'+p+(h[n]!==undefined?" "+tick(h[n]):"")+'</div></div><div class="tt-pp">'+Math.round(100*x.p)+'%</div></div><div class="pr-conf"><span class="pr-k">Confidence</span>'+meter(x.p)+'</div><div class="tt-need">'+sub+'</div>'+bd(n)+'</div>';};
-    o+=card("Total points",(k.tot.s==="o"?"Over ":"Under ")+k.tot.l,k.tot,"tot","Model expects about "+Math.round(s.tot)+" points. "+(k.tot.bk?need(k.tot.pr):"No line posted yet, so this uses "+k.tot.l+"."));
-    o+=card("Spread (sets)",E(N[k.spr.s])+" "+sg(k.spr.l),k.spr,"spr",(k.spr.l<0?E(N[k.spr.s])+" has to win by "+(k.spr.l<-2?"3 sets":"2 or more sets")+". ":E(N[k.spr.s])+" covers by winning or by losing "+(k.spr.l>2?"by 2 sets or fewer":"3-2")+". ")+(k.spr.bk?need(k.spr.pr):"No line posted yet."));
+    o+=card("Total points",(k.tot.s==="o"?"Over ":"Under ")+k.tot.l,k.tot,"tot","Model expects about "+Math.round(s.tot)+" points. "+(k.tot.bk?need("tot"):"No line posted yet, so this uses "+k.tot.l+"."));
+    o+=card("Spread (sets)",E(N[k.spr.s])+" "+sg(k.spr.l),k.spr,"spr",(k.spr.l<0?E(N[k.spr.s])+" has to win by "+(k.spr.l<-2?"3 sets":"2 or more sets")+". ":E(N[k.spr.s])+" covers by winning or by losing "+(k.spr.l>2?"by 2 sets or fewer":"3-2")+". ")+(k.spr.bk?need("spr"):"No line posted yet."));
     var ex=s.ex,nm=[["3-0",0],["3-1",1],["3-2",2]],mx=Math.max.apply(null,ex);
     o+='<div class="tt-sub">Exact score chances</div><div class="tt-ex">'+[0,1].map(function(i){return '<div><b>'+E(N[i])+'</b>'+nm.map(function(x){var v=ex[i*3+x[1]];return '<div class="tt-er'+(v===mx?" top":"")+'"><span>'+x[0]+'</span><i><u style="width:'+Math.round(100*v/mx)+'%"></u></i><em>'+Math.round(100*v)+'%</em></div>';}).join("")+'</div>';}).join("")+'</div>';
     var fv=Math.round(100*s.s45),sw=Math.round(100*(1-s.s35));

@@ -3527,6 +3527,8 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .tt-pv{font-size:18px;font-weight:700;margin-top:3px;overflow-wrap:anywhere}
 .tt-pp{font-family:"Space Mono",monospace;font-size:22px;font-weight:700;color:var(--clay-bright);line-height:1}
 .tt-need,.tt-band{font-size:12.5px;line-height:1.45;color:var(--muted);margin-top:5px}
+.tt-v{color:var(--ink)}.tt-v.on{color:#54c98a}.tt-v.off{color:#e0a23c}
+.tt-c u{text-decoration:none;color:#f2c46a}
 .tt-band b{color:var(--ink)}.tt-band small{font-size:11.5px;color:var(--muted-2)}
 .tt-ex{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .tt-ex>div>b{display:block;font-size:13px;margin-bottom:6px;overflow-wrap:anywhere}

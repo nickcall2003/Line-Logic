@@ -31,7 +31,7 @@ PTS_LINES = [x + 0.5 for x in range(0, 16)]
 
 _lock = threading.Lock()
 _S = {"at": 0.0, "P": {}, "H": {}, "L": {}, "W": None, "W0": None, "seen": set(), "last": 0, "count": 0, "check": None,
-      "hold": None, "building": False, "error": None}
+      "hold": None, "bl": None, "error": None}
 
 
 # ------------------------------------------------------------- running numbers
@@ -299,7 +299,7 @@ def _near(d, line):
     return min(ks, key=lambda k: abs(k - line))
 
 
-def predict(a, b, lg, ts=None, W=None):
+def predict(a, b, lg, ts=None, ml=None):
     """Everything we say about one match, or None when a player is too new."""
     if not ready():
         return None
@@ -308,11 +308,15 @@ def predict(a, b, lg, ts=None, W=None):
         return None
     flip = a > b
     F = np.array([_feat(pa, pb, _S["H"].get((b, a) if flip else (a, b)), _league(_S["L"], lg)[1], int(ts or time.time()), flip)], dtype=float)
-    return _say(F, W or _S["W"], pa[0], pb[0])
-
-
-def _say(F, W, na=0, nb=0):
+    W = _S["W"]
     z = _Xw(F) @ W["win"]
+    bl = _S.get("bl")
+    if ml and ml[0] and ml[1] and bl:                  # the price sharpens how strong each side is
+        z = np.array([_logit(_mix(bl["win"], _mk(*ml), float(_sig(z[0]))))])
+    return _say(F, W, z, pa[0], pb[0])
+
+
+def _say(F, W, z, na=0, nb=0):
     Xt = _Xt(F, z)
     Ma, Mb = _Xm(F, z), _Xm(F, -z)
     p5 = float(_pr(Xt, W["sets"][4.5])[0])
@@ -377,64 +381,115 @@ def _check():
            "len": {str(k): round(float((Y[:, 2] == k).mean()), 3) for k in (3, 4, 5)},
            "weights": [round(float(x), 3) for x in W["win"]]}
     try:
-        out["line"] = _vs_line(h, W, p, Xt)
+        out["line"] = _vs_line()
     except Exception as e:
         out["line"] = {"error": f"{type(e).__name__}: {e}"[:160]}
     return out
 
 
-def _vs_line(h, W, p, Xt):
+# ------------------------------------------------- the book's price, folded in
+# On winners the closing price beats this model on its own; on totals each knows
+# something the other doesn't. So when a match has a line, the number we show is
+# both together, weighted by how each has done on past lines.
+def _lined():
+    """Held-out matches that have a stored closing line, oldest first."""
     from db import SessionLocal
     from models import TTMatch as M
+    h = _S["hold"]
     where = {int(i): k for k, i in enumerate(h["id"])}
-    ml, to, hc = [], [], []
+    rows = []
     with SessionLocal() as db:
         for m in db.query(M.id, M.ml_a, M.ml_b, M.tot, M.tot_o, M.tot_u, M.hcp, M.hcp_a, M.hcp_b).filter(
-                M.ts >= int(h["ts"][0]), M.st == 3, M.sc != "", M.odds_at.isnot(None)).yield_per(4000):
+                M.ts >= int(h["ts"][0]), M.st == 3, M.sc != "", M.odds_at.isnot(None), M.ml_a.isnot(None)).yield_per(4000):
             k = where.get(m.id)
-            if k is None:
-                continue
-            if m.ml_a and m.ml_b:
-                ml.append((k, m.ml_a, m.ml_b))
-            if m.tot and m.tot_o and m.tot_u and m.tot % 1 == 0.5 and TOT_LINES[0] <= m.tot <= TOT_LINES[-1]:
-                to.append((k, m.tot, m.tot_o, m.tot_u))
-            if m.hcp is not None and m.hcp_a and m.hcp_b:
-                hc.append((k, m.hcp, m.hcp_a, m.hcp_b))
-    out = {"winner": len(ml), "total": len(to), "spread": len(hc)}
-    Y = h["Y"]
-    if len(ml) > 50:
-        A = np.array(ml)
-        k, oa, ob = A[:, 0].astype(int), A[:, 1], A[:, 2]
-        mk, y, pp = (1 / oa) / (1 / oa + 1 / ob), Y[k, 0], p[k]
-        X = np.column_stack([_logit(mk), _logit(pp)])
-        w = _fit(X, y)
-        out["ml"] = {"model": _score(pp, y), "book": _score(mk, y), "blend_weights_book_model": [round(float(v), 2) for v in w],
-                     "hold_pct": round(100 * float((1 / oa + 1 / ob - 1).mean()), 1),
-                     "roi": _roi(np.concatenate([pp, 1 - pp]), np.concatenate([oa, ob]), np.concatenate([y, 1 - y]))}
-    if len(to) > 50:
-        A = np.array(to)
-        k, L, oo, ou = A[:, 0].astype(int), A[:, 1], A[:, 2], A[:, 3]
-        P = np.column_stack([_pr(Xt[k], W["tot"][x]) for x in TOT_LINES])
-        pp = P[np.arange(len(k)), (L - TOT_LINES[0]).astype(int)]
-        y, mk = (Y[k, 1] > L).astype(float), (1 / oo) / (1 / oo + 1 / ou)
-        w = _fit(np.column_stack([np.ones(len(k)), _logit(mk), _logit(pp)]), y)
-        out["tot"] = {"model": _score(pp, y), "book": _score(mk, y), "blend_weights_1_book_model": [round(float(v), 2) for v in w],
-                      "avg_line": round(float(L.mean()), 2), "avg_actual": round(float(Y[k, 1].mean()), 2), "over_rate": round(float(y.mean()), 3),
-                      "book_miss": round(float(np.abs(L - Y[k, 1]).mean()), 2), "model_miss": round(float(np.abs(Xt[k] @ W["avg"] - Y[k, 1]).mean()), 2),
-                      "roi": _roi(np.concatenate([pp, 1 - pp]), np.concatenate([oo, ou]), np.concatenate([y, 1 - y]))}
-    if len(hc) > 50:
-        A = np.array(hc)
-        k, L, oa, ob = A[:, 0].astype(int), A[:, 1], A[:, 2], A[:, 3]
-        mk = (1 / oa) / (1 / oa + 1 / ob)
-        vals, cnt = np.unique(L, return_counts=True)
-        out["hcp"] = {"values": {str(v): int(c) for v, c in zip(vals, cnt)}, "book_a_covers": round(float(mk.mean()), 3),
-                      "if_sets": round(float((Y[k, 3] + L > 0).mean()), 3), "if_points": round(float((Y[k, 4] + L > 0).mean()), 3),
-                      "brier_if_sets": round(float(((mk - (Y[k, 3] + L > 0)) ** 2).mean()), 4),
-                      "brier_if_points": round(float(((mk - (Y[k, 4] + L > 0)) ** 2).mean()), 4),
-                      "plus15_price_book": round(float(mk[L == 1.5].mean()), 3) if (L == 1.5).any() else None,
-                      "plus15_if_sets": round(float((Y[k, 3] + L > 0)[L == 1.5].mean()), 3) if (L == 1.5).any() else None,
-                      "plus15_if_points": round(float((Y[k, 4] + L > 0)[L == 1.5].mean()), 3) if (L == 1.5).any() else None}
+            if k is not None and m.ml_b:
+                t = m.tot if m.tot and m.tot_o and m.tot_u and m.tot % 1 == 0.5 and TOT_LINES[0] <= m.tot <= TOT_LINES[-1] else None
+                c = m.hcp if m.hcp in (-2.5, -1.5, 1.5, 2.5) and m.hcp_a and m.hcp_b else None
+                rows.append((k, m.ml_a, m.ml_b, t or np.nan, m.tot_o or np.nan, m.tot_u or np.nan,
+                             c if c is not None else np.nan, m.hcp_a or np.nan, m.hcp_b or np.nan))
+    rows.sort()
+    return np.array(rows, dtype=float).reshape(-1, 9)
+
+
+def _mk(a, b):
+    return (1 / a) / (1 / a + 1 / b)
+
+
+def _bfit(cols, y):
+    """Weights for [constant?, book, model]; a side that only hurts is dropped."""
+    X = np.column_stack(cols)
+    w = _fit(X, y, ridge=8.0)
+    if w[-1] < 0:
+        w = np.append(_fit(X[:, :-1], y, ridge=8.0), 0.0)
+    return w
+
+
+def _apply(D, W, bl, upto=None):
+    """{market: (P(A / over / A covers), price for, price against, result, rows)}.
+    With bl None it fits the weights instead, on the rows given."""
+    h = _S["hold"]
+    fit = bl is None
+    bl = {} if fit else bl
+    F, Y = h["F"], h["Y"]
+    k = D[:, 0].astype(int)
+    lm = _Xw(F[k]) @ W["win"]
+    X, y = [_logit(_mk(D[:, 1], D[:, 2])), lm], Y[k, 0]
+    if fit:
+        bl["win"] = _bfit(X, y)
+    z = np.column_stack(X) @ bl["win"]
+    out = {"win": (1 / (1 + np.exp(-z)), D[:, 1], D[:, 2], y, np.arange(len(k)))}
+    t = np.where(~np.isnan(D[:, 3]))[0]
+    if len(t):
+        P = np.column_stack([_pr(_Xt(F[k[t]], z[t]), W["tot"][L]) for L in TOT_LINES])
+        pp = P[np.arange(len(t)), (D[t, 3] - TOT_LINES[0]).astype(int)]
+        X, y = [np.ones(len(t)), _logit(_mk(D[t, 4], D[t, 5])), _logit(pp)], (Y[k[t], 1] > D[t, 3]).astype(float)
+        if fit:
+            bl["tot"] = _bfit(X, y)
+        out["tot"] = (1 / (1 + np.exp(-(np.column_stack(X) @ bl["tot"]))), D[t, 4], D[t, 5], y, t)
+    c = np.where(~np.isnan(D[:, 6]))[0]
+    if len(c):
+        A, B = _Xm(F[k[c]], z[c]), _Xm(F[k[c]], -z[c])
+        q = {-1.5: _pr(A, W["sm"][1.5]), -2.5: _pr(A, W["sm"][2.5]), 1.5: 1 - _pr(B, W["sm"][1.5]), 2.5: 1 - _pr(B, W["sm"][2.5])}
+        pp = np.select([D[c, 6] == v for v in q], list(q.values()))
+        X, y = [_logit(_mk(D[c, 7], D[c, 8])), _logit(pp)], (Y[k[c], 3] + D[c, 6] > 0).astype(float)
+        if fit:
+            bl["spr"] = _bfit(X, y)
+        out["spr"] = (1 / (1 + np.exp(-(np.column_stack(X) @ bl["spr"]))), D[c, 7], D[c, 8], y, c)
+    return bl if fit else out
+
+
+def _vs_line():
+    """Fit the blend on the older 60% of lined matches, score it on the rest,
+    then refit on everything for live use."""
+    D = _lined()
+    n = len(D)
+    out = {"n": n}
+    if n < 500:
+        return out
+    W, cut = _S["W0"], int(n * 0.6)
+    bl0 = _apply(D[:cut], W, None)
+    test = _apply(D[cut:], W, bl0)
+    solo = _apply(D[cut:], W, {"win": np.array([0.0, 1.0]), "tot": np.array([0.0, 0.0, 1.0]), "spr": np.array([0.0, 1.0])})
+    book = _apply(D[cut:], W, {"win": np.array([1.0, 0.0]), "tot": np.array([0.0, 1.0, 0.0]), "spr": np.array([1.0, 0.0])})
+    for kind, (p, oa, ob, y, _) in test.items():
+        P, O, R = np.concatenate([p, 1 - p]), np.concatenate([oa, ob]), np.concatenate([y, 1 - y])
+        ps = solo[kind][0]
+        out[kind] = {"ours": _score(p, y), "book_only": _score(book[kind][0], y)["log_loss"], "model_only": _score(ps, y)["log_loss"],
+                     "roi": _roi(P, O, R), "roi_model_only": _roi(np.concatenate([ps, 1 - ps]), O, R),
+                     "roi_every_pick": _roi(np.maximum(p, 1 - p), np.where(p >= 0.5, oa, ob), np.where(p >= 0.5, y, 1 - y), evs=(-1.0,))}
+    bl = _apply(D, W, None)
+    _S["bl"] = {k: [float(v) for v in w] for k, w in bl.items()}
+    out["weights"] = {k: [round(v, 2) for v in w] for k, w in _S["bl"].items()}
+    out["weights_older"] = {k: [round(float(v), 2) for v in w] for k, w in bl0.items()}
     return out
+
+
+def _mix(w, *ps):
+    """Blend chances with fitted weights; the first weight is a constant when
+    there is one more weight than there are chances."""
+    x = [0.0 if p is None else math.log(min(0.999, max(0.001, p)) / (1 - min(0.999, max(0.001, p)))) for p in ps]
+    c, w = (w[0], w[1:]) if len(w) > len(ps) else (0.0, w)
+    return _sig(c + sum(a * b for a, b in zip(w, x)))
 
 
 # ---------------------------------------------------------------------- picks
@@ -455,24 +510,55 @@ def _cover_p(say, h):
 
 
 def picks(m, say):
-    """One side per market with its chance, at the book's line when there is one."""
-    s = 0 if say["p"] >= 0.5 else 1
-    out = {"win": {"s": s, "p": round(max(say["p"], 1 - say["p"]), 3), "pr": m.ml_b if s else m.ml_a}}
+    """One side per market with its chance, at the book's line when there is one.
+    ev is what a one-unit bet at the posted price is worth on our number."""
+    bl = _S.get("bl") or {}
+
+    def side(p, yes, no, line=None, bk=True, pa=None, pb=None):
+        o = p >= 0.5
+        q, pr = max(p, 1 - p), (pa if o else pb) if bk else None
+        d = {"s": yes if o else no, "p": round(q, 3), "pr": pr}
+        if line is not None:
+            d.update(l=line, bk=bk)
+        if pr and bl:
+            d["ev"] = round(q * pr - 1, 3)
+        return d
+    out = {"win": side(say["p"], 0, 1, pa=m.ml_a, pb=m.ml_b)}
     line, bk = m.tot, True
     p = _over_p(say, line) if line else None
     if p is None:
         line, bk = 74.5, False
         p = say["over"][line]
-    o = p >= 0.5
-    out["tot"] = {"s": "o" if o else "u", "l": line, "p": round(max(p, 1 - p), 3), "bk": bk, "pr": (m.tot_o if o else m.tot_u) if bk else None}
+    elif bl.get("tot") and m.tot_o and m.tot_u:
+        p = _mix(bl["tot"], _mk(m.tot_o, m.tot_u), p)
+    out["tot"] = side(p, "o", "u", line, bk, m.tot_o, m.tot_u)
     h, bk = m.hcp, True
     p = _cover_p(say, h) if h is not None else None
     if p is None:
-        h, bk = (1.5 if s else -1.5), False
+        h, bk = (-1.5 if say["p"] >= 0.5 else 1.5), False
         p = _cover_p(say, h)
-    a = p >= 0.5
-    out["spr"] = {"s": 0 if a else 1, "l": h if a else -h, "p": round(max(p, 1 - p), 3), "bk": bk, "pr": (m.hcp_a if a else m.hcp_b) if bk else None}
+    elif bl.get("spr") and m.hcp_a and m.hcp_b:
+        p = _mix(bl["spr"], _mk(m.hcp_a, m.hcp_b), p)
+    out["spr"] = side(p, 0, 1, h, bk, m.hcp_a, m.hcp_b)
+    if out["spr"]["s"] == 1:
+        out["spr"]["l"] = -h
     return out
+
+
+def proven(kind):
+    """Has betting our edges in this market made money on lines it hadn't seen?"""
+    r = ((((_S["check"] or {}).get("line") or {}).get(kind) or {}).get("roi") or {}).get("3%") or {}
+    return r.get("bets", 0) >= 100 and r.get("roi", -1) > 0
+
+
+def verdict(kind, k):
+    """yes | thin | fair | pass, or None without a price."""
+    ev = k.get("ev")
+    if ev is None:
+        return None
+    if ev >= 0.03:
+        return "yes" if proven(kind) else "thin"
+    return "fair" if ev > -0.02 else "pass"
 
 
 def pack(m, say):
@@ -485,17 +571,20 @@ def pack(m, say):
 
 
 def for_match(m):
-    say = predict(m.a, m.b, m.lg, m.ts)
+    say = predict(m.a, m.b, m.lg, m.ts, (m.ml_a, m.ml_b))
     return (pack(m, say), say) if say else (None, None)
 
 
-def band(kind, p):
+def band(kind, k):
     """[low, high, how often it hit, matches] for picks this sure, on matches
-    the model had not seen."""
-    c = _S["check"]
+    the model had not seen. Priced picks are held to priced matches."""
+    c, p = _S["check"], k["p"]
     if not c:
         return None
-    rows = {"win": c["winner"], "tot": c["over"]["74.5"], "spr": c["minus15"]}[kind]["said_vs_hit"]
+    if k.get("ev") is not None:
+        rows = ((c.get("line") or {}).get(kind) or {}).get("ours", {}).get("said_vs_hit") or []
+    else:
+        rows = {"win": c["winner"], "tot": c["over"]["74.5"], "spr": c["minus15"]}[kind]["said_vs_hit"]
     edges = BANDS
     for lo, hi in zip(edges, edges[1:]):
         if lo <= p < hi:

@@ -152,6 +152,9 @@ def _board():
                 k = pk["k"]
                 o["k"] = {"w": [k["win"]["s"], round(100 * k["win"]["p"])], "t": [k["tot"]["s"], k["tot"]["l"], round(100 * k["tot"]["p"])],
                           "s": [k["spr"]["s"], k["spr"]["l"], round(100 * k["spr"]["p"])]}
+                for n, c in (("win", "w"), ("tot", "t"), ("spr", "s")):
+                    if kind == "up" and T.verdict(n, k[n]) == "yes":
+                        o["k"].setdefault("v", []).append(c)
                 if gr:
                     o["g"] = {"w": gr["win"][1], "t": gr["tot"][1], "s": gr["spr"][1]}
             return o
@@ -175,7 +178,7 @@ def _board_free(d):
     def cut(r):
         if "k" not in r:
             return r
-        r = {**r, "k": {"w": r["k"]["w"]}}
+        r = {**r, "k": {"w": r["k"]["w"], "v": [c for c in r["k"].get("v", []) if c == "w"]}}
         if "g" in r:
             r["g"] = {"w": r["g"]["w"]}
         return r
@@ -224,7 +227,8 @@ def _say(db, m, status, now, pro):
         return {"say": None, "why": why, "seen": n}
     k = pk["k"]
     say = {"k": k if pro else {"win": k["win"]}, "locked_in": status != "up", "ex": pk["ex"] if pro else None,
-           "band": {n: T.band(n, k[n]["p"]) for n in (k if pro else ("win",))}}
+           "band": {n: T.band(n, k[n]) for n in (k if pro else ("win",))},
+           "v": {n: T.verdict(n, k[n]) for n in (k if pro else ("win",))}}
     if pro:
         say.update(tot=pk["tot"], pm=pk["pm"], s35=pk["s35"], s45=pk["s45"])
         if full:
