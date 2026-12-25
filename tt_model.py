@@ -16,6 +16,7 @@ BASE_R = 1500.0
 MIN_N = 30                 # matches each player needs before a read can lean
 EDGE = 0.05                # expected value needed to count as a lean
 MIN_HISTORY = 4000
+WINDOW_DAYS = 400          # how much history the ratings are built from
 
 _lock = threading.Lock()
 _S = {"v": -1, "at": 0.0, "r": {}, "n": {}, "pts": {}, "lg_pts": {}, "wf": None, "count": 0}
@@ -96,13 +97,24 @@ def _exp(ra, rb):
 def _build():
     from db import SessionLocal
     from models import TTMatch as M
-    with SessionLocal() as db:
-        rows = db.query(M.a, M.b, M.lg, M.sa, M.sb, M.sc).filter(M.st == 3, M.sc != "").order_by(M.ts, M.id).all()
+    # The last WINDOW_DAYS only, read in chunks: three years are stored for
+    # head-to-heads, and rating off all of it would cost memory for nothing.
+    db = SessionLocal()
+    keep = (M.st == 3, M.sc != "", M.ts > time.time() - WINDOW_DAYS * 86400)
+    try:
+        total = db.query(M.id).filter(*keep).count()
+        _rate(total, db.query(M.a, M.b, M.lg, M.sa, M.sb, M.sc).filter(*keep).order_by(M.ts, M.id).yield_per(5000))
+    finally:
+        db.close()
+
+
+def _rate(total, rows):
     r, n, pts, lgp = {}, {}, {}, {}
     ll = br = hit = 0.0
     k_n = 0
-    start_eval = int(len(rows) * 0.6)
+    start_eval, seen = int(total * 0.6), 0
     for i, (a, b, lg, sa, sb, sc) in enumerate(rows):
+        seen = i + 1
         ra, rb = r.get(a, BASE_R), r.get(b, BASE_R)
         na, nb = n.get(a, 0), n.get(b, 0)
         p = _exp(ra, rb)
@@ -127,7 +139,7 @@ def _build():
         c[1] += (t - c[1]) / c[0]
     wf = {"n": k_n, "log_loss": round(ll / k_n, 4), "brier": round(br / k_n, 4),
           "favorite_won": round(hit / k_n, 4), "coin_flip_log_loss": 0.6931} if k_n else None
-    _S.update(r=r, n=n, pts=pts, lg_pts=lgp, wf=wf, count=len(rows), at=time.time())
+    _S.update(r=r, n=n, pts=pts, lg_pts=lgp, wf=wf, count=seen, at=time.time())
 
 
 def ready():

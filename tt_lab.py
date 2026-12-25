@@ -178,7 +178,7 @@ def lab(mid: int, request: Request, authorization: str | None = Header(None)):
         cut = m.ts - WINDOW_DAYS * 86400
         base = (M.st == 3, M.sc != "", M.id != m.id, M.ts <= m.ts)
         meet = db.query(M).filter(*base, or_(and_(M.a == m.a, M.b == m.b), and_(M.a == m.b, M.b == m.a))) \
-            .order_by(M.ts.desc()).limit(200).all()
+            .order_by(M.ts.desc()).limit(1000).all()
 
         def recent(p):
             # two indexed reads, merged: far quicker than one OR over both sides

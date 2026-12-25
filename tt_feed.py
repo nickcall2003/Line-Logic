@@ -8,7 +8,7 @@ Two background threads:
   live      in-play scores (every 15s while someone is looking, else once a
             minute), the schedule, today's finals, and lines for matches about
             to start
-  history   walks back one day at a time until TT_BACKFILL_DAYS (365) are in,
+  history   walks back one day at a time until TT_BACKFILL_DAYS (3 years) are in,
             newest first, so the page is useful within minutes. It resumes where
             it stopped after a redeploy and yields to the live thread.
 
@@ -27,7 +27,8 @@ SPORT = 92
 LEAGUES = {29128: "TT Elite Series", 22742: "Czech Liga Pro"}
 HOURLY = 3300
 HISTORY_CEILING = 2500             # history stops asking once this many went out in the last hour
-BACKFILL_DAYS = int(os.environ.get("TT_BACKFILL_DAYS", "365") or 365)
+HISTORY_RESERVE = 900              # and leaves this many of the feed\'s own hourly count
+BACKFILL_DAYS = int(os.environ.get("TT_BACKFILL_DAYS", "1096") or 1096)
 
 LIVE: dict = {}                    # match id -> parsed in-play match
 _live_lock = threading.Lock()
@@ -65,6 +66,11 @@ def _slot(history=False):
         with _call_lock:
             used = _used_last_hour()
             cap = HISTORY_CEILING if history else HOURLY
+            # A restart forgets what we already sent, the feed doesn't: history
+            # leaves the last of the hour's allowance to live scores.
+            if history and STATUS.get("remaining") is not None and STATUS["remaining"] < HISTORY_RESERVE \
+                    and time.time() - STATUS.get("remaining_at", 0) < 300:
+                cap = 0
             gap = 0.2 - (time.time() - _last_call[0])
             if used < cap and gap <= 0:
                 _calls.append(time.time())
@@ -89,7 +95,7 @@ def _get(path, history=False, **params):
             continue
         rem = r.headers.get("X-RateLimit-Remaining")
         if rem and rem.isdigit():
-            STATUS["remaining"] = int(rem)
+            STATUS["remaining"], STATUS["remaining_at"] = int(rem), time.time()
         if r.status_code == 429:
             last = "rate limited"
             time.sleep(30)
