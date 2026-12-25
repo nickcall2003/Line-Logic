@@ -232,7 +232,11 @@ def _say(db, m, status, now, pro):
     if pro:
         say.update(tot=pk["tot"], pm=pk["pm"], s35=pk["s35"], s45=pk["s45"])
         if full:
-            say["ov"] = {str(L): round(100 * v) for L, v in full["over"].items()}
+            # same shift at every line, so the slider agrees with the pick
+            t, lg = k["tot"], T._logit
+            po, at = (t["p"] if t["s"] == "o" else 1 - t["p"]), T._over_p(full, t["l"])
+            d = float(lg(po) - lg(at)) if at else 0.0
+            say["ov"] = {str(L): round(100 * T._sig(float(lg(v)) + d)) for L, v in full["over"].items()}
     if gr:
         say["hit"] = {n: v[1] for n, v in gr.items() if pro or n == "win"}
     return {"say": say, "typical": {"s35": 69, "s45": 31}}

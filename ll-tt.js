@@ -71,9 +71,10 @@
   function listsHTML(){var b=S.b||{},lv=(b.live||[]).filter(hit),late=(b.now||0)-300,all=(b.up||[]).filter(hit),up=all.filter(function(m){return m.ts>late;}),wait=all.filter(function(m){return m.ts<=late;}),dn=(b.done||[]).filter(hit),h="";
     if(lv.length)h+=sec("Live now",lv.length,lv.map(function(m){return rowHTML(m,"live");}).join(""));
     if(wait.length)h+=sec("Waiting on a score",wait.length,'<div class="tt-note">Past the start time, with no live scoring in the feed. The set scores post when they finish.</div>'+wait.map(function(m){return rowHTML(m,"up");}).join(""));
+    var star=up.some(function(m){return m.k&&m.k.v&&m.k.v.length;})?'<div class="tt-note">\u2605 means our number beats the break-even at the posted price.</div>':"";
     if(S.ord==="conf")up=up.slice().sort(function(x,y){return (y.k?y.k.w[1]:0)-(x.k?x.k.w[1]:0)||x.ts-y.ts;});
     var cap=S.upAll||S.q?up.length:25;
-    if(up.length)h+=sec(S.ord==="conf"?"Most confident":"Up next",up.length,up.slice(0,cap).map(function(m){return rowHTML(m,"up");}).join("")+(up.length>cap?'<button class="lab-showall" onclick="ttSet(\'upAll\',true)">Show all '+up.length+'</button>':""));
+    if(up.length)h+=sec(S.ord==="conf"?"Most confident":"Up next",up.length,star+up.slice(0,cap).map(function(m){return rowHTML(m,"up");}).join("")+(up.length>cap?'<button class="lab-showall" onclick="ttSet(\'upAll\',true)">Show all '+up.length+'</button>':""));
     var c2=S.doneAll||S.q?dn.length:8;
     if(dn.length)h+=sec("Finished",dn.length,dn.slice(0,c2).map(function(m){return rowHTML(m,"done");}).join("")+(dn.length>c2?'<button class="lab-showall" onclick="ttSet(\'doneAll\',true)">Show all '+dn.length+'</button>':""));
     if(!h)h='<div class="lab-empty">'+(S.q?'No match on today\u2019s board for \u201c'+E(S.q)+'\u201d.':(b.on===false?'Table tennis is loading its first matches. Check back in a few minutes.':'No matches on the board right now.'))+'</div>';
@@ -159,7 +160,7 @@
     var body={say:tabSay,h2h:tabH2H,form:tabForm,sets:tabSets,pts:tabPts,pat:tabPat,live:tabLive}[S.tab](d,N);
     var none=(!d.ma.n||!d.mb.n)?'<div class="lab-miss">No finished matches on file yet for '+E(!d.ma.n&&!d.mb.n?d.a+" or "+d.b:(!d.ma.n?d.a:d.b))+'.</div>':"";
     el("list").innerHTML='<div class="tt">'+backBtn()+hero(d)+seg+filt+none+'<div class="panel">'+body+'</div>'+
-      '<div class="lab-foot">'+(S.tab==="say"?"Model predictions, not guarantees. Each one locks when the match starts and gets graded, win or lose.":"Counted from finished TT Elite Series and Czech Liga Pro matches. Grey numbers come from fewer than 10.")+'</div></div>';}
+      '<div class="lab-foot">'+(S.tab==="say"?"Model predictions, not guarantees. When a line is posted, the number weighs the sportsbook\u2019s price together with our model, because that has tested better than either one alone. Each pick locks when the match starts and gets graded, win or lose.":"Counted from finished TT Elite Series and Czech Liga Pro matches. Grey numbers come from fewer than 10.")+'</div></div>';}
   function gate(t,s){return llGateHTML("tt",t,s);}
 
   function tabSay(d,N){var s=d.say,F2=[d.a,d.b];
@@ -169,13 +170,13 @@
     // the price test: our chance against the break-even at the posted price
     var need=function(n){var x=k[n],v=s.v&&s.v[n];if(!x.pr)return "";var be=(100/x.pr).toFixed(1),us=(100*x.p).toFixed(1),t='you need '+be+'% to break even and we have it at '+us+'%.';
       if(s.locked_in||!v)return 'Price was '+am(x.pr)+', which needs '+be+'% to break even.';
-      return v==="yes"?'<b class="tt-v on">\u2605 Worth it at '+am(x.pr)+':</b> '+t:(v==="thin"?'<b class="tt-v">Small edge at '+am(x.pr)+', not proven yet:</b> '+t:(v==="fair"?'<b class="tt-v">About a fair price at '+am(x.pr)+':</b> '+t:'<b class="tt-v off">Pass at '+am(x.pr)+':</b> '+t));};
+      return v==="yes"?'<b class="tt-v on">\u2605 Worth it at '+am(x.pr)+':</b> '+t:(v==="thin"?'<b class="tt-v">Small edge at '+am(x.pr)+', not proven yet:</b> '+t:(v==="fair"?'<b class="tt-v">About a fair price at '+am(x.pr)+':</b> '+t:'<b class="tt-v off">No value at '+am(x.pr)+':</b> '+t));};
     var o='<div class="pr-card tt-w"><div class="pr-top"><div><div class="pr-k">Predicted winner</div><div class="pr-win">'+E(F2[w.s])+(h.win!==undefined?" "+tick(h.win):"")+'</div></div><div class="pr-wp"><div class="pr-wpn">'+Math.round(100*w.p)+'%</div><div class="pr-k">win prob</div></div></div>'+
       '<div class="pr-conf"><span class="pr-k">Confidence</span>'+meter(w.p)+'</div>'+(w.pr?'<div class="tt-need">'+need("win")+'</div>':"")+bd("win")+'</div>';
     if(d.locked)return o+gate("Total and spread picks","Over or under, the sets spread and the exact score chances for "+N[0]+" and "+N[1]+", each with its own confidence meter.");
-    var card=function(t,p,x,n,sub){return '<div class="tt-pick"><div class="tt-pt"><div><div class="pr-k">'+t+'</div><div class="tt-pv">'+p+(h[n]!==undefined?" "+tick(h[n]):"")+'</div></div><div class="tt-pp">'+Math.round(100*x.p)+'%</div></div><div class="pr-conf"><span class="pr-k">Confidence</span>'+meter(x.p)+'</div><div class="tt-need">'+sub+'</div>'+bd(n)+'</div>';};
-    o+=card("Total points",(k.tot.s==="o"?"Over ":"Under ")+k.tot.l,k.tot,"tot","Model expects about "+Math.round(s.tot)+" points. "+(k.tot.bk?need("tot"):"No line posted yet, so this uses "+k.tot.l+"."));
-    o+=card("Spread (sets)",E(N[k.spr.s])+" "+sg(k.spr.l),k.spr,"spr",(k.spr.l<0?E(N[k.spr.s])+" has to win by "+(k.spr.l<-2?"3 sets":"2 or more sets")+". ":E(N[k.spr.s])+" covers by winning or by losing "+(k.spr.l>2?"by 2 sets or fewer":"3-2")+". ")+(k.spr.bk?need("spr"):"No line posted yet."));
+    var card=function(t,p,x,n,sub){return '<div class="tt-pick"><div class="tt-pt"><div><div class="pr-k">'+t+'</div><div class="tt-pv">'+p+(h[n]!==undefined?" "+tick(h[n]):"")+'</div></div><div class="tt-pp">'+Math.round(100*x.p)+'%</div></div><div class="pr-conf"><span class="pr-k">Confidence</span>'+meter(x.p)+'</div><div class="tt-need">'+sub+'</div>'+(need(n)?'<div class="tt-need">'+need(n)+'</div>':"")+bd(n)+'</div>';};
+    o+=card("Total points",(k.tot.s==="o"?"Over ":"Under ")+k.tot.l,k.tot,"tot","Model expects about "+Math.round(s.tot)+" points."+(k.tot.bk?"":" No line posted yet, so this uses "+k.tot.l+"."));
+    o+=card("Spread (sets)",E(N[k.spr.s])+" "+sg(k.spr.l),k.spr,"spr",(k.spr.l<0?E(N[k.spr.s])+" has to win by "+(k.spr.l<-2?"3 sets.":"2 or more sets."):E(N[k.spr.s])+" covers by winning or by losing "+(k.spr.l>2?"by 2 sets or fewer.":"3-2."))+(k.spr.bk?"":" No line posted yet."));
     var ex=s.ex,nm=[["3-0",0],["3-1",1],["3-2",2]],mx=Math.max.apply(null,ex);
     o+='<div class="tt-sub">Exact score chances</div><div class="tt-ex">'+[0,1].map(function(i){return '<div><b>'+E(N[i])+'</b>'+nm.map(function(x){var v=ex[i*3+x[1]];return '<div class="tt-er'+(v===mx?" top":"")+'"><span>'+x[0]+'</span><i><u style="width:'+Math.round(100*v/mx)+'%"></u></i><em>'+Math.round(100*v)+'%</em></div>';}).join("")+'</div>';}).join("")+'</div>';
     var fv=Math.round(100*s.s45),sw=Math.round(100*(1-s.s35));

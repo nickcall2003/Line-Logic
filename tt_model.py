@@ -589,7 +589,7 @@ def band(kind, k):
     for lo, hi in zip(edges, edges[1:]):
         if lo <= p < hi:
             for said, hit, n in rows:
-                if lo <= said < hi and n >= 100:
+                if lo <= said < hi and n >= 250:
                     return [round(100 * lo), round(100 * min(hi, 1.0)), round(100 * hit), n]
     return None
 
