@@ -68,7 +68,7 @@
   function paintLists(){var x=el("tt-lists");if(x)x.innerHTML=listsHTML();}
   function paintBoard(){var b=S.b||{},lg=b.leagues||{};
     var pills=[["all","All"]].concat(Object.keys(lg).map(function(k){return [k,lg[k].replace(" Series","")];}));
-    el("list").innerHTML='<div class="tt"><div class="tt-h"><b>Table Tennis</b><span>Tap a match for head-to-head, set trends and point totals'+(b.count?', counted from '+Number(b.count).toLocaleString()+' finished matches':'')+'.</span></div>'+
+    el("list").innerHTML='<div class="tt"><div class="tt-h"><b>Table Tennis</b><span>Tap a match for head-to-head, set trends and point totals'+(b.count?', counted from '+Number(b.count).toLocaleString()+' finished matches'+(b.since?' since '+dayOf(Date.parse(b.since+"T12:00:00")/1000):''):'')+'.'+(b.count&&b.filling?' A full year is still loading, so older meetings fill in over the next few hours.':'')+'</span></div>'+
       '<div class="tt-bar"><div class="lab-fg">'+pills.map(function(p){return '<button class="'+(S.lg===p[0]?"on":"")+'" onclick="ttSet(\'lg\',\''+p[0]+'\')">'+E(p[1])+'</button>';}).join("")+'</div>'+
       '<input id="tt-q" type="search" placeholder="Find a player" value="'+_attr(S.q)+'" oninput="ttFind(this.value)" autocomplete="off" aria-label="Find a player"></div><div id="tt-lists">'+listsHTML()+'</div></div>';}
   window.ttFind=function(v){S.q=v.trim();paintLists();};

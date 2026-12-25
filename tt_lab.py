@@ -25,7 +25,7 @@ FREE_FORM = 5
 FREE_H2H = 3
 READY_AT = 300                      # stored finals before the page appears in the menu
 _NO = {"Cache-Control": "no-store"}
-_nav = {"at": 0.0, "n": 0}
+_nav = {"at": 0.0, "n": 0, "since": None, "filling": True}
 _brd = {"at": 0.0, "d": None}
 
 
@@ -36,13 +36,14 @@ def _js():
 
 
 def _count():
-    if time.time() - _nav["at"] > (600 if _nav["n"] >= READY_AT else 20):
+    if time.time() - _nav["at"] > (20 if _nav["n"] < READY_AT else 60 if _nav["filling"] else 600):
         try:
             from sqlalchemy import func
             from db import SessionLocal
             from models import TTMatch as M
             with SessionLocal() as db:
                 _nav["n"] = db.query(func.count(M.id)).filter(M.st == 3, M.sc != "").scalar() or 0
+            _nav["since"], _nav["filling"] = F.history_from()
         except Exception:
             pass
         _nav["at"] = time.time()
@@ -133,7 +134,8 @@ def _board():
             return o
         out = {"on": bool(F.token()), "now": now, "leagues": {str(k): v for k, v in F.LEAGUES.items()},
                "live": [row(m, "live") for m in sorted(lv, key=lambda m: m.ts)],
-               "up": [row(m, "up") for m in up], "done": [row(m, "done") for m in done], "count": _count()}
+               "up": [row(m, "up") for m in up], "done": [row(m, "done") for m in done], "count": _count(),
+               "since": _nav["since"], "filling": _nav["filling"]}
     _brd.update(at=time.time(), d=out)
     return out
 
@@ -227,7 +229,8 @@ def health():
         return "warn", f"feed says {s['error']}; {n:,} matches stored"
     if s["last_live"] and time.time() - s["last_live"] > 600:
         return "warn", f"live scores quiet for {int((time.time() - s['last_live']) / 60)} min; {n:,} matches stored"
-    return "ok", f"{n:,} matches stored, {len(F.LIVE)} live"
+    more = f", history back to {_nav['since']}" + (", still loading" if _nav["filling"] else "") if _nav["since"] else ""
+    return "ok", f"{n:,} matches stored, {len(F.LIVE)} live{more}"
 
 
 @router.get("/api/tt/private")

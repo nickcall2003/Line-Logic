@@ -444,6 +444,16 @@ def _live_loop():
         time.sleep(2)
 
 
+def history_from():
+    """(oldest day every league is loaded back to, still loading?)"""
+    got = [_state(f"back:{lg}") for lg in LEAGUES]
+    if not all(got):
+        return None, True
+    day = max(got)
+    stop = dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=BACKFILL_DAYS)
+    return day, dt.date.fromisoformat(day) > stop + dt.timedelta(days=1)
+
+
 def _history_loop():
     time.sleep(25)
     end = dt.datetime.now(dt.timezone.utc).date()
