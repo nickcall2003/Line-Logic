@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-24T19:48:57.433722Z",
+ "updated": "2026-12-25T19:54:23.152567Z",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -3332,6 +3332,798 @@
    "pos": "QB",
    "type": "portal",
    "source": "https://www.si.com/college/notredame/football/notre-dame-healthy-updated-depth-chart-iowa"
+  },
+  {
+   "team": "James Madison",
+   "team_id": "256",
+   "abbr": "JMU",
+   "player": "Arrion Concepcion",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Bryce Yates",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Ryan Carretta",
+   "pos": "OG",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Damon Ferguson",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Jeremiah Marcelin",
+   "pos": "LB",
+   "type": "other",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Isaiah Thomison",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Illinois",
+   "team_id": "356",
+   "abbr": "ILL",
+   "player": "Zafir Stewart",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "North Carolina",
+   "team_id": "153",
+   "abbr": "UNC",
+   "player": "Charleston French",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "North Carolina",
+   "team_id": "153",
+   "abbr": "UNC",
+   "player": "Tyler Houser",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "North Carolina",
+   "team_id": "153",
+   "abbr": "UNC",
+   "player": "Zavion Griffin-Haynes",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Marshall",
+   "team_id": "276",
+   "abbr": "MRSH",
+   "player": "Koi Fagan",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Marshall",
+   "team_id": "276",
+   "abbr": "MRSH",
+   "player": "Pete Schuh",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Marshall",
+   "team_id": "276",
+   "abbr": "MRSH",
+   "player": "Simeon John",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Marshall",
+   "team_id": "276",
+   "abbr": "MRSH",
+   "player": "Ty Powell",
+   "pos": "K",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Marshall",
+   "team_id": "276",
+   "abbr": "MRSH",
+   "player": "Adrian Norton",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Avin Robinson",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Tysen Campbell",
+   "pos": "DB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Andrew Marshall",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Owen Lansu",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Theorin Randle",
+   "pos": "DT",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Army",
+   "team_id": "349",
+   "abbr": "ARMY",
+   "player": "Brady Small",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Army",
+   "team_id": "349",
+   "abbr": "ARMY",
+   "player": "Paolo Gennarelli",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Virginia Tech",
+   "team_id": "259",
+   "abbr": "VT",
+   "player": "Cam Sparks",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Virginia Tech",
+   "team_id": "259",
+   "abbr": "VT",
+   "player": "Justin Terry",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Coleman Patmon",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Arizona",
+   "team_id": "12",
+   "abbr": "ARIZ",
+   "player": "Kason Brown",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "East Carolina",
+   "team_id": "151",
+   "abbr": "ECU",
+   "player": "Emory Williams",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Zahbari Sandy",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Jack Ressler",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "DJ Jackson Jr.",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Jakobe Sanders",
+   "pos": "OG",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Jaleel Johnson",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Evan Jackson",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Ben Whitver",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Kentucky",
+   "team_id": "96",
+   "abbr": "UK",
+   "player": "Malachi Wood",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "Cole McConathy II",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "Judd Anderson",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "CharMar Brown",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "CJ Hester",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Lakota Dippre",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Tyren Polley",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Aaron Williams",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Chase Coleman",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "LaRue Zamorano III",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Malaki Soliai-Tui",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Nehemiah Johnson",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Robert James III",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Elijah Vaikona",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "Jalan Chapman",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "Jarcoby Hopson",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "MJ Preston",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Iowa",
+   "team_id": "2294",
+   "abbr": "IOWA",
+   "player": "Cannon Leonard",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Iowa",
+   "team_id": "2294",
+   "abbr": "IOWA",
+   "player": "KJ Parker",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Iowa",
+   "team_id": "2294",
+   "abbr": "IOWA",
+   "player": "Kyler Gerardy",
+   "pos": "DB",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Iowa",
+   "team_id": "2294",
+   "abbr": "IOWA",
+   "player": "Tyler Brown",
+   "pos": "DB",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Dominik Hulak",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Quincy Porter",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Madden Faraimo",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Cam Herron",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Chaz Smith",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Owen Strebig",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Notre Dame",
+   "team_id": "87",
+   "abbr": "ND",
+   "player": "Ty Washington",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "BYU",
+   "team_id": "252",
+   "abbr": "BYU",
+   "player": "Vincent Tautua",
+   "pos": "DE",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "BYU",
+   "team_id": "252",
+   "abbr": "BYU",
+   "player": "Sione Moa",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "BYU",
+   "team_id": "252",
+   "abbr": "BYU",
+   "player": "Trevin Ostler",
+   "pos": "OL",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Georgia",
+   "team_id": "61",
+   "abbr": "UGA",
+   "player": "AJ Kruah",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Georgia",
+   "team_id": "61",
+   "abbr": "UGA",
+   "player": "Kyron Jones",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Hayward Howard Jr.",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Paris Patterson",
+   "pos": "OG",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Zelus Hicks",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Laurence Seymore III",
+   "pos": "OL",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Wake Forest",
+   "team_id": "154",
+   "abbr": "WAKE",
+   "player": "Dalton DeBoer",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Wake Forest",
+   "team_id": "154",
+   "abbr": "WAKE",
+   "player": "Devin Cook",
+   "pos": "DB",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Wake Forest",
+   "team_id": "154",
+   "abbr": "WAKE",
+   "player": "Dylan Durbin",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Wake Forest",
+   "team_id": "154",
+   "abbr": "WAKE",
+   "player": "Landon Morris",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Peyton Bowen",
+   "pos": "S",
+   "type": "opt-out",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Wisconsin",
+   "team_id": "275",
+   "abbr": "WIS",
+   "player": "Danny O'Neil",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Beni Mwamba",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Jonathan Harding",
+   "pos": "TE",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Aaron Karas",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Ahmere Foster",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Harrison Williams",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Ty Jones",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "North Dakota State",
+   "team_id": "2449",
+   "abbr": "NDSU",
+   "player": "Keenan Wilson",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "North Dakota State",
+   "team_id": "2449",
+   "abbr": "NDSU",
+   "player": "Marion Moore",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Solomon Thomas",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Jhase Thomas",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Northwestern",
+   "team_id": "77",
+   "abbr": "NU",
+   "player": "Robert Fitzgerald",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
   }
  ]
 }
