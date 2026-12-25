@@ -27,6 +27,7 @@ READY_AT = 300                      # stored finals before the page appears in t
 _NO = {"Cache-Control": "no-store"}
 _nav = {"at": 0.0, "n": 0, "since": None, "filling": True}
 _brd = {"at": 0.0, "d": None}
+_free = {"at": 0.0, "d": None}
 
 
 @router.get("/ll-tt.js")
@@ -73,6 +74,16 @@ def _line(m):
     return out or None
 
 
+def _locked_reads(db, ids):
+    """{match id: (prediction as it stood at the start, graded result)}"""
+    import json
+    from models import TTRead as R
+    if not ids:
+        return {}
+    return {i: (json.loads(p), json.loads(g) if g else None)
+            for i, p, g in db.query(R.match_id, R.pk, R.gr).filter(R.match_id.in_(list(ids)), R.pk.isnot(None)).all()}
+
+
 def _names(db, ids):
     from models import TTPlayer as P
     ids = list(ids)
@@ -116,6 +127,9 @@ def _board():
                     M.st == 3, M.sc != "", M.a.in_(ids), M.b.in_(ids)).group_by(M.a, M.b).all():
                 rec[(a, b)] = (int(w or 0), int(n))
 
+        import tt_model as T
+        shut = _locked_reads(db, [m.id for m in done + lv] + [m.id for m in up if m.ts <= now])
+
         def row(m, kind):
             w1, n1 = rec.get((m.a, m.b), (0, 0))
             w2, n2 = rec.get((m.b, m.a), (0, 0))
@@ -131,20 +145,53 @@ def _board():
                 o["live"] = _live_json(live[m.id])
             if kind == "done":
                 o["fin"] = {"sa": m.sa, "sb": m.sb, "sc": m.sc}
+            pk, gr = shut.get(m.id) or (None, None)
+            if pk is None and kind == "up" and m.ts > now:
+                pk = T.for_match(m)[0]
+            if pk:
+                k = pk["k"]
+                o["k"] = {"w": [k["win"]["s"], round(100 * k["win"]["p"])], "t": [k["tot"]["s"], k["tot"]["l"], round(100 * k["tot"]["p"])],
+                          "s": [k["spr"]["s"], k["spr"]["l"], round(100 * k["spr"]["p"])]}
+                if gr:
+                    o["g"] = {"w": gr["win"][1], "t": gr["tot"][1], "s": gr["spr"][1]}
             return o
         out = {"on": bool(F.token()), "now": now, "leagues": {str(k): v for k, v in F.LEAGUES.items()},
                "live": [row(m, "live") for m in sorted(lv, key=lambda m: m.ts)],
                "up": [row(m, "up") for m in up], "done": [row(m, "done") for m in done], "count": _count(),
-               "since": _nav["since"], "filling": _nav["filling"]}
+               "since": _nav["since"], "filling": _nav["filling"], "model": T.ready()}
+        try:
+            out["rec"] = T.record()
+        except Exception as e:
+            print(f"[tt] record: {type(e).__name__}: {e}")
     _brd.update(at=time.time(), d=out)
     return out
 
 
+def _board_free(d):
+    """Free visitors see the predicted winner; the total and spread are Pro."""
+    if _free["d"] is not None and _free["at"] == _brd["at"]:
+        return _free["d"]
+
+    def cut(r):
+        if "k" not in r:
+            return r
+        r = {**r, "k": {"w": r["k"]["w"]}}
+        if "g" in r:
+            r["g"] = {"w": r["g"]["w"]}
+        return r
+    out = {**d, "locked": True, **{k: [cut(r) for r in d[k]] for k in ("live", "up", "done")}}
+    _free.update(at=_brd["at"], d=out)
+    return out
+
+
 @router.get("/api/tt/board")
-def board():
+def board(request: Request, authorization: str | None = Header(None)):
+    import paywall
     F.touch()
     try:
-        return JSONResponse(_board(), headers=_NO)
+        d = _board()
+        v = paywall.viewer(request, authorization)
+        return JSONResponse(d if v.get("pro") and not v.get("preview") else _board_free(d), headers=_NO)
     except Exception as e:
         print(f"[tt] board: {type(e).__name__}: {e}")
         return JSONResponse({"on": False, "live": [], "up": [], "done": [], "leagues": {}}, headers=_NO)
@@ -161,6 +208,30 @@ def _side(m, pid, nm=None):
     if nm is not None:
         o["opp"] = nm.get(m.b if a else m.a, "?")
     return o
+
+
+def _say(db, m, status, now, pro):
+    """The prediction block: live numbers before the start, the locked ones after."""
+    import tt_model as T
+    pk, gr = _locked_reads(db, [m.id]).get(m.id) or (None, None)
+    full = None
+    if m.st == 0 and m.ts > now and status == "up":
+        fresh, full = T.for_match(m)
+        pk = fresh or pk
+    if not pk:
+        n = [(T._S["P"].get(p) or [0])[0] for p in (m.a, m.b)]
+        why = "load" if not T.ready() else ("new" if min(n) < T.MIN_N else "late")
+        return {"say": None, "why": why, "seen": n}
+    k = pk["k"]
+    say = {"k": k if pro else {"win": k["win"]}, "locked_in": status != "up", "ex": pk["ex"] if pro else None,
+           "band": {n: T.band(n, k[n]["p"]) for n in (k if pro else ("win",))}}
+    if pro:
+        say.update(tot=pk["tot"], pm=pk["pm"], s35=pk["s35"], s45=pk["s45"])
+        if full:
+            say["ov"] = {str(L): round(100 * v) for L, v in full["over"].items()}
+    if gr:
+        say["hit"] = {n: v[1] for n, v in gr.items() if pro or n == "win"}
+    return {"say": say, "typical": {"s35": 69, "s45": 31}}
 
 
 @router.get("/api/tt/lab/{mid}")
@@ -200,6 +271,7 @@ def lab(mid: int, request: Request, authorization: str | None = Header(None)):
                "h2h": {"a": sum(x["w"] for x in meets), "n": len(meets), "rows": meets if pro else meets[:FREE_H2H]},
                "ma": {"n": len(fa), "rows": fa if pro else fa[:FREE_FORM]},
                "mb": {"n": len(fb), "rows": fb if pro else fb[:FREE_FORM]}}
+        out.update(_say(db, m, status, now, pro))
     return JSONResponse(out, headers=_NO)
 
 
@@ -239,7 +311,7 @@ def accuracy():
     import tt_model as T
     c = T._S["check"]
     return JSONResponse({"ready": T.ready(), "matches": T._S["count"], "fitted_at": int(T._S["at"]), "took_s": T._S.get("took"),
-                         "past_lines": F.STATUS.get("odds_back", 0), "error": T._S["error"], "check": c}, headers=_NO)
+                         "past_lines": F.STATUS.get("odds_back", 0), "error": T._S["error"], "record": T.record(), "check": c}, headers=_NO)
 
 
 @router.get("/api/tt/private")

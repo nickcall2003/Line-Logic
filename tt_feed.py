@@ -390,15 +390,16 @@ def parse_odds(d):
 
 
 def poll_odds(limit=30):
-    """Lines for matches starting inside two hours, refreshed every 15 minutes."""
-    from sqlalchemy import or_
+    """Lines for the next 14 hours: every 15 minutes inside two hours of the
+    start, hourly before that."""
+    from sqlalchemy import and_, or_
     from db import SessionLocal
     from models import TTMatch as M
     now = int(time.time())
     with SessionLocal() as db:
         ids = [r[0] for r in db.query(M.id).filter(
-            M.st == 0, M.ts > now, M.ts < now + 7200,
-            or_(M.odds_at.is_(None), M.odds_at < now - 900)).order_by(M.ts).limit(limit).all()]
+            M.st == 0, M.ts > now, M.ts < now + 14 * 3600,
+            or_(M.odds_at.is_(None), M.odds_at < now - 3600, and_(M.ts < now + 7200, M.odds_at < now - 900))).order_by(M.ts).limit(limit).all()]
     for mid in ids:
         try:
             o = parse_odds(_get("/v2/event/odds", event_id=mid, odds_market="1,2,3"))
@@ -411,12 +412,6 @@ def poll_odds(limit=30):
                     setattr(m, k, v)
                 m.odds_at = int(time.time())
                 db.commit()
-    if ids:
-        try:
-            import tt_model
-            tt_model.log_reads(ids)
-        except Exception as e:
-            print(f"[tt] private reads skipped: {type(e).__name__}: {e}")
     return len(ids)
 
 
@@ -464,7 +459,7 @@ def _on_finals(ids):
         import tt_model
         tt_model.grade(ids)
     except Exception as e:
-        print(f"[tt] private grading skipped: {type(e).__name__}: {e}")
+        print(f"[tt] grading skipped: {type(e).__name__}: {e}")
 
 
 def _live_loop():

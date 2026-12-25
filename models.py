@@ -875,9 +875,8 @@ class TTState(Base):
 
 
 class TTRead(Base):
-    """Private model test for table tennis (tt_model.py): what the model said
-    before the match against the line at the time. Never shown publicly and
-    never part of the posted-plays record."""
+    """What tt_model.py said about a match, locked at the start and graded at
+    the end. Shown on the match page; not part of the posted-plays record."""
     __tablename__ = "tt_reads"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -901,3 +900,5 @@ class TTRead(Base):
     ml_u: Mapped[float | None] = mapped_column(Float, nullable=True)
     tot_u: Mapped[float | None] = mapped_column(Float, nullable=True)
     graded: Mapped[int] = mapped_column(Integer, default=0)
+    pk: Mapped[str | None] = mapped_column(Text, nullable=True)          # the prediction as it stood at the start (JSON)
+    gr: Mapped[str | None] = mapped_column(Text, nullable=True)          # each market: [chance given, hit, price]

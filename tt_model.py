@@ -23,7 +23,7 @@ BASE_R = 1500.0
 LN = math.log(10) / 400
 MIN_N = 20                 # stored matches each player needs before we predict
 MIN_HISTORY = 4000
-EDGE = 0.05                # expected value the private log needs to count a lean
+BANDS = [0.5, 0.53, 0.56, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 1.01]
 FIT_ROWS = 250_000         # newest matches the weights are fitted on
 HOLD_DAYS = 45             # newest stretch, kept out of the fit for check()
 TOT_LINES = [x + 0.5 for x in range(60, 95)]
@@ -278,13 +278,14 @@ def run_forever():
                 v = tt_feed.finals_version()
                 with _lock:
                     _catch_up()
+            snap()
             if _S["hold"] is not None and time.time() - (_S.get("check_at") or 0) > 1800:
                 _S["check"] = _check()
             _S["error"] = None
         except Exception as e:
             _S["error"] = f"{type(e).__name__}: {e}"[:200]
             print(f"[tt] model: {_S['error']}")
-            time.sleep(120)
+            time.sleep(60)
         time.sleep(20)
 
 
@@ -341,7 +342,7 @@ def _score(p, y):
     return {"n": int(len(p)), "right": round(float(hit.mean()), 4), "brier": round(float(((p - y) ** 2).mean()), 4),
             "log_loss": round(float(-(y * np.log(q) + (1 - y) * np.log(1 - q)).mean()), 4),
             "base": round(float(max(y.mean(), 1 - y.mean())), 4),
-            "said_vs_hit": _bins(side, hit.astype(float), [0.5, 0.53, 0.56, 0.6, 0.65, 0.7, 0.75, 0.8, 0.9, 1.01])}
+            "said_vs_hit": _bins(side, hit.astype(float), BANDS)}
 
 
 def _roi(p, price, y, evs=(0.0, 0.03, 0.05, 0.1, 0.15)):
@@ -436,52 +437,120 @@ def _vs_line(h, W, p, Xt):
     return out
 
 
-# -------------------------------------------------------------- private log
-def _over(pr, line):
-    if line in pr["over"]:
-        return pr["over"][line]
-    lo, hi = math.floor(line) - 0.5, math.floor(line) + 0.5
-    a, b = pr["over"].get(lo), pr["over"].get(hi)
-    return (a + b) / 2 if a is not None and b is not None else pr["over"][_near(pr["over"], line)]
+# ---------------------------------------------------------------------- picks
+def _over_p(say, line):
+    """P(over) at a line, a push left out when the line is a whole number."""
+    ov = say["over"]
+    if line in ov:
+        return ov[line]
+    a, b = ov.get(line + 0.5), ov.get(line - 0.5)
+    if a is None or b is None:
+        return None
+    return a / max(1e-9, a + 1 - b)
 
 
-def log_reads(ids):
+def _cover_p(say, h):
+    """P(A covers a sets handicap of h)."""
+    return {-1.5: say["a15"], -2.5: say["a25"], 1.5: 1 - say["b15"], 2.5: 1 - say["b25"]}.get(h)
+
+
+def picks(m, say):
+    """One side per market with its chance, at the book's line when there is one."""
+    s = 0 if say["p"] >= 0.5 else 1
+    out = {"win": {"s": s, "p": round(max(say["p"], 1 - say["p"]), 3), "pr": m.ml_b if s else m.ml_a}}
+    line, bk = m.tot, True
+    p = _over_p(say, line) if line else None
+    if p is None:
+        line, bk = 74.5, False
+        p = say["over"][line]
+    o = p >= 0.5
+    out["tot"] = {"s": "o" if o else "u", "l": line, "p": round(max(p, 1 - p), 3), "bk": bk, "pr": (m.tot_o if o else m.tot_u) if bk else None}
+    h, bk = m.hcp, True
+    p = _cover_p(say, h) if h is not None else None
+    if p is None:
+        h, bk = (1.5 if s else -1.5), False
+        p = _cover_p(say, h)
+    a = p >= 0.5
+    out["spr"] = {"s": 0 if a else 1, "l": h if a else -h, "p": round(max(p, 1 - p), 3), "bk": bk, "pr": (m.hcp_a if a else m.hcp_b) if bk else None}
+    return out
+
+
+def pack(m, say):
+    """The whole prediction for one match, small enough to store."""
+    p, r = say["p"], lambda v: round(max(0.0, v), 3)
+    a25, a15 = min(say["a25"], say["a15"]), min(say["a15"], p)
+    b25, b15 = min(say["b25"], say["b15"]), min(say["b15"], 1 - p)
+    return {"k": picks(m, say), "pa": round(p, 3), "tot": round(say["tot"], 1), "pm": round(say["pm"], 1), "s35": r(say["s35"]), "s45": r(say["s45"]),
+            "ex": [r(a25), r(a15 - a25), r(p - a15), r(b25), r(b15 - b25), r(1 - p - b15)], "n": say["n"]}
+
+
+def for_match(m):
+    say = predict(m.a, m.b, m.lg, m.ts)
+    return (pack(m, say), say) if say else (None, None)
+
+
+def band(kind, p):
+    """[low, high, how often it hit, matches] for picks this sure, on matches
+    the model had not seen."""
+    c = _S["check"]
+    if not c:
+        return None
+    rows = {"win": c["winner"], "tot": c["over"]["74.5"], "spr": c["minus15"]}[kind]["said_vs_hit"]
+    edges = BANDS
+    for lo, hi in zip(edges, edges[1:]):
+        if lo <= p < hi:
+            for said, hit, n in rows:
+                if lo <= said < hi and n >= 100:
+                    return [round(100 * lo), round(100 * min(hi, 1.0)), round(100 * hit), n]
+    return None
+
+
+def snap():
+    """Write down what we say right up to the start, then leave it alone."""
     if not ready():
         return 0
+    import json
+    import tt_feed as F
     from db import SessionLocal
     from models import TTMatch as M, TTRead as R
-    k = 0
+    now, k = int(time.time()), 0
     with SessionLocal() as db:
-        have = {x[0] for x in db.query(R.match_id).filter(R.match_id.in_(ids)).all()}
-        for m in db.query(M).filter(M.id.in_([i for i in ids if i not in have])).all():
-            if m.st != 0 or m.ts <= time.time() or not (m.ml_a or m.tot):
+        ms = [m for m in db.query(M).filter(M.st == 0, M.ts > now - 1200, M.ts < now + 1500).all() if m.id not in F.LIVE]
+        have = {r.match_id: r for r in db.query(R).filter(R.match_id.in_([m.id for m in ms])).all()} if ms else {}
+        for m in ms:
+            r = have.get(m.id)
+            if r is not None and r.pk and (m.ts <= now or now - r.made_at < 240):
+                continue                          # started, or fresh enough
+            d, say = for_match(m)
+            if not d:
                 continue
-            say = predict(m.a, m.b, m.lg, m.ts)
-            if not say:
-                continue
-            (na, nb), pm, exp = say["n"], say["p"], say["tot"]
-            rd = R(match_id=m.id, ts=m.ts, lg=m.lg, made_at=int(time.time()), n_a=na, n_b=nb,
-                   p_a=round(pm, 4), exp_tot=round(exp, 1), graded=0)
-            enough = min(na, nb) >= MIN_N
-            if m.ml_a and m.ml_b:
-                ia, ib = 1 / m.ml_a, 1 / m.ml_b
-                rd.mkt_a = round(ia / (ia + ib), 4)
-                for side, p, pr in (("a", pm, m.ml_a), ("b", 1 - pm, m.ml_b)):
-                    if enough and p * pr - 1 >= EDGE:
-                        rd.ml_side, rd.ml_price = side, pr
-            if m.tot and m.tot_o and m.tot_u:
-                po = _over(say, m.tot)
-                rd.tot, rd.p_over = m.tot, round(po, 4)
-                for side, p, pr in (("over", po, m.tot_o), ("under", 1 - po, m.tot_u)):
-                    if enough and p * pr - 1 >= EDGE:
-                        rd.tot_side, rd.tot_price = side, pr
-            db.add(rd)
+            if r is None:
+                r = R(match_id=m.id, graded=0)
+                db.add(r)
+            r.ts, r.lg, r.made_at, r.n_a, r.n_b = m.ts, m.lg, now, say["n"][0], say["n"][1]
+            r.p_a, r.exp_tot, r.tot, r.p_over = round(say["p"], 4), d["tot"], m.tot, None
+            if m.tot:
+                v = _over_p(say, m.tot)
+                r.p_over = round(v, 4) if v is not None else None
+            r.mkt_a = round((1 / m.ml_a) / (1 / m.ml_a + 1 / m.ml_b), 4) if m.ml_a and m.ml_b else None
+            r.pk = json.dumps(d, separators=(",", ":"))
             k += 1
         db.commit()
     return k
 
 
+def result(k, m):
+    """1 hit, 0 missed, None push, for each market."""
+    x, y = _parse(m.sc)
+    mar, tot = m.sa - m.sb, x + y
+    t, s = k["tot"], k["spr"]
+    d = (mar if s["s"] == 0 else -mar) + s["l"]
+    return {"win": int((mar > 0) == (k["win"]["s"] == 0)), "tot": None if tot == t["l"] else int((tot > t["l"]) == (t["s"] == "o")),
+            "spr": None if d == 0 else int(d > 0)}
+
+
 def grade(ids=None):
+    import json
     from db import SessionLocal
     from models import TTMatch as M, TTRead as R
     k = 0
@@ -493,40 +562,47 @@ def grade(ids=None):
             if m.st != 3 or not m.sc:
                 r.graded = 2 if m.st != 3 else 0          # void: retired, walked over, called off
                 continue
-            r.win_a = 1 if m.sa > m.sb else 0
-            r.pts = sum(int(x) + int(y) for x, y in (s.split("-") for s in m.sc.split()))
-            if r.ml_side:
-                r.ml_u = round(r.ml_price - 1, 3) if (r.ml_side == "a") == bool(r.win_a) else -1.0
-            if r.tot_side:
-                r.tot_u = 0.0 if r.pts == r.tot else (
-                    round(r.tot_price - 1, 3) if (r.pts > r.tot) == (r.tot_side == "over") else -1.0)
+            r.win_a, r.pts = (1 if m.sa > m.sb else 0), sum(_parse(m.sc))
+            if r.pk:
+                pk = json.loads(r.pk)["k"]
+                res = result(pk, m)
+                r.gr = json.dumps({n: [pk[n]["p"], res[n], pk[n]["pr"]] for n in res}, separators=(",", ":"))
             r.graded = 1
             k += 1
         db.commit()
+    if k:
+        _S["rec_at"] = 0
     return k
 
 
-def report():
+def record():
+    """Every locked prediction since launch, graded. No picking and choosing."""
+    if _S.get("rec") is not None and time.time() - (_S.get("rec_at") or 0) < 300:
+        return _S["rec"]
+    import json
     from db import SessionLocal
     from models import TTRead as R
-    grade()
+    out = {n: {"w": 0, "l": 0, "p": 0, "hi": [0, 0], "bets": 0, "units": 0.0} for n in ("win", "tot", "spr")}
+    first = None
     with SessionLocal() as db:
-        rows = db.query(R).filter(R.graded == 1).order_by(R.ts).all()
-        waiting = db.query(R).filter(R.graded == 0).count()
+        for ts, gr in db.query(R.ts, R.gr).filter(R.graded == 1, R.gr.isnot(None)).order_by(R.ts):
+            first = first or ts
+            for n, (p, hit, pr) in json.loads(gr).items():
+                o = out[n]
+                if hit is None:
+                    o["p"] += 1
+                    continue
+                o["w" if hit else "l"] += 1
+                if p >= 0.58:
+                    o["hi"][0 if hit else 1] += 1
+                if pr:
+                    o["bets"] += 1
+                    o["units"] = round(o["units"] + (pr - 1 if hit else -1), 3)
+    out["since"] = first
+    _S["rec"], _S["rec_at"] = out, time.time()
+    return out
 
-    def rec(us):
-        w, l = sum(1 for u in us if u > 0), sum(1 for u in us if u < 0)
-        return {"w": w, "l": l, "push": len(us) - w - l, "units": round(sum(us), 2),
-                "roi_pct": round(100 * sum(us) / len(us), 1) if us else None}
-    both = [r for r in rows if r.mkt_a is not None]
 
-    def brier(f):
-        return round(sum((f(r) - r.win_a) ** 2 for r in both) / len(both), 4) if both else None
-    tots = [r for r in rows if r.tot]
-    return {"note": "Private trial. Not shown to visitors and not in the site's record.",
-            "history_check": _S["check"], "matches_rated": _S["count"], "reads_graded": len(rows), "reads_waiting": waiting,
-            "winner": {"leans": rec([r.ml_u for r in rows if r.ml_u is not None]),
-                       "brier_model": brier(lambda r: r.p_a), "brier_market": brier(lambda r: r.mkt_a)},
-            "total_points": {"leans": rec([r.tot_u for r in rows if r.tot_u is not None]),
-                             "avg_miss_model": round(sum(abs(r.pts - r.exp_tot) for r in tots) / len(tots), 2) if tots else None,
-                             "avg_miss_line": round(sum(abs(r.pts - r.tot) for r in tots) / len(tots), 2) if tots else None}}
+def report():
+    grade()
+    return {"history_check": _S["check"], "matches_rated": _S["count"], "record": record()}

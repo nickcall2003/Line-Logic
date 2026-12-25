@@ -1,9 +1,9 @@
-/* ll-tt.js — Table Tennis: the day's board and the Match Lab.
+/* ll-tt.js — Table Tennis: the day's board, the predictions and the Match Lab.
    Every rate on a match page is counted here from the rows /api/tt/lab sends
    (one player's matches, from that player's side), so filters and sliders are
    instant and the numbers match the list the reader can scroll. */
 (function(){
-  var S={b:null,lg:"all",q:"",doneAll:false,upAll:false,id:null,d:null,err:false,tab:"h2h",vs:"all",win:"50",pm:"tot",tl:null,t1:18.5,hc:null,more:false,y:0};
+  var S={b:null,ord:"time",lg:"all",q:"",doneAll:false,upAll:false,id:null,d:null,err:false,tab:"h2h",vs:"all",win:"50",pm:"tot",tl:null,t1:18.5,hc:null,more:false,y:0};
   var bT=null,mT=null;
   function E(s){return esc2(s);}
   function el(id){return document.getElementById(id);}
@@ -16,6 +16,14 @@
   function sets(sc){return (sc||"").split(" ").filter(Boolean).map(function(t){var p=t.split("-");return [+p[0],+p[1]];});}
   function flip(sc){return (sc||"").split(" ").filter(Boolean).map(function(t){var p=t.split("-");return p[1]+"-"+p[0];}).join(" ");}
   function mean(x){return x.length?x.reduce(function(s,v){return s+v;},0)/x.length:null;}
+
+  // the same 3-step meter every other sport uses
+  function lvl(p){return _confBits(p,null).cn;}
+  function meter(p){var c=_confBits(p,null);return '<span class="pr-cbar">'+c.segs+'</span><span class="pr-clab c'+c.cn+'">'+c.conf.toUpperCase()+'</span>';}
+  function sg(v){return (v>0?"+":"")+v;}
+  function am(d){return !d||d<=1?null:(d>=2?"+"+Math.round((d-1)*100):"\u2212"+Math.round(100/(d-1)));}
+  function tick(h){return h==null?'<i class="tt-g p">push</i>':(h?'<i class="tt-g w">\u2713</i>':'<i class="tt-g l">\u2717</i>');}
+  async function getAuth(u){var r=await fetch(u,{headers:authHeaders(),credentials:"same-origin",cache:"no-store"});if(!r.ok)throw 0;return r.json();}
 
   /* ---------- shell ---------- */
   window.openTT=function(id){
@@ -41,12 +49,15 @@
     loadBoard(!!S.b);clearInterval(bT);
     bT=setInterval(function(){if(!on()||S.id){clearInterval(bT);return;}if(!document.hidden)loadBoard(true);},20000);}
   function skel(){return '<div class="tt"><div class="lab-skel"><div></div><div></div><div></div><div></div></div></div>';}
-  async function loadBoard(){try{var d=await getJSON("/api/tt/board");if(!on()||S.id)return;S.b=d;}catch(e){if(!S.b&&on()&&!S.id){el("list").innerHTML='<div class="tt"><div class="lab-empty">The board didn\u2019t load. Pull to refresh or try again in a minute.</div></div>';}return;}
+  async function loadBoard(){try{var d=await getAuth("/api/tt/board");if(!on()||S.id)return;S.b=d;}catch(e){if(!S.b&&on()&&!S.id){el("list").innerHTML='<div class="tt"><div class="lab-empty">The board didn\u2019t load. Pull to refresh or try again in a minute.</div></div>';}return;}
     var a=document.activeElement;if(a&&a.id==="tt-q"){paintLists();return;}
     keepScroll(paintBoard);}
   function hit(m){return (S.lg==="all"||String(m.lg)===S.lg)&&(!S.q||(m.a+" "+m.b).toLowerCase().indexOf(S.q.toLowerCase())>=0);}
   function lgShort(id){var n=(S.b&&S.b.leagues||{})[String(id)]||"";return n.replace(" Series","");}
   function setCells(sc,cur,side){return sets(sc).map(function(s){var w=s[side]>s[1-side];return '<i class="'+(w?"w":"")+'">'+s[side]+'</i>';}).join("")+(cur?'<i class="c">'+cur[side]+'</i>':"");}
+  function pickStrip(m){var k=m.k,g=m.g;if(!k)return "";var N=short2(m.a,m.b);
+    var c=function(p,t,h){return '<i class="tt-c c'+lvl(p/100)+'">'+E(t)+' <b>'+p+'%</b>'+(g&&h!==undefined?tick(h):"")+'</i>';};
+    return '<span class="tt-k">'+c(k.w[1],N[k.w[0]],g?g.w:undefined)+(k.t?c(k.t[2],(k.t[0]==="o"?"Over ":"Under ")+k.t[1],g?g.t:undefined):"")+(k.s?c(k.s[2],N[k.s[0]]+" "+sg(k.s[1]),g?g.s:undefined):"")+'</span>';}
   function rowHTML(m,kind){
     var h=m.h||[0,0],n=h[0]+h[1],st=m.live||m.fin,wA=st&&st.sa>st.sb,wB=st&&st.sb>st.sa;
     var ln=m.line||{},bits=[];
@@ -55,23 +66,29 @@
     var side=function(i){var nm=i?m.b:m.a,w=i?wB:wA;
       return '<div class="tt-p'+(kind==="done"&&!w?" lo":"")+'"><span>'+E(nm)+'</span>'+(st?'<b>'+(i?st.sb:st.sa)+'</b><em>'+setCells(st.sc,st.cur,i)+'</em>':"")+'</div>';};
     return '<button class="tt-row'+(kind==="live"?" live":"")+'" onclick="openTTMatch('+m.id+')"><span class="tt-t">'+(kind==="live"?'<b class="tt-live">LIVE</b>':clock(m.ts))+'<small>'+E(lgShort(m.lg))+'</small></span>'+
-      '<span class="tt-m">'+side(0)+side(1)+'<span class="tt-x">'+E(bits.join("  \u00b7  "))+'</span></span><span class="tt-go">\u203a</span></button>';}
+      '<span class="tt-m">'+side(0)+side(1)+'<span class="tt-x">'+E(bits.join("  \u00b7  "))+'</span>'+pickStrip(m)+'</span><span class="tt-go">\u203a</span></button>';}
   function sec(t,n,body){return '<div class="tt-sec"><span>'+t+'</span><small>'+n+'</small></div>'+body;}
   function listsHTML(){var b=S.b||{},lv=(b.live||[]).filter(hit),late=(b.now||0)-300,all=(b.up||[]).filter(hit),up=all.filter(function(m){return m.ts>late;}),wait=all.filter(function(m){return m.ts<=late;}),dn=(b.done||[]).filter(hit),h="";
     if(lv.length)h+=sec("Live now",lv.length,lv.map(function(m){return rowHTML(m,"live");}).join(""));
     if(wait.length)h+=sec("Waiting on a score",wait.length,'<div class="tt-note">Past the start time, with no live scoring in the feed. The set scores post when they finish.</div>'+wait.map(function(m){return rowHTML(m,"up");}).join(""));
+    if(S.ord==="conf")up=up.slice().sort(function(x,y){return (y.k?y.k.w[1]:0)-(x.k?x.k.w[1]:0)||x.ts-y.ts;});
     var cap=S.upAll||S.q?up.length:25;
-    if(up.length)h+=sec("Up next",up.length,up.slice(0,cap).map(function(m){return rowHTML(m,"up");}).join("")+(up.length>cap?'<button class="lab-showall" onclick="ttSet(\'upAll\',true)">Show all '+up.length+'</button>':""));
+    if(up.length)h+=sec(S.ord==="conf"?"Most confident":"Up next",up.length,up.slice(0,cap).map(function(m){return rowHTML(m,"up");}).join("")+(up.length>cap?'<button class="lab-showall" onclick="ttSet(\'upAll\',true)">Show all '+up.length+'</button>':""));
     var c2=S.doneAll||S.q?dn.length:8;
     if(dn.length)h+=sec("Finished",dn.length,dn.slice(0,c2).map(function(m){return rowHTML(m,"done");}).join("")+(dn.length>c2?'<button class="lab-showall" onclick="ttSet(\'doneAll\',true)">Show all '+dn.length+'</button>':""));
     if(!h)h='<div class="lab-empty">'+(S.q?'No match on today\u2019s board for \u201c'+E(S.q)+'\u201d.':(b.on===false?'Table tennis is loading its first matches. Check back in a few minutes.':'No matches on the board right now.'))+'</div>';
     return h;}
   function paintLists(){var x=el("tt-lists");if(x)x.innerHTML=listsHTML();}
+  // every prediction locked before a start, graded: nothing left out
+  function recLine(b){var r=b.rec;if(!r||!r.win||r.win.w+r.win.l<30)return b.locked?'<div class="tt-note tt-rl">Winner picks are free. Total and spread picks are in Pro.</div>':"";
+    var f=function(t,x){var n=x.w+x.l;return n?t+' <b>'+x.w+'\u2013'+x.l+(x.p?'\u2013'+x.p:'')+'</b> ('+Math.round(100*x.w/n)+'%)':"";};
+    return '<div class="tt-note tt-rl">Every pick graded since '+dayOf(r.since)+': '+[f("winner",r.win),f("total",r.tot),f("spread",r.spr)].filter(Boolean).join(" \u00b7 ")+(b.locked?'. Winner picks are free, total and spread picks are in Pro.':'')+'</div>';}
   function paintBoard(){var b=S.b||{},lg=b.leagues||{};
     var pills=[["all","All"]].concat(Object.keys(lg).map(function(k){return [k,lg[k].replace(" Series","")];}));
-    el("list").innerHTML='<div class="tt"><div class="tt-h"><b>Table Tennis</b><span>Tap a match for head-to-head, set trends and point totals'+(b.count?', counted from '+Number(b.count).toLocaleString()+' finished matches'+(b.since?' since '+dayOf(Date.parse(b.since+"T12:00:00")/1000):''):'')+'.'+(b.count&&b.filling?' Three years are being loaded, so older meetings are still filling in.':'')+'</span></div>'+
+    el("list").innerHTML='<div class="tt"><div class="tt-h"><b>Table Tennis</b><span>Predicted winner, total and spread for every match, with how sure the model is'+(b.count?'. Built on '+Number(b.count).toLocaleString()+' finished matches'+(b.since?' since '+dayOf(Date.parse(b.since+"T12:00:00")/1000):''):'')+'.'+(b.count&&b.filling?' Three years are being loaded, so older meetings are still filling in.':'')+(b.count&&b.model===false?' The model is warming up, so predictions will appear in a minute or two.':'')+'</span></div>'+
       '<div class="tt-bar"><div class="lab-fg">'+pills.map(function(p){return '<button class="'+(S.lg===p[0]?"on":"")+'" onclick="ttSet(\'lg\',\''+p[0]+'\')">'+E(p[1])+'</button>';}).join("")+'</div>'+
-      '<input id="tt-q" type="search" placeholder="Find a player" value="'+_attr(S.q)+'" oninput="ttFind(this.value)" autocomplete="off" aria-label="Find a player"></div><div id="tt-lists">'+listsHTML()+'</div></div>';}
+      '<div class="lab-fg"><button class="'+(S.ord==="time"?"on":"")+'" onclick="ttSet(\'ord\',\'time\')">By time</button><button class="'+(S.ord==="conf"?"on":"")+'" onclick="ttSet(\'ord\',\'conf\')">Most confident</button></div>'+
+      '<input id="tt-q" type="search" placeholder="Find a player" value="'+_attr(S.q)+'" oninput="ttFind(this.value)" autocomplete="off" aria-label="Find a player"></div>'+recLine(b)+'<div id="tt-lists">'+listsHTML()+'</div></div>';}
   window.ttFind=function(v){S.q=v.trim();paintLists();};
   window.ttSet=function(k,v){S[k]=v;if(k==="tab"||k==="vs"||k==="win")S.more=false;keepScroll(S.id?paintMatch:paintBoard);};
   window.openTTMatch=function(id){S.y=window.scrollY||0;openMatch(id);};
@@ -86,13 +103,13 @@
   async function loadMatch(){var id=S.id;
     try{var r=await fetch("/api/tt/lab/"+id,{headers:authHeaders(),credentials:"same-origin",cache:"no-store"});if(!r.ok)throw 0;var d=await r.json();if(S.id!==id||!on())return;S.d=d;S.err=false;}
     catch(e){if(S.id!==id||!on())return;if(!S.d){el("list").innerHTML='<div class="tt">'+backBtn()+'<div class="lab-empty">That match didn\u2019t load.</div></div>';}return;}
-    if(!S.tab)S.tab=S.d.status==="live"?"live":"h2h";
+    if(!S.tab)S.tab="say";
     keepScroll(paintMatch);}
   async function pollLive(){var d=S.d,id=S.id;if(!d||d.status==="done"||d.status==="off")return;
     if(d.status==="up"&&d.ts*1000-Date.now()>120000)return;
     try{var x=await getJSON("/api/tt/live/"+id);if(S.id!==id||!S.d)return;
-      if(x.status==="live"){var was=S.d.status;S.d.live=x.live;S.d.status="live";if(was!=="live"&&S.tab==="h2h")S.tab="live";}
-      else if(x.status==="done"){S.d.status="done";S.d.fin=x.fin;S.d.live=null;}
+      if(x.status==="live"){var was=S.d.status;S.d.live=x.live;S.d.status="live";if(was!=="live")loadMatch();}
+      else if(x.status==="done"){S.d.status="done";S.d.fin=x.fin;S.d.live=null;setTimeout(function(){if(S.id===id)loadMatch();},4000);}
       else return;
       var a=document.activeElement;if(a&&a.type==="range"){var h=el("tt-hero");if(h)h.outerHTML=hero(S.d);return;}
       keepScroll(paintMatch);}catch(e){}}
@@ -129,22 +146,38 @@
     if(h.n)chips.push("Head-to-head "+(h.a>h.n-h.a?E(N[0])+" "+h.a+"\u2013"+(h.n-h.a):(h.a<h.n-h.a?E(N[1])+" "+(h.n-h.a)+"\u2013"+h.a:"level "+h.a+"\u2013"+h.a)));
     if(st&&ln.ml)chips.push("Opened "+ml(ln.ml[0])+" / "+ml(ln.ml[1]));
     if(ln.tot)chips.push("Total "+ln.tot);
-    if(ln.hcp!=null&&ln.hcp!==0)chips.push(E(N[0])+" "+(ln.hcp>0?"+":"")+ln.hcp+" pts");
+    if(ln.hcp!=null&&ln.hcp!==0)chips.push(E(N[0])+" "+(ln.hcp>0?"+":"")+ln.hcp+" sets");
     return '<div class="tt-hero" id="tt-hero"><div class="tt-hh"><span>'+E(d.lg)+'</span><span>'+tag+'</span></div>'+line(0)+line(1)+(chips.length?'<div class="tt-chips">'+chips.map(function(c){return '<span>'+c+'</span>';}).join("")+'</div>':"")+'</div>';}
 
   function paintMatch(){var d=S.d;if(!d)return;var N=short2(d.a,d.b);
-    var tabs=[["h2h","H2H"],["form","Form"],["sets","Sets"],["pts","Points"],["pat","Trends"]];if(d.status==="live")tabs.unshift(["live","Live"]);
-    if(!tabs.some(function(t){return t[0]===S.tab;}))S.tab="h2h";
+    var tabs=[["say","Picks"],["h2h","H2H"],["form","Form"],["sets","Sets"],["pts","Points"],["pat","Trends"]];if(d.status==="live")tabs.splice(1,0,["live","Live"]);
+    if(!tabs.some(function(t){return t[0]===S.tab;}))S.tab="say";
     var seg='<div class="pw-seg lab-seg tt-seg">'+tabs.map(function(t){return '<button class="'+(t[0]===S.tab?"on":"")+'" onclick="ttSet(\'tab\',\''+t[0]+'\')">'+t[1]+'</button>';}).join("")+'</div>';
     var fb=function(k,v,l){return '<button class="'+(S[k]===v?"on":"")+'" onclick="ttSet(\''+k+'\',\''+v+'\')">'+l+'</button>';};
     var filt=(!d.locked&&(S.tab==="sets"||S.tab==="pts"||S.tab==="pat"||S.tab==="form"))?'<div class="lab-filt">'+(S.tab!=="form"&&d.h2h.n?'<div class="lab-fg">'+fb("vs","all","Vs everyone")+fb("vs","h2h","Vs each other")+'</div>':"")+'<div class="lab-fg">'+fb("win","20","Last 20")+fb("win","50","Last 50")+fb("win","all","All")+'</div></div>':"";
     if(!d.h2h.n&&S.vs==="h2h")S.vs="all";
-    var body={h2h:tabH2H,form:tabForm,sets:tabSets,pts:tabPts,pat:tabPat,live:tabLive}[S.tab](d,N);
+    var body={say:tabSay,h2h:tabH2H,form:tabForm,sets:tabSets,pts:tabPts,pat:tabPat,live:tabLive}[S.tab](d,N);
     var none=(!d.ma.n||!d.mb.n)?'<div class="lab-miss">No finished matches on file yet for '+E(!d.ma.n&&!d.mb.n?d.a+" or "+d.b:(!d.ma.n?d.a:d.b))+'.</div>':"";
     el("list").innerHTML='<div class="tt">'+backBtn()+hero(d)+seg+filt+none+'<div class="panel">'+body+'</div>'+
-      '<div class="lab-foot">Counted from finished TT Elite Series and Czech Liga Pro matches. These are rates from past matches, not picks, and grey numbers come from fewer than 10.</div></div>';}
+      '<div class="lab-foot">'+(S.tab==="say"?"Model predictions, not guarantees. Each one locks when the match starts and gets graded, win or lose.":"Counted from finished TT Elite Series and Czech Liga Pro matches. Grey numbers come from fewer than 10.")+'</div></div>';}
   function gate(t,s){return llGateHTML("tt",t,s);}
 
+  function tabSay(d,N){var s=d.say,F2=[d.a,d.b];
+    if(!s)return '<div class="lab-empty">'+(d.why==="load"?"The model is warming up. Check back in a minute or two.":(d.why==="new"?"No prediction yet. The model needs 20 past matches from each player, and "+E(d.seen[0]<20?d.a:d.b)+" has "+Math.min.apply(null,d.seen)+".":"No prediction was locked in before this one started."))+'</div>';
+    var k=s.k,h=s.hit||{},w=k.win,cb=_confBits(w.p,null);
+    var bd=function(n){var b=s.band&&s.band[n];return b?'<div class="tt-band">Picks this strong hit <b>'+b[2]+'%</b> of the time in testing <small>('+Number(b[3]).toLocaleString()+' matches)</small></div>':"";};
+    var need=function(p){return p?'At '+am(p)+' you need '+(100/p).toFixed(1)+'% to break even.':"";};
+    var o='<div class="pr-card tt-w"><div class="pr-top"><div><div class="pr-k">Predicted winner</div><div class="pr-win">'+E(F2[w.s])+(h.win!==undefined?" "+tick(h.win):"")+'</div></div><div class="pr-wp"><div class="pr-wpn">'+Math.round(100*w.p)+'%</div><div class="pr-k">win prob</div></div></div>'+
+      '<div class="pr-conf"><span class="pr-k">Confidence</span>'+meter(w.p)+'</div>'+(w.pr?'<div class="tt-need">'+need(w.pr)+'</div>':"")+bd("win")+'</div>';
+    if(d.locked)return o+gate("Total and spread picks","Over or under, the sets spread and the exact score chances for "+N[0]+" and "+N[1]+", each with its own confidence meter.");
+    var card=function(t,p,x,n,sub){return '<div class="tt-pick"><div class="tt-pt"><div><div class="pr-k">'+t+'</div><div class="tt-pv">'+p+(h[n]!==undefined?" "+tick(h[n]):"")+'</div></div><div class="tt-pp">'+Math.round(100*x.p)+'%</div></div><div class="pr-conf"><span class="pr-k">Confidence</span>'+meter(x.p)+'</div><div class="tt-need">'+sub+'</div>'+bd(n)+'</div>';};
+    o+=card("Total points",(k.tot.s==="o"?"Over ":"Under ")+k.tot.l,k.tot,"tot","Model expects about "+Math.round(s.tot)+" points. "+(k.tot.bk?need(k.tot.pr):"No line posted yet, so this uses "+k.tot.l+"."));
+    o+=card("Spread (sets)",E(N[k.spr.s])+" "+sg(k.spr.l),k.spr,"spr",(k.spr.l<0?E(N[k.spr.s])+" has to win by "+(k.spr.l<-2?"3 sets":"2 or more sets")+". ":E(N[k.spr.s])+" covers by winning or by losing "+(k.spr.l>2?"by 2 sets or fewer":"3-2")+". ")+(k.spr.bk?need(k.spr.pr):"No line posted yet."));
+    var ex=s.ex,nm=[["3-0",0],["3-1",1],["3-2",2]],mx=Math.max.apply(null,ex);
+    o+='<div class="tt-sub">Exact score chances</div><div class="tt-ex">'+[0,1].map(function(i){return '<div><b>'+E(N[i])+'</b>'+nm.map(function(x){var v=ex[i*3+x[1]];return '<div class="tt-er'+(v===mx?" top":"")+'"><span>'+x[0]+'</span><i><u style="width:'+Math.round(100*v/mx)+'%"></u></i><em>'+Math.round(100*v)+'%</em></div>';}).join("")+'</div>';}).join("")+'</div>';
+    var fv=Math.round(100*s.s45),sw=Math.round(100*(1-s.s35));
+    o+='<div class="lab-kv tt-len"><div><small>Ends in 3 sets</small><b>'+sw+'%</b><span>a typical match is 31%</span></div><div><small>Goes to 5 sets</small><b>'+fv+'%</b><span>a typical match is 31%</span></div></div>';
+    return o;}
   function tabH2H(d,N){var h=d.h2h,n=h.n,b=n-h.a;if(!n)return '<div class="lab-empty">'+E(N[0])+' and '+E(N[1])+' haven\u2019t met in the matches on file.</div>';
     var lead=h.a>b?N[0]:(b>h.a?N[1]:null);
     var o='<div class="lab-rec"><div><b>'+h.a+'</b><span>'+E(N[0])+'</span></div><div class="lab-rec-m">'+(lead?E(lead)+" leads":"Level")+'<small>'+n+' meeting'+(n===1?"":"s")+'</small></div><div><b>'+b+'</b><span>'+E(N[1])+'</span></div></div>';
@@ -200,9 +233,9 @@
   function ptsBody(d,N){var p=pools(d),A=count(p[0]),B=count(p[1]),H=count(d.h2h.rows),ln=d.line||{},o='<div id="tt-pts">';
     var ov=function(xs,L){return xs.filter(function(v){return v>L;}).length;};
     if(S.pm==="sp"){
-      if(S.hc==null)S.hc=ln.hcp?(Math.abs(ln.hcp%1)===0.5?ln.hcp:(ln.hcp>0?half(ln.hcp):-half(-ln.hcp))):-2.5;
+      if(S.hc==null)S.hc=d.say&&d.say.pm!=null?(d.say.pm>=0?-half(d.say.pm):half(-d.say.pm)):-2.5;
       var hc=S.hc,co=function(xs,q){return xs.filter(function(v){return v+q>0;}).length;};
-      o+=slider(E(N[0])+" points spread",hc,-25.5,25.5,"hc",ln.hcp&&Math.abs(ln.hcp%1)===0.5?ln.hcp:null)+names(N,A,B)+
+      o+=slider(E(N[0])+" points spread",hc,-25.5,25.5,"hc",null)+names(N,A,B)+
         rate(E(N[0])+" "+(hc>0?"+":"")+hc+" / "+E(N[1])+" "+(-hc>0?"+":"")+(-hc),co(A.dif,hc),A.n,co(B.dif,-hc),B.n)+num("Avg points margin",mean(A.dif),mean(B.dif));
       if(H.n)o+='<div class="lab-h2hl">Against each other: '+E(N[0])+' '+(hc>0?"+":"")+hc+' in <b>'+co(H.dif,hc)+' of '+H.n+'</b></div>';
       return o+'</div>';}
@@ -212,6 +245,8 @@
     o+=slider(S.pm==="tot"?"Total points":"Points in set 1",L,S.pm==="tot"?40.5:11.5,S.pm==="tot"?130.5:30.5,sk,S.pm==="tot"&&ln.tot&&ln.tot%1===0.5?ln.tot:null)+hist(all,L,S.pm==="tot"?4:1)+
       '<div class="lab-hl"><span>\u25a0 over '+L+'</span> '+(S.vs==="h2h"?"in their meetings":"in both players\u2019 matches")+'</div>'+names(N,A,B)+
       rate("Over "+L,ov(A[key],L),A.n,ov(B[key],L),B.n)+rate("Under "+L,A.n-ov(A[key],L),A.n,B.n-ov(B[key],L),B.n)+num(S.pm==="tot"?"Avg total points":"Avg set 1 points",mean(A[key]),mean(B[key]));
+    var mv=S.pm==="tot"&&d.say&&d.say.ov?d.say.ov[L.toFixed(1)]:null;
+    if(mv!=null)o+='<div class="lab-h2hl">The model for this match: over '+L+' is <b>'+mv+'%</b>, under is <b>'+(100-mv)+'%</b></div>';
     if(H.n&&S.vs!=="h2h")o+='<div class="lab-h2hl">Against each other: over '+L+' in <b>'+ov(H[key],L)+' of '+H.n+'</b></div>';
     return o+'</div>';}
   function tabLive(d,N){var x=d.live;if(!x)return '<div class="lab-empty">The live read starts with the first point.</div>';
