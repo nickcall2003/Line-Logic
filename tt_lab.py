@@ -230,7 +230,7 @@ def health():
     if s["last_live"] and time.time() - s["last_live"] > 600:
         return "warn", f"live scores quiet for {int((time.time() - s['last_live']) / 60)} min; {n:,} matches stored"
     more = f", history back to {_nav['since']}" + (", still loading" if _nav["filling"] else "") if _nav["since"] else ""
-    return "ok", f"{n:,} matches stored, {len(F.LIVE)} live{more}"
+    return "ok", f"{n:,} matches stored, {len(F.LIVE)} live of {(s.get('inplay') or (0,))[0]} in the feed{more}"
 
 
 @router.get("/api/tt/private")

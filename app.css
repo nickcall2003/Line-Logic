@@ -3472,6 +3472,7 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .tt-bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
 .tt-bar input{flex:1 1 150px;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);color:var(--ink);font:inherit;font-size:16px;padding:6px 11px}
 .tt-bar input:focus{outline:none;border-color:var(--clay-bright)}
+.tt-note{font-size:12px;line-height:1.4;color:var(--muted,#8b93a1);margin:-2px 0 8px}
 .tt-sec{display:flex;align-items:baseline;gap:8px;margin:18px 0 6px;font-weight:700;font-size:14px}
 .tt-sec small{color:var(--muted-2);font-weight:400;font-size:12px;font-variant-numeric:tabular-nums}
 .tt-row{display:grid;grid-template-columns:68px minmax(0,1fr) 12px;gap:10px;align-items:center;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:7px;color:var(--ink);font:inherit;cursor:pointer}

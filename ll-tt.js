@@ -57,8 +57,9 @@
     return '<button class="tt-row'+(kind==="live"?" live":"")+'" onclick="openTTMatch('+m.id+')"><span class="tt-t">'+(kind==="live"?'<b class="tt-live">LIVE</b>':clock(m.ts))+'<small>'+E(lgShort(m.lg))+'</small></span>'+
       '<span class="tt-m">'+side(0)+side(1)+'<span class="tt-x">'+E(bits.join("  \u00b7  "))+'</span></span><span class="tt-go">\u203a</span></button>';}
   function sec(t,n,body){return '<div class="tt-sec"><span>'+t+'</span><small>'+n+'</small></div>'+body;}
-  function listsHTML(){var b=S.b||{},lv=(b.live||[]).filter(hit),up=(b.up||[]).filter(hit),dn=(b.done||[]).filter(hit),h="";
+  function listsHTML(){var b=S.b||{},lv=(b.live||[]).filter(hit),late=(b.now||0)-300,all=(b.up||[]).filter(hit),up=all.filter(function(m){return m.ts>late;}),wait=all.filter(function(m){return m.ts<=late;}),dn=(b.done||[]).filter(hit),h="";
     if(lv.length)h+=sec("Live now",lv.length,lv.map(function(m){return rowHTML(m,"live");}).join(""));
+    if(wait.length)h+=sec("Waiting on a score",wait.length,'<div class="tt-note">Past the start time, with no live scoring in the feed. The set scores post when they finish.</div>'+wait.map(function(m){return rowHTML(m,"up");}).join(""));
     var cap=S.upAll||S.q?up.length:25;
     if(up.length)h+=sec("Up next",up.length,up.slice(0,cap).map(function(m){return rowHTML(m,"up");}).join("")+(up.length>cap?'<button class="lab-showall" onclick="ttSet(\'upAll\',true)">Show all '+up.length+'</button>':""));
     var c2=S.doneAll||S.q?dn.length:8;

@@ -276,9 +276,17 @@ def finals_version():
 
 
 def poll_live():
-    d = _get("/v3/events/inplay", sport_id=SPORT)
+    res = []
+    for page in range(1, 6):                 # every table tennis league worldwide shares this list
+        d = _get("/v3/events/inplay", sport_id=SPORT, page=page)
+        got = d.get("results") or []
+        res += got
+        pg = d.get("pager") or {}
+        if not got or page * (_int(pg.get("per_page"), 50) or 50) >= _int(pg.get("total")):
+            break
     now = time.time()
-    rows = [p for p in (parse_event(e) for e in d.get("results") or []) if p and p["st"] == 1]
+    rows = list({p["id"]: p for p in (parse_event(e) for e in res) if p and p["st"] == 1}.values())
+    STATUS["inplay"] = (len(res), len(rows))
     with _live_lock:
         new = [p for p in rows if p["id"] not in LIVE]
         gone = [m for m in LIVE if m not in {p["id"] for p in rows}]
