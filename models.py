@@ -838,8 +838,8 @@ class TTPlayer(Base):
 
 class TTMatch(Base):
     """One table tennis match. sc is every set from A's side: "11-7 9-11 11-5".
-    ml_* are decimal prices, hcp is A's points handicap, tot the total points
-    line, all last seen before the first point."""
+    ml_*, hcp_a/hcp_b and tot_o/tot_u are decimal prices, hcp is A's handicap,
+    tot the total points line, all last seen before the first point."""
     __tablename__ = "tt_matches"
 
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=False)
@@ -855,6 +855,8 @@ class TTMatch(Base):
     ml_a: Mapped[float | None] = mapped_column(Float, nullable=True)
     ml_b: Mapped[float | None] = mapped_column(Float, nullable=True)
     hcp: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hcp_a: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hcp_b: Mapped[float | None] = mapped_column(Float, nullable=True)
     tot: Mapped[float | None] = mapped_column(Float, nullable=True)
     tot_o: Mapped[float | None] = mapped_column(Float, nullable=True)
     tot_u: Mapped[float | None] = mapped_column(Float, nullable=True)

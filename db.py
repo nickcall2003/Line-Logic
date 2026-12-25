@@ -157,6 +157,8 @@ def init_db() -> None:
         ("ats_results", "close_spread", "FLOAT"),
         ("ats_results", "close_side", "VARCHAR(8)"),
         ("ats_results", "close_result", "VARCHAR(8)"),
+        ("tt_matches", "hcp_a", "FLOAT"),
+        ("tt_matches", "hcp_b", "FLOAT"),
     )
     try:
         from sqlalchemy import text

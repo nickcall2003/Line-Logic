@@ -382,7 +382,7 @@ def parse_odds(d):
         out["ml_a"], out["ml_b"] = ml
     sp = pre(2, "home_od", "handicap", "away_od")
     if sp:
-        out["hcp"] = sp[1]
+        out["hcp_a"], out["hcp"], out["hcp_b"] = sp
     to = pre(3, "over_od", "handicap", "under_od")
     if to:
         out["tot_o"], out["tot"], out["tot_u"] = to
@@ -418,6 +418,45 @@ def poll_odds(limit=30):
         except Exception as e:
             print(f"[tt] private reads skipped: {type(e).__name__}: {e}")
     return len(ids)
+
+
+ODDS_BACK_DAYS = 45
+
+
+def _odds_history_loop():
+    """Closing lines for recent finals, newest first, so predictions can be
+    graded against the book. Runs on whatever calls live scores leave over."""
+    from db import SessionLocal
+    from models import TTMatch as M
+    time.sleep(60)
+    while True:
+        try:
+            if history_from()[1]:
+                time.sleep(300)                # the match history goes first
+                continue
+            floor = int(time.time()) - ODDS_BACK_DAYS * 86400
+            with SessionLocal() as db:
+                ids = [r[0] for r in db.query(M.id).filter(M.st == 3, M.sc != "", M.odds_at.is_(None), M.ts > floor)
+                       .order_by(M.ts.desc()).limit(40).all()]
+            if not ids:
+                time.sleep(1800)
+                continue
+            for mid in ids:
+                o = parse_odds(_get("/v2/event/odds", history=True, event_id=mid, odds_market="1,2,3"))
+                with SessionLocal() as db:
+                    m = db.get(M, mid)
+                    if m:
+                        for k, v in o.items():
+                            setattr(m, k, v)
+                        m.odds_at = int(time.time())
+                        db.commit()
+                STATUS["odds_back"] = STATUS.get("odds_back", 0) + 1
+        except FeedError as e:
+            print(f"[tt] past lines: {e}")
+            time.sleep(300)
+        except Exception as e:
+            print(f"[tt] past lines: {type(e).__name__}: {e}")
+            time.sleep(60)
 
 
 def _on_finals(ids):
@@ -524,4 +563,7 @@ def start():
     _started = True
     threading.Thread(target=_live_loop, daemon=True).start()
     threading.Thread(target=_history_loop, daemon=True).start()
+    threading.Thread(target=_odds_history_loop, daemon=True).start()
+    import tt_model
+    threading.Thread(target=tt_model.run_forever, daemon=True).start()
     print("[tt] table tennis feed started")

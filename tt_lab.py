@@ -233,6 +233,15 @@ def health():
     return "ok", f"{n:,} matches stored, {len(F.LIVE)} live of {(s.get('inplay') or (0,))[0]} in the feed{more}"
 
 
+@router.get("/api/tt/accuracy")
+def accuracy():
+    """How the predictions did on matches they had not seen. Totals only."""
+    import tt_model as T
+    c = T._S["check"]
+    return JSONResponse({"ready": T.ready(), "matches": T._S["count"], "fitted_at": int(T._S["at"]), "took_s": T._S.get("took"),
+                         "past_lines": F.STATUS.get("odds_back", 0), "error": T._S["error"], "check": c}, headers=_NO)
+
+
 @router.get("/api/tt/private")
 def private(request: Request, authorization: str | None = Header(None)):
     """Admin: how the model test is going."""
