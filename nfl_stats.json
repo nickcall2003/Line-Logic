@@ -1,10 +1,10 @@
 {
   "season": 2026,
-  "updated": "2026-12-25T17:31:30.312584Z",
+  "updated": "2026-12-26T16:48:15.406789Z",
   "source": "nflverse pbp",
   "prior_plays": 400.0,
-  "lg_off": 0.0127,
-  "lg_def": 0.0127,
+  "lg_off": 0.0128,
+  "lg_def": 0.0128,
   "teams": {
     "ari": {
       "name": "ARI",
@@ -35,12 +35,12 @@
     },
     "buf": {
       "name": "BUF",
-      "off_epa": 0.1076,
-      "def_epa": 0.0163,
-      "net_epa": 0.0913,
-      "plays": 876,
-      "raw_off_epa": 0.1256,
-      "raw_def_epa": 0.0195
+      "off_epa": 0.1094,
+      "def_epa": 0.017,
+      "net_epa": 0.0924,
+      "plays": 940,
+      "raw_off_epa": 0.1269,
+      "raw_def_epa": 0.0202
     },
     "car": {
       "name": "CAR",
@@ -53,12 +53,12 @@
     },
     "chi": {
       "name": "CHI",
-      "off_epa": 0.0494,
-      "def_epa": -0.0054,
-      "net_epa": 0.0548,
-      "plays": 931,
-      "raw_off_epa": 0.053,
-      "raw_def_epa": -0.0209
+      "off_epa": 0.0464,
+      "def_epa": -0.0043,
+      "net_epa": 0.0508,
+      "plays": 997,
+      "raw_off_epa": 0.0487,
+      "raw_def_epa": -0.0183
     },
     "cin": {
       "name": "CIN",
@@ -89,12 +89,12 @@
     },
     "den": {
       "name": "DEN",
-      "off_epa": 0.0135,
-      "def_epa": -0.0168,
-      "net_epa": 0.0303,
-      "plays": 842,
-      "raw_off_epa": 0.0082,
-      "raw_def_epa": -0.0145
+      "off_epa": 0.0143,
+      "def_epa": -0.0092,
+      "net_epa": 0.0235,
+      "plays": 909,
+      "raw_off_epa": 0.0097,
+      "raw_def_epa": -0.0039
     },
     "det": {
       "name": "DET",
@@ -107,12 +107,12 @@
     },
     "gb": {
       "name": "GB",
-      "off_epa": 0.0499,
-      "def_epa": -0.0019,
-      "net_epa": 0.0517,
-      "plays": 841,
-      "raw_off_epa": 0.0443,
-      "raw_def_epa": -0.015
+      "off_epa": 0.0485,
+      "def_epa": -0.0024,
+      "net_epa": 0.0509,
+      "plays": 898,
+      "raw_off_epa": 0.0426,
+      "raw_def_epa": -0.0148
     },
     "hou": {
       "name": "HOU",
@@ -152,12 +152,12 @@
     },
     "la": {
       "name": "LA",
-      "off_epa": 0.0668,
-      "def_epa": -0.0323,
-      "net_epa": 0.0991,
-      "plays": 907,
-      "raw_off_epa": 0.0631,
-      "raw_def_epa": -0.0466
+      "off_epa": 0.0599,
+      "def_epa": -0.029,
+      "net_epa": 0.0889,
+      "plays": 965,
+      "raw_off_epa": 0.0536,
+      "raw_def_epa": -0.0408
     },
     "lac": {
       "name": "LAC",
@@ -179,8 +179,8 @@
     },
     "mia": {
       "name": "MIA",
-      "off_epa": -0.0608,
-      "def_epa": 0.0734,
+      "off_epa": -0.0607,
+      "def_epa": 0.0735,
       "net_epa": -0.1342,
       "plays": 792,
       "raw_off_epa": -0.0938,
@@ -251,12 +251,12 @@
     },
     "sea": {
       "name": "SEA",
-      "off_epa": 0.027,
-      "def_epa": -0.0619,
-      "net_epa": 0.0889,
-      "plays": 836,
-      "raw_off_epa": 0.0264,
-      "raw_def_epa": -0.0737
+      "off_epa": 0.0274,
+      "def_epa": -0.0634,
+      "net_epa": 0.0909,
+      "plays": 896,
+      "raw_off_epa": 0.0271,
+      "raw_def_epa": -0.0751
     },
     "sf": {
       "name": "SF",
