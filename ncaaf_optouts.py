@@ -13,6 +13,13 @@ Sources, merged:
                                  (every entry carries the article it came from)
   /data/ncaaf_optouts_admin.json admin adds/removals from the game page
 
+Coaching changes (type "coach", pos HC / OC / DC): a head coach or coordinator
+who will not be on the sideline for the bowl (fired, or left for another job and
+not coaching the game). Fixed weights in COACH_ELO, capped per team at
+COACH_CAP. Only changes after the regular season belong here: a coach fired in
+October is already in the team's results. Players who follow a coach out are
+listed on their own (portal), so the coach weight is only the lost game plan.
+
 Player value (Elo, 0.045 projected points per Elo; QB starter 110 = ~5 pts):
   position weight (injuries._POS["ncaaf"]) x his role on the team, from CFBD's
   2026 season stats: the starting QB by pass attempts; skill players by
@@ -34,9 +41,14 @@ SEED_PATH = os.path.join(_HERE, "ncaaf_optouts.json")
 ADMIN_PATH = "/data/ncaaf_optouts_admin.json" if os.path.isdir("/data") else "ncaaf_optouts_admin.json"
 INDEX_PATH = "/data/ncaaf_player_index.json" if os.path.isdir("/data") else "ncaaf_player_index.json"
 INDEX_TTL = 20 * 3600
-TYPES = ("opt-out", "portal", "injury", "suspension", "other")
+TYPES = ("opt-out", "portal", "injury", "suspension", "other", "coach")
 NONQB_CAP = 200.0          # Elo, ~9 points: a bowl team can lose most of a unit
 QB_CAP = 150.0             # Elo, ~7 points: starter + the next man up both gone
+# Coaches gone for the bowl. HC ~2 pts, coordinator ~1.3 pts; all three ~3 pts.
+COACH_ELO = {"HC": 45.0, "OC": 30.0, "DC": 30.0}
+COACH_CAP = 70.0
+COACH_POS = {"HC": "HC", "OC": "OC", "DC": "DC", "HEAD COACH": "HC",
+             "OFFENSIVE COORDINATOR": "OC", "DEFENSIVE COORDINATOR": "DC"}
 
 _lock = threading.Lock()
 _idx = {"t": 0.0, "d": None}
@@ -246,6 +258,11 @@ def _find(rows, name, pos=None):
 
 def value(e, team_names=()):
     """-> (elo, detail) for one absence."""
+    cpos = COACH_POS.get(str(e.get("pos") or "").strip().upper())
+    if cpos or e.get("type") == "coach":
+        cpos = cpos or "HC"
+        role = {"HC": "head coach", "OC": "offensive coordinator", "DC": "defensive coordinator"}[cpos]
+        return COACH_ELO[cpos], {"pos": cpos, "role": role + " not coaching the bowl", "coach": True}
     idx = index() or {}
     players = idx.get("players") or {}
     name = e.get("player") or ""
@@ -302,8 +319,10 @@ def team_penalties():
         elo, det = value(e)
         k = str(e.get("team_id") or "") or norm(e.get("team"))
         t = by.setdefault(k, {"team": e.get("team"), "team_id": e.get("team_id"), "qb": 0.0, "other": 0.0,
-                              "players": []})
-        if det.get("pos") == "QB":
+                              "coach": 0.0, "players": []})
+        if det.get("coach"):
+            t["coach"] += elo
+        elif det.get("pos") == "QB":
             t["qb"] += elo
         else:
             t["other"] += elo
@@ -313,7 +332,8 @@ def team_penalties():
     for t in by.values():
         # two QBs who split the job both out = the third string plays: worse than
         # losing one, but not two full starters' worth
-        t["penalty"] = round(min(t["qb"], QB_CAP) + min(t["other"], NONQB_CAP), 1)
+        t["penalty"] = round(min(t["qb"], QB_CAP) + min(t["other"], NONQB_CAP)
+                             + min(t["coach"], COACH_CAP), 1)
         t["players"].sort(key=lambda x: -x["impact"])
     return by
 

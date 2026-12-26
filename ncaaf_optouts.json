@@ -1,7 +1,7 @@
 {
  "season": 2026,
- "updated": "2026-12-25T19:54:23.152567Z",
- "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
+ "updated": "2026-12-26T02:56:44.767720Z",
+ "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left, and head coaches / coordinators who won't coach the bowl). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
    "team": "Toledo",
@@ -4124,6 +4124,78 @@
    "pos": "S",
    "type": "injury",
    "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Wake Forest",
+   "team_id": "154",
+   "abbr": "WAKE",
+   "player": "Jake Dickert",
+   "pos": "HC",
+   "type": "coach",
+   "source": "https://frontofficesports.com/article/michigan-bound-jake-dickert-wont-coach-wake-forest-in-rose-bowl/"
+  },
+  {
+   "team": "Northwestern",
+   "team_id": "77",
+   "abbr": "NU",
+   "player": "Chip Kelly",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://fieldlevelmedia.com/ncaaf/northwestern-elevates-jerry-neuheisel-to-fill-chip-kellys-oc-role/"
+  },
+  {
+   "team": "North Carolina",
+   "team_id": "153",
+   "abbr": "UNC",
+   "player": "Bobby Petrino",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://sports.yahoo.com/college-football/articles/2026-college-football-bowl-news-170047705.html"
+  },
+  {
+   "team": "East Carolina",
+   "team_id": "151",
+   "abbr": "ECU",
+   "player": "Jordan Davis",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://sports.yahoo.com/college-football/articles/2026-college-football-bowl-news-170047705.html"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Sean Brophy",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://sports.yahoo.com/college-football/articles/2026-college-football-bowl-news-170047705.html"
+  },
+  {
+   "team": "Virginia Tech",
+   "team_id": "259",
+   "abbr": "VT",
+   "player": "Brent Pry",
+   "pos": "DC",
+   "type": "coach",
+   "source": "https://wset.com/sports/college-sports/after-pry-exit-scott-symons-joins-as-dc-and-midget-takes-interim-defensive-play-calls"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Charlie Weis Jr.",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://www.saturdaydownsouth.com/news/college-football/lane-kiffin-confirms-dual-offensive-coordinators-declines-to-name-play-caller/"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Cory Sanders",
+   "pos": "DC",
+   "type": "coach",
+   "source": "https://heavy.com/sports/college-football/pitt-joe-bowen-defensive-coordinator-florida-state-michigan-state/"
   }
  ]
 }

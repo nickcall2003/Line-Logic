@@ -2204,6 +2204,7 @@ function injStatusShort(s){s=(s||"").toLowerCase();
   if(s==="portal")return"PORTAL";
   if(s==="suspension")return"SUSP";
   if(s==="other")return"OUT";
+  if(s==="coach")return"GONE";
   if(s.indexOf("doubt")>=0)return"DBT";
   if(s.indexOf("quest")>=0)return"QST";
   if(s.indexOf("game-time")>=0)return"GTD";
@@ -2237,15 +2238,15 @@ function injuryPanelHTML(g){if(!g)return"";var _hold=injuryHoldHTML(g);
     return '<div class="injp-col"><div class="injp-team">'+abbr+'</div>'+rows+'</div>';};
   return _hold+'<div class="injp"><div class="injp-h"><span class="inj-ico">\u2695</span> '+(anyOO?'Bowl opt-outs and injuries factored into this prediction':'Injuries factored into this prediction')+'</div>'+
     '<div class="injp-cols">'+col(g.away.abbr,ia)+col(g.home.abbr,ih)+'</div>'+
-    (anyOO?'<div class="oo-note">Opt-outs (draft), transfer-portal exits and injuries confirmed by bowl trackers; each player is weighted by his 2026 role (a starting QB moves the line ~5 points, a reserve almost nothing). \u2197 opens the report.</div>':'')+
+    (anyOO?'<div class="oo-note">Opt-outs (draft), transfer-portal exits, injuries and coaches who won\u2019t coach the bowl, confirmed by bowl trackers; each player is weighted by his 2026 role (a starting QB moves the line ~5 points, a reserve almost nothing). \u2197 opens the report.</div>':'')+
     '</div>'+_oo;}
 // Admin: add / remove a bowl absence on this game (ncaaf_optouts.py)
 function ooAdminHTML(g){if(!(LLPRO&&LLPRO.admin))return "";
   var opt=function(t){return '<option value="'+_attr(t.team_id||"")+'|'+_attr(t.location||t.short||t.name||"")+'">'+esc2(t.abbr||t.short||"")+'</option>';};
   return '<details class="oo-adm"><summary>Admin: add an opt-out / absence</summary>'+
     '<div class="oo-f"><input id="oo-p" placeholder="Player name"><select id="oo-t">'+opt(g.away)+opt(g.home)+'</select>'+
-    '<select id="oo-pos"><option>QB</option><option>RB</option><option>WR</option><option>TE</option><option>OL</option><option>DT</option><option>DE</option><option>EDGE</option><option>LB</option><option>CB</option><option>S</option><option>K</option></select>'+
-    '<select id="oo-ty"><option value="opt-out">Opt-out</option><option value="portal">Portal</option><option value="injury">Injury</option><option value="suspension">Suspension</option><option value="other">Other</option></select>'+
+    '<select id="oo-pos"><option>QB</option><option>RB</option><option>WR</option><option>TE</option><option>OL</option><option>DT</option><option>DE</option><option>EDGE</option><option>LB</option><option>CB</option><option>S</option><option>K</option><option value="HC">HC (coach)</option><option value="OC">OC (coach)</option><option value="DC">DC (coach)</option></select>'+
+    '<select id="oo-ty"><option value="opt-out">Opt-out</option><option value="portal">Portal</option><option value="injury">Injury</option><option value="suspension">Suspension</option><option value="other">Other</option><option value="coach">Coach gone</option></select>'+
     '<input id="oo-src" placeholder="Source link (article)"><button onclick="ooAdd(this)">Add</button></div>'+
     '<div class="oo-note">Moves this game\u2019s projection within a minute. Weighted by the player\u2019s 2026 role.</div></details>';}
 async function ooAdd(btn){var p=(document.getElementById("oo-p")||{}).value||"";if(!p.trim())return;
