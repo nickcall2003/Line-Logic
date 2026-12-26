@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-26T02:56:44.767720Z",
+ "updated": "2026-12-26T19:49:13.749548Z",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left, and head coaches / coordinators who won't coach the bowl). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -792,15 +792,6 @@
    "abbr": "CMU",
    "player": "Korver Demma",
    "pos": "DL",
-   "type": "injury",
-   "source": "https://bluechipanalytics.com/college-football/opt-outs/"
-  },
-  {
-   "team": "Central Michigan",
-   "team_id": "2117",
-   "abbr": "CMU",
-   "player": "Angel Flores",
-   "pos": "QB",
    "type": "injury",
    "source": "https://bluechipanalytics.com/college-football/opt-outs/"
   },
@@ -4196,6 +4187,447 @@
    "pos": "DC",
    "type": "coach",
    "source": "https://heavy.com/sports/college-football/pitt-joe-bowen-defensive-coordinator-florida-state-michigan-state/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Ja'Maric Morris",
+   "pos": "DB",
+   "type": "opt-out",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Jalen McNair",
+   "pos": "S",
+   "type": "opt-out",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Jam Jackson",
+   "pos": "CB",
+   "type": "opt-out",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Virginia",
+   "team_id": "258",
+   "abbr": "UVA",
+   "player": "Myles Brown",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Northwestern",
+   "team_id": "77",
+   "abbr": "NU",
+   "player": "Ezomo Oratokhai",
+   "pos": "OL",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "James Madison",
+   "team_id": "256",
+   "abbr": "JMU",
+   "player": "JaKobe Campbell",
+   "pos": "OL",
+   "type": "other",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "James Madison",
+   "team_id": "256",
+   "abbr": "JMU",
+   "player": "George Pettaway",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Pittsburgh",
+   "team_id": "221",
+   "abbr": "PITT",
+   "player": "Ryan Baer",
+   "pos": "OT",
+   "type": "opt-out",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Marshall",
+   "team_id": "276",
+   "abbr": "MRSH",
+   "player": "Khalil Wilkins",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Dasan Smith",
+   "pos": "OL",
+   "type": "opt-out",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Talon Smith",
+   "pos": "OL",
+   "type": "opt-out",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Josiah Booker",
+   "pos": "WR",
+   "type": "opt-out",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Central Michigan",
+   "team_id": "2117",
+   "abbr": "CMU",
+   "player": "Geno Seets",
+   "pos": "QB",
+   "type": "other",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "A.J. Turner",
+   "pos": "RB",
+   "type": "other",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Minnesota",
+   "team_id": "135",
+   "abbr": "MINN",
+   "player": "Dylan Wittke",
+   "pos": "QB",
+   "type": "other",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Duke",
+   "team_id": "150",
+   "abbr": "DUKE",
+   "player": "Roman Fina",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Duke",
+   "team_id": "150",
+   "abbr": "DUKE",
+   "player": "Cole Allen",
+   "pos": "OL",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Duke",
+   "team_id": "150",
+   "abbr": "DUKE",
+   "player": "Elliott Schaper",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Jayden Gibson",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Jayden Sellers",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Clemson",
+   "team_id": "228",
+   "abbr": "CLEM",
+   "player": "Donovan Starr",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Javen Hall",
+   "pos": "RB",
+   "type": "other",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Tre Page III",
+   "pos": "RB",
+   "type": "other",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Oklahoma State",
+   "team_id": "197",
+   "abbr": "OKST",
+   "player": "Jeremy Cook Jr.",
+   "pos": "S",
+   "type": "other",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Penn State",
+   "team_id": "213",
+   "abbr": "PSU",
+   "player": "Max Granville",
+   "pos": "DE",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Kentucky",
+   "team_id": "96",
+   "abbr": "UK",
+   "player": "Jaden Smith",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Elbert Hill IV",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Kilian O'Connor",
+   "pos": "C",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Trestin Castro",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Malae Fonoti",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Xavier Miles",
+   "pos": "DL",
+   "type": "other",
+   "source": "https://www.wtoc.com/2026/12/22/we-are-heartbroken-college-football-player-dies-during-practice-week-before-bowl-game/"
+  },
+  {
+   "team": "Iowa State",
+   "team_id": "66",
+   "abbr": "ISU",
+   "player": "Evan Boyd",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Iowa State",
+   "team_id": "66",
+   "abbr": "ISU",
+   "player": "Carter Pabst",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "Iowa State",
+   "team_id": "66",
+   "abbr": "ISU",
+   "player": "Jordyn Bailey",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.koogaprops.com/college-football/bowl-opt-outs"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Dashawn Spears",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Utah",
+   "team_id": "254",
+   "abbr": "UTAH",
+   "player": "Kane Archer",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.deseret.com/sports/2026/12/15/kane-archer-entering-transfer-portal-utah-utes-football/"
+  },
+  {
+   "team": "Utah",
+   "team_id": "254",
+   "abbr": "UTAH",
+   "player": "Reece Parmenter",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://heavy.com/sports/college-football/utah-suffers-2-transfer-portal-blows-just-before-college-football-playoff-opener/"
+  },
+  {
+   "team": "Utah",
+   "team_id": "254",
+   "abbr": "UTAH",
+   "player": "Marcus Wimberly",
+   "pos": "S",
+   "type": "portal",
+   "source": "https://heavy.com/sports/college-football/utah-suffers-2-transfer-portal-blows-just-before-college-football-playoff-opener/"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "Girard Pringle Jr.",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://roundtable.io/sports/ncaa/miami/football/miami-hurricanes-girard-pringle-jr-reportedly-entering-the-transfer-portal"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "Jordan Campbell",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://clutchpoints.com/ncaa-football/miami-hurricanes-freshman-entering-transfer-portal-after-wild-cfp-win-over-texas-tech"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "Jaelen Waters",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://roundtable.io/sports/ncaa/miami/football/miami-hurricanes-freshman-cornerback-sets-sight-on-the-transfer-portal"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Smith Orogbo",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://roundtable.io/sports/ncaa/texas-longhorns/football/texas-loses-elite-pass-rusher-smith-orogbo-to-transfer-portal"
+  },
+  {
+   "team": "BYU",
+   "team_id": "252",
+   "abbr": "BYU",
+   "player": "Tei Nacua",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.deseret.com/sports/2026/12/13/tei-nacua-transferring-away-from-byu-football/"
+  },
+  {
+   "team": "Army",
+   "team_id": "349",
+   "abbr": "ARMY",
+   "player": "Cody Worley",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://sports.yahoo.com/college-football/articles/chandler-burks-serve-army-offensive-012241833.html"
+  },
+  {
+   "team": "Baylor",
+   "team_id": "239",
+   "abbr": "BAY",
+   "player": "Jake Spavital",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://baylorbears.com/news/2026/12/22/football-adjust-and-adapt"
+  },
+  {
+   "team": "Louisiana Tech",
+   "team_id": "2348",
+   "abbr": "LT",
+   "player": "Sonny Cumbie",
+   "pos": "HC",
+   "type": "coach",
+   "source": "https://www.abqjournal.com/sports/new-mexico-seeks-to-maintain-its-momentum-with-sonny-cumbie/3179012"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Blake Baker",
+   "pos": "DC",
+   "type": "coach",
+   "source": "https://www.yourvalley.net/stories/kiffin-says-leavitt-is-lsus-bowl-qb-names-new-offensive-coordinators-downplays-staff-defections,750579"
+  },
+  {
+   "team": "East Carolina",
+   "team_id": "151",
+   "abbr": "ECU",
+   "player": "Jordon Hankins",
+   "pos": "DC",
+   "type": "coach",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "Houston",
+   "team_id": "248",
+   "abbr": "HOU",
+   "player": "Slade Nagle",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
   }
  ]
 }
