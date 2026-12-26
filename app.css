@@ -3539,3 +3539,14 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .tt .lab-kv{grid-template-columns:1fr 1fr}
 .tt .lab-kv b{font-size:16px;overflow-wrap:anywhere}
 @media (max-width:640px){.tt .panel{padding:15px 13px}}
+
+/* Injury / opt-out panel: the two team columns could grow past the card (a long
+   name, position, badge and the admin x don't fit half a phone), pushing the
+   home team off-screen. Columns may shrink now, and stack on phones. */
+.injp-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.injp-col,.injp-nm{min-width:0}
+.injp-row{min-width:0}
+@media (max-width:600px){
+  .injp-cols{grid-template-columns:minmax(0,1fr)}
+  .injp-col:first-child{border-right:0;border-bottom:1px solid var(--line)}
+}
