@@ -1,0 +1,47 @@
+{
+ "source": "the Discord bot's weekly Capper Leaderboard post of Dec 21, 2026 (the last before the Dec 27 database loss)",
+ "cappers": [
+  {
+   "username": "jb3",
+   "wins": 29,
+   "losses": 9,
+   "units_pl": 14.2,
+   "roi_pct": 37.4
+  },
+  {
+   "username": "Knoa Thompson",
+   "wins": 6,
+   "losses": 3,
+   "units_pl": 2.85,
+   "roi_pct": 25.9
+  },
+  {
+   "username": "bïntailin ➀",
+   "wins": 0,
+   "losses": 1,
+   "units_pl": -1.0,
+   "roi_pct": -100.0
+  },
+  {
+   "username": "reefer18",
+   "wins": 1,
+   "losses": 2,
+   "units_pl": -1.09,
+   "roi_pct": -36.4
+  },
+  {
+   "username": "BWRAIDER",
+   "wins": 19,
+   "losses": 24,
+   "units_pl": -1.48,
+   "roi_pct": -3.5
+  },
+  {
+   "username": "Verbs",
+   "wins": 12,
+   "losses": 13,
+   "units_pl": -2.16,
+   "roi_pct": -8.7
+  }
+ ]
+}

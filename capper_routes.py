@@ -862,6 +862,38 @@ def capper_stats(user_id: str):
     return summ
 
 
+def _add_archived_cappers(board):
+    """Tracked picks made before the Dec 27, 2026 database loss are gone; each
+    capper's record as of the last leaderboard post (Dec 21) is carried into
+    theirs, matched by name. Picks tracked from Dec 21 to 27 aren't in it."""
+    try:
+        import json as _j
+        import os as _o
+        a = _j.load(open(_o.path.join(_o.path.dirname(_o.path.abspath(__file__)), "restore",
+                                      "cappers_20261221.json")))["cappers"]
+    except Exception:
+        return
+    by_name = {(c.get("username") or "").lower(): c for c in board}
+    for x in a:
+        c = by_name.get(x["username"].lower())
+        if c is None:
+            c = {"user_id": "archived:" + x["username"], "username": x["username"], "total": 0, "wins": 0,
+                 "losses": 0, "pushes": 0, "pending": 0, "units_pl": 0.0, "roi_pct": None}
+            board.append(c)
+        staked_new = 100 * c["units_pl"] / c["roi_pct"] if c.get("roi_pct") and c.get("units_pl") else 0.0
+        staked_old = 100 * x["units_pl"] / x["roi_pct"] if x.get("roi_pct") else float(x["wins"] + x["losses"])
+        c["wins"] += x["wins"]
+        c["losses"] += x["losses"]
+        c["total"] = c.get("total", 0) + x["wins"] + x["losses"]
+        c["units_pl"] = round(c["units_pl"] + x["units_pl"], 2)
+        dec = c["wins"] + c["losses"]
+        c["win_pct"] = round(100 * c["wins"] / dec, 1) if dec else None
+        staked = staked_new + staked_old
+        c["roi_pct"] = round(100 * c["units_pl"] / staked, 1) if staked else None
+        c["record"] = f"{c['wins']}-{c['losses']}" + (f"-{c['pushes']}" if c.get("pushes") else "")
+        c["archived"] = {"through": "2026-12-21", "wins": x["wins"], "losses": x["losses"], "units": x["units_pl"]}
+
+
 @router.get("/api/capper/leaderboard")
 def capper_leaderboard(sort: str = "units", min_decided: int = 1):
     """Leaderboard across all cappers. sort: 'units' (default) or 'winpct'.
@@ -890,6 +922,7 @@ def capper_leaderboard(sort: str = "units", min_decided: int = 1):
         s["user_id"] = uid
         s["username"] = names.get(uid, "capper")
         board.append(s)
+    _add_archived_cappers(board)
 
     decided = [c for c in board if (c["wins"] + c["losses"]) >= min_decided]
     if sort == "winpct":
