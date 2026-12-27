@@ -12444,8 +12444,10 @@ def ats_plays_today(date: str | None = None, sport: str | None = None):
                 team = p.home_name if p.side == "home" else p.away_name
                 line = p.open_spread if p.side == "home" else -p.open_spread
                 out.append({"sport": p.sport, "ref": p.ref, "team": team, "side": p.side,
-                            "line": round(line, 1), "cover_prob": p.cover_prob,
-                            "edge_pct": p.edge_pct, "result": g,
+                            "line": round(line, 1),
+                            # -1: re-entered after the Dec 27, 2026 loss without its model numbers
+                            "cover_prob": p.cover_prob if p.cover_prob >= 0 else None,
+                            "edge_pct": p.edge_pct if p.edge_pct >= 0 else None, "result": g,
                             "matchup": f"{p.away_name} @ {p.home_name}",
                             "logged_at": p.logged_at.isoformat() + "Z"})
             return {"date": target.isoformat(), "count": len(out), "plays": out}

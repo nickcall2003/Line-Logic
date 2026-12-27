@@ -37,6 +37,7 @@ RESTORE_DIR = os.path.join(HERE, "restore")
 PLAYS = os.path.join(RESTORE_DIR, "posted_plays_20261227.json")
 ATS = os.path.join(RESTORE_DIR, "ats_results_20261227.json")
 ML = os.path.join(RESTORE_DIR, "pick_results_20261227.json")
+OFFLOG = os.path.join(RESTORE_DIR, "ats_official_log_20261227.json")
 LOSS_AT = "2026-12-27T16:04:25Z"
 
 
@@ -117,6 +118,63 @@ def restore_ml(db) -> int:
             n += 1
     db.commit()
     return n
+
+
+def fix_official_ats(db) -> dict:
+    """The official spread record (ats.record_official) counts every game
+    settled before 6 AM CT Dec 5, then only the spread plays posted before the
+    game (ats_plays). The export only has a settled DATE, so a restored game
+    dated Dec 5 can't tell which side of the cutover it was on, and ats_plays
+    wasn't exported at all. The official log (saved the same morning) settles
+    both: its Dec 5 games marked 'not a posted play' were before the cutover,
+    and its posted plays are the ats_plays, with side, opener and posted time."""
+    from models import ATSPlay, ATSResult, PostedPlay
+    import ats as _ats
+    data = json.load(open(OFFLOG))["sports"]
+    pre5 = set()
+    plays = []
+    for sport, rows in data.items():
+        for r in rows:
+            if r.get("date") == "2026-12-05" and not r.get("posted_play"):
+                pre5.add((sport, r.get("home"), r.get("away")))
+            if r.get("posted_play"):
+                plays.append((sport, r))
+    out = {"dec5_before": 0, "dec5_after": 0, "ats_plays": 0, "ats_plays_unmatched": 0}
+    d5 = dt.datetime(2026, 12, 5)
+    # only sports the log covers; an NBA game dated Dec 5 was a Dec 4 night game,
+    # settled before 6 AM CT (and the record matched with it counted)
+    for r in db.query(ATSResult).filter(ATSResult.settled_date == d5, ATSResult.sport.in_(list(data))).all():
+        if (r.sport, r.home_name, r.away_name) in pre5:
+            r.settled_date = _ats.OFFICIAL_CUTOVER - dt.timedelta(hours=6)
+            out["dec5_before"] += 1
+        else:
+            r.settled_date = _ats.OFFICIAL_CUTOVER
+            out["dec5_after"] += 1
+    db.commit()
+    have = {(s, r) for s, r in db.query(ATSPlay.sport, ATSPlay.ref).all()}
+    for sport, r in plays:
+        day = _day(r["date"])
+        cand = db.query(ATSResult).filter(ATSResult.sport == sport, ATSResult.home_name == r.get("home"),
+                                          ATSResult.away_name == r.get("away"),
+                                          ATSResult.settled_date >= day - dt.timedelta(days=1),
+                                          ATSResult.settled_date <= day + dt.timedelta(days=1, hours=12)).all()
+        if len(cand) != 1:
+            out["ats_plays_unmatched"] += 1
+            continue
+        res = cand[0]
+        if (sport, res.ref) in have:
+            continue
+        side = r.get("pick_side")
+        line = float(r.get("line"))
+        op = line if side == "home" else -line
+        pp = db.query(PostedPlay).filter_by(sport=sport, ref=res.ref, kind="spread").first()
+        db.add(ATSPlay(sport=sport, ref=res.ref, side=side, open_spread=op,
+                       cover_prob=float(pp.prob) if pp else -1.0, edge_pct=float(pp.edge_pct) if pp else -1.0,
+                       logged_at=_ts(r.get("posted_at")) or day, home_name=r.get("home"), away_name=r.get("away")))
+        have.add((sport, res.ref))
+        out["ats_plays"] += 1
+    db.commit()
+    return out
 
 
 # Rows db_salvage read out of the WAL, by table, with the columns that make a
@@ -230,9 +288,22 @@ def stripe_summary() -> dict:
 def boot(rescue_dir: str):
     """Called by db_salvage.boot() after salvage, once per rescue folder."""
     mark = os.path.join(rescue_dir, "merged")
+    fix = os.path.join(rescue_dir, "ats_fixed")
+    if os.path.exists(mark) and not os.path.exists(fix):
+        from db import SessionLocal
+        with SessionLocal() as db:
+            r = fix_official_ats(db)
+        print("[restore] official spread record: " + json.dumps(r), flush=True)
+        with open(fix, "w") as f:
+            json.dump(r, f)
     if os.path.exists(mark):
         return
     res = run(rescue_dir)
+    from db import SessionLocal
+    with SessionLocal() as db:
+        res["official_ats"] = fix_official_ats(db)
+    with open(fix, "w") as f:
+        json.dump(res["official_ats"], f)
     res["stripe"] = stripe_summary()
     print("[restore] " + json.dumps(res, default=str), flush=True)
     with open(mark, "w") as f:
