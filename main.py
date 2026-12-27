@@ -121,6 +121,23 @@ if USE_REAL:
     # Prefer the feed-built ratings on the persistent volume (survives redeploys),
     # then any committed ratings.json. Either gets us out of ranking-only mode.
     _rfile = os.environ.get("RATINGS_FILE", "ratings.json")
+
+    def _safe_ratings_path(p):
+        """RATINGS_FILE must be a .json file and never the database: on Dec 27,
+        2026 it was set to /data/linelogic.db, and the training fallback below
+        writes its ratings to that path."""
+        try:
+            from db import DATABASE_URL as _DBU
+            _dbp = _DBU.replace("sqlite:///", "") if _DBU.startswith("sqlite") else None
+        except Exception:
+            _dbp = None
+        bad = (not str(p).lower().endswith(".json")) or (
+            _dbp and os.path.abspath(str(p)) == os.path.abspath(_dbp))
+        if bad:
+            print(f"[predictions] RATINGS_FILE={p!r} is not a ratings .json file; using ratings.json")
+            return "ratings.json"
+        return p
+    _rfile = _safe_ratings_path(_rfile)
     loaded = engine.load_ratings("/data/ratings.json") or engine.load_ratings(_rfile)
     if not loaded:
         # Phone-friendly fallback: a re-downloaded build is often saved as
@@ -152,9 +169,14 @@ if USE_REAL:
             # Point RATINGS_FILE at the persistent volume (e.g. /data/ratings.json)
             # and the next boot loads this instead of training again.
             try:
-                _rf = os.environ.get("RATINGS_FILE", "ratings.json")
-                engine.export_ratings(_rf)
-                print(f"[predictions] cached ratings -> {_rf} (skips retraining next boot)")
+                _rf = _safe_ratings_path(os.environ.get("RATINGS_FILE", "ratings.json"))
+                # never overwrite anything with an empty or near-empty training run
+                # (the archive URLs this trains from have returned 404 since 2026)
+                if len(engine.model.overall) >= 1000:
+                    engine.export_ratings(_rf)
+                    print(f"[predictions] cached ratings -> {_rf} (skips retraining next boot)")
+                else:
+                    print(f"[predictions] training found {len(engine.model.overall)} players: not saved")
             except Exception as _e:
                 print(f"[predictions] could not cache ratings ({_e})")
         except Exception as e:
