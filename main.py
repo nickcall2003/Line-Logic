@@ -2229,13 +2229,26 @@ def _admin_ok(request) -> bool:
     return bool(_is_owner(request.query_params.get("token", ""), auth) or paywall._admin(request, auth))
 
 
+# Maintenance addresses outside /api/admin that reset, regrade or rebuild
+# something. The site never calls them over the web (its own jobs call the
+# functions directly), so only the owner needs them. Their *-status pages stay open.
+_OWNER_ONLY = frozenset((
+    "/api/golf/tracker-reset", "/api/golf/tracker-regrade", "/api/golf/tracker-recover", "/api/golf/tracker-settle",
+    "/api/mlb/regrade", "/api/parlays/rebuild", "/api/ratings/reset-volume", "/api/ratings/build-from-feed",
+    "/api/elo/build", "/api/elo/backtest", "/api/refresh/ncaaf", "/api/refresh/ncaab",
+    "/api/injuries/usage/build", "/api/injuries/qb/build", "/api/portal/build",
+    "/api/tennis/resync", "/api/tennis/surface-backfill", "/api/tennis/profiles/build",
+    "/api/mlb/statcast/build", "/api/nfl/profiles/build", "/api/nhl/profiles/build",
+))
+
+
 @app.middleware("http")
 async def _admin_gate(request, call_next):
     """Every /api/admin/* address needs the owner, previews included (a preview
     lists Pro plays). Until Dec 27, 2026 the ones that pull, restore or re-lock a
     posted play ran for anyone who had the link."""
     path = re.sub(r"/{2,}", "/", str(request.scope.get("path") or "")).lower()
-    if path.startswith("/api/admin/"):
+    if path.startswith("/api/admin/") or path.rstrip("/") in _OWNER_ONLY:
         from starlette.concurrency import run_in_threadpool
         try:
             ok = await run_in_threadpool(_admin_ok, request)
