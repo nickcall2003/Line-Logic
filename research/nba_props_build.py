@@ -250,21 +250,15 @@ def main():
         live = [x for x in need if x[0]["hist"] == "0"]
         hist = [x for x in need if x[0]["hist"] == "1"]
         # live: batch 100 tickers per call, grouped by tip so one window fits
-        from collections import defaultdict
-        by_tip = defaultdict(list)
-        for m, g, tip in live:
-            by_tip[tip].append(m["ticker"])
-        for tip, tks in by_tip.items():
-            for i in range(0, len(tks), 50):
-                chunk = tks[i:i + 50]
-                j = get(K + "/markets/candlesticks", market_tickers=",".join(chunk), start_ts=tip - 3600,
-                        end_ts=tip, period_interval=1) or {}
-                for blk in j.get("markets") or []:
-                    tk = blk.get("market_ticker") or blk.get("ticker")
-                    q = last_quote(blk.get("candlesticks"), tip)
-                    if q:
-                        quotes[tk] = q
-        print("live quotes", len(quotes), "of", len(live), flush=True)
+        for n, (m, g, tip) in enumerate(live):
+            ser = m["ticker"].split("-")[0]
+            j = get(K + f"/series/{ser}/markets/{m['ticker']}/candlesticks", start_ts=tip - 3600, end_ts=tip,
+                    period_interval=1) or {}
+            q = last_quote(j.get("candlesticks"), tip)
+            if q:
+                quotes[m["ticker"]] = q
+            if n % 2000 == 0:
+                print("live", n, len(live), len(quotes), flush=True)
         for n, (m, g, tip) in enumerate(hist):
             j = get(K + f"/historical/markets/{m['ticker']}/candlesticks", start_ts=tip - 3600, end_ts=tip,
                     period_interval=1) or {}
