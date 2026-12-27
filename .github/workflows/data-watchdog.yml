@@ -3,7 +3,8 @@ name: Data watchdog
 # Every 2 hours: ask the live site which model inputs are past their refresh
 # limit (/api/ops/freshness, freshness.py). Re-run the workflow that builds any
 # stale file. If a play-holding input is still stale at twice its limit (its
-# builder keeps failing), fail this run so GitHub emails the repo owner.
+# builder keeps failing), or the site's health check reports a failure (the
+# database unreadable), fail this run so GitHub emails the repo owner.
 
 on:
   schedule:
@@ -63,7 +64,18 @@ jobs:
               if x["effect"] == "blocks" and (x.get("missing") or (x["stale"] and x["age_h"] > 2 * x["max_h"])):
                   hs = x.get("last_heal") or {}
                   failing.append(f"{x['what']} ({x['age_h']}h old){': ' + hs['error'] if hs.get('error') else ''}")
+          # anything the site's own health check calls a failure (the database
+          # unreadable, the app erroring) fails this run too
+          try:
+              with urllib.request.urlopen(urllib.request.Request("https://www.thelinelogic.com/api/ops/health",
+                                          headers={"User-Agent": "LineLogic-watchdog"}), timeout=90) as r:
+                  h = json.load(r)
+              for c in h.get("checks") or []:
+                  if c.get("status") == "fail":
+                      failing.append(f"health: {c.get('check')}: {str(c.get('detail'))[:160]}")
+          except Exception as e:
+              failing.append(f"health check unreadable: {e}")
           if failing:
-              sys.exit("STILL STALE, plays held: " + "; ".join(failing))
+              sys.exit("NEEDS ATTENTION: " + "; ".join(failing))
           print("holding plays:", d.get("holding_plays") or "none")
           PY
