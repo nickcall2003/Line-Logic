@@ -106,6 +106,18 @@ def _check_model_files():
             out.append(_ok("tennis_ratings", "tennis engine not started in this process"))
     except Exception as e:
         out.append(_warn("tennis_ratings", f"not inspectable: {e}"))
+    # The database's own rolling copies (db_backup.py)
+    try:
+        import db_backup
+        b = db_backup.status()
+        age = b.get("newest_age_h")
+        if b.get("copies") and age is not None and age <= 7:
+            out.append(_ok("db_backup", f"{b['copies']} copies, newest {age}h old"))
+        else:
+            out.append(_warn("db_backup", f"no backup in the last 7 hours ({b.get('copies', 0)} copies)"
+                             + (f": {b['error']}" if b.get("error") else "")))
+    except Exception as e:
+        out.append(_warn("db_backup", f"not inspectable: {e}"))
     # Every model input on its refresh schedule (freshness.py)
     try:
         import freshness

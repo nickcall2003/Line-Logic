@@ -14722,3 +14722,14 @@ def ops_freshness_heal(request: Request, authorization: str | None = Header(None
     if not paywall._admin(request, authorization):
         return JSONResponse({"error": "admin only"}, status_code=403)
     return {"started": freshness.heal()}
+
+
+# ---- rolling database backups (db_backup.py) --------------------------------
+try:
+    if os.environ.get("RUN_BACKGROUND", "1") == "1" and os.environ.get("DB_BACKUP", "1") == "1":
+        import db_backup as _dbb
+        import threading as _th_dbb
+        _th_dbb.Thread(target=_dbb.loop, daemon=True).start()
+        print("[db-backup] rolling backups every 6h -> " + _dbb.DIR)
+except Exception as _dbb_err:
+    print(f"[db-backup] not started: {_dbb_err}")
