@@ -2221,6 +2221,31 @@ except Exception as _an_err:
     print(f"[startup] analytics router not loaded: {_an_err}")
 
 
+def _admin_ok(request) -> bool:
+    """Owner only: ?token=<PROMO_CRON_TOKEN>, or the owner's own sign-in sent as
+    a bearer token. The session cookie alone is not enough, so a link on another
+    site can't use a signed-in owner's browser to run one of these."""
+    auth = request.headers.get("authorization")
+    return bool(_is_owner(request.query_params.get("token", ""), auth) or paywall._admin(request, auth))
+
+
+@app.middleware("http")
+async def _admin_gate(request, call_next):
+    """Every /api/admin/* address needs the owner, previews included (a preview
+    lists Pro plays). Until Dec 27, 2026 the ones that pull, restore or re-lock a
+    posted play ran for anyone who had the link."""
+    path = re.sub(r"/{2,}", "/", str(request.scope.get("path") or "")).lower()
+    if path.startswith("/api/admin/"):
+        from starlette.concurrency import run_in_threadpool
+        try:
+            ok = await run_in_threadpool(_admin_ok, request)
+        except Exception:
+            ok = False
+        if not ok:
+            return JSONResponse({"error": "forbidden"}, status_code=403, headers={"Cache-Control": "no-store"})
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def _collapse_slashes(request, call_next):
     """The bare domain (thelinelogic.com) forwards to www with a doubled slash
