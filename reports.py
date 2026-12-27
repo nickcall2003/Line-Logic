@@ -97,6 +97,22 @@ def _ttl(seconds):
     return deco
 
 
+_LOSS = dt.datetime(2026, 12, 27, 16, 4, 25)
+_ACC_ARCH = {"d": None}
+
+
+def _acc_archive():
+    if _ACC_ARCH["d"] is None:
+        try:
+            import json as _j
+            import os as _o
+            _ACC_ARCH["d"] = _j.load(open(_o.path.join(_o.path.dirname(_o.path.abspath(__file__)), "restore",
+                                                        "accuracy_20261227.json")))
+        except Exception:
+            _ACC_ARCH["d"] = {}
+    return _ACC_ARCH["d"]
+
+
 @router.get("/api/accuracy")
 def accuracy(days: int = 30):
     """Per-sport rolling accuracy from the settled-results log (cached 2 min)."""
@@ -162,9 +178,12 @@ def accuracy(days: int = 30):
             return (-o) / ((-o) + 100.0) if o < 0 else 100.0 / (o + 100.0)
 
         allrows = db.query(PickResult).all()
+        arch = _acc_archive()
         for r in allrows:
             if r.sport == "golf":
                 continue                       # golf is view-only: never tracked
+            if arch and not (r.settled_date and r.settled_date > _LOSS):
+                continue                       # in the archived all-time below
             if _is_push(r):
                 continue                       # draw/canceled = push, off the record
             a = alltime.setdefault(r.sport, {"wins": 0, "losses": 0, "units": 0.0,
@@ -196,6 +215,30 @@ def accuracy(days: int = 30):
                         if beat:
                             a["clv_beat"] += 1
                             at_clv_beat += 1
+    # All-time through the Dec 27, 2026 database loss, as the site published it
+    # that morning (restore/accuracy_20261227.json); rows graded since add on.
+    if arch:
+        for sp, v in (arch.get("by_sport") or {}).items():
+            a = alltime.setdefault(sp, {"wins": 0, "losses": 0, "units": 0.0, "priced": 0,
+                                        "clv_beat": 0, "clv_tot": 0})
+            n = int(v.get("priced_at") or 0)
+            a["wins"] += int(v.get("alltime_wins") or 0)
+            a["losses"] += int(v.get("alltime_losses") or 0)
+            a["units"] += float(v.get("units_at") or 0.0)
+            a["priced"] += n
+            if v.get("clv_at_pct") is not None and n:
+                a["clv_tot"] += n
+                a["clv_beat"] += round(float(v["clv_at_pct"]) * n / 100)
+        o = arch.get("overall") or {}
+        aw, al = int(o.get("alltime_wins") or 0), int(o.get("alltime_losses") or 0)
+        at_c += aw
+        at_p += aw + al
+        at_units += float(o.get("units_at") or 0.0)
+        n = int(o.get("priced_at") or 0)
+        at_priced += n
+        if o.get("clv_at_pct") is not None and n:
+            at_clv_tot += n
+            at_clv_beat += round(float(o["clv_at_pct"]) * n / 100)
     for s, v in by_sport.items():
         v["accuracy"] = round(100 * v["correct"] / v["picks"]) if v["picks"] else None
         v["wins_30d"] = v["correct"]

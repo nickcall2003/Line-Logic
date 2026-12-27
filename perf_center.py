@@ -70,6 +70,29 @@ def _d(x):
     return x.strftime("%Y-%m-%d") if x else None
 
 
+# Every row graded before the Dec 27, 2026 database loss comes from the
+# Performance Center as the site served it that morning
+# (restore/perf_rows_20261227.json); the database adds what was graded after.
+_LOSS = dt.datetime(2026, 12, 27, 16, 4, 25)
+_ARCH = {"rows": None}
+
+
+def _archive():
+    if _ARCH["rows"] is None:
+        try:
+            import json as _j
+            import os as _o
+            p = _o.path.join(_o.path.dirname(_o.path.abspath(__file__)), "restore", "perf_rows_20261227.json")
+            _ARCH["rows"] = _j.load(open(p))["rows"]
+        except Exception:
+            _ARCH["rows"] = []
+    return _ARCH["rows"]
+
+
+def _after_loss(t):
+    return t is not None and t > _LOSS
+
+
 def build(db, posted_result, posted_clv, play_units, is_push):
     from models import ATSResult, OddsSnapshot, PickResult, PostedPlay, PropResult, LockedPickSet
     import ats as _ats
@@ -79,10 +102,14 @@ def build(db, posted_result, posted_clv, play_units, is_push):
     snaps = {(s.sport, str(s.ref)): s for s in db.query(OddsSnapshot).all()}
     rows = []
 
+    arch = _archive()
+    a_pdays = {r[3] for r in arch if r[0] == "P"}
     # ---- P: posted plays -------------------------------------------------
     for pp in db.query(PostedPlay).all():
         if pp.kind == "draw":
             continue
+        if arch and _d(pp.play_date) in a_pdays:
+            continue                       # that slate is in the archive
         res = posted_result(db, pp)
         if res not in ("win", "loss", "push"):
             continue
@@ -126,6 +153,8 @@ def build(db, posted_result, posted_clv, play_units, is_push):
         def _cover_p(r, side, op):
             return None
     for r, res, side, op in _ats._official_rows(db):
+        if arch and not _after_loss(r.settled_date):
+            continue
         s = snaps.get((r.sport, str(r.ref)))
         clv = beat = None
         if s is not None and s.last_spread is not None and op is not None:
@@ -158,6 +187,8 @@ def build(db, posted_result, posted_clv, play_units, is_push):
     ml = []
     for r in db.query(PickResult).all():
         if r.sport in ATS_SPORTS or r.sport == "golf":
+            continue
+        if arch and not _after_loss(r.settled_date):
             continue
         if is_push(r) or r.taken_odds is None or abs(r.taken_odds) < 100:
             continue
@@ -197,7 +228,7 @@ def build(db, posted_result, posted_clv, play_units, is_push):
                    round(100 * edge, 1) if edge is not None else None, cprob])
     # a sport joins the moneyline record once it has 25 graded reads (as on the homepage)
     cnt = {}
-    for x in ml:
+    for x in ml + [r for r in arch if r[0] == "M"]:
         cnt[x[1]] = cnt.get(x[1], 0) + 1
     rows += [x for x in ml if cnt.get(x[1], 0) >= 25]
 
@@ -208,6 +239,8 @@ def build(db, posted_result, posted_clv, play_units, is_push):
         _SKEW_STATS, _stat_key = set(), (lambda s: s)
     for r in db.query(PropResult).filter(PropResult.odds.isnot(None), PropResult.actual.isnot(None)).all():
         if _stat_key(r.stat) in _SKEW_STATS or abs(r.odds or 0) < 100:
+            continue
+        if arch and not _after_loss(r.settled_date):
             continue
         res = "P" if r.correct is None else ("W" if r.correct else "L")
         u = 0.0 if res == "P" else ((_dec(r.odds) - 1.0) if res == "W" else -1.0)
@@ -224,6 +257,7 @@ def build(db, posted_result, posted_clv, play_units, is_push):
         rows.append(["X", r.sport, "pr", _d(r.settled_date), int(r.odds), 1.0, res,
                      round(u, 3), beat, clv, edge, None])
 
+    rows += [list(r) for r in arch]
     rows.sort(key=lambda x: x[3] or "")
     return rows
 
