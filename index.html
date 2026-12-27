@@ -9243,6 +9243,13 @@ async function llAdminLink(c){var i=document.getElementById("pl-"+c),u=((i&&i.va
 async function llAdminComp(){var u=(document.getElementById("pa-user").value||"").trim(),n=parseInt(document.getElementById("pa-days").value||"0",10);if(!u)return;
   try{var d=await apiSend("POST","/api/admin/comp",{username:u,days:n});llToast(esc2(d.username)+": Pro through "+esc2((d.pro_until||"").slice(0,10)));llAdminLoad();}
   catch(e){llToast(esc2(typeof e==="string"?e:"Couldn’t update."));}}
+/* Alerts self-heal: a browser with alerts on re-sends its subscription once a day, so the server's
+   list rebuilds itself after a loss (Dec 27, 2026) without anyone turning alerts off and on. */
+setTimeout(function(){try{if(!("serviceWorker" in navigator)||typeof Notification==="undefined"||Notification.permission!=="granted")return;
+  var k="ll_push_resync",last=0;try{last=+(localStorage.getItem(k)||0);}catch(e){}if(Date.now()-last<864e5)return;
+  navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){if(!sub)return;
+    return fetch("/api/push/subscribe",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},(typeof authHeaders==="function"?authHeaders():{})),credentials:"same-origin",body:JSON.stringify({subscription:sub.toJSON()})})
+      .then(function(r){if(r&&r.ok){try{localStorage.setItem(k,String(Date.now()));}catch(e){}}});}).catch(function(){});}catch(e){}},4000);
 (function(){try{var q=new URLSearchParams(location.search);if(q.get("pro")==="welcome"){
   var cs=q.get("cs");
   if(cs&&/^cs_(test|live)_/.test(cs))setTimeout(function(){fetch("/api/pro/sync",{method:"POST",credentials:"same-origin",headers:Object.assign({"Content-Type":"application/json"},authHeaders()),body:JSON.stringify({session_id:cs})}).then(function(){llProLoad();}).catch(function(){});},300);
