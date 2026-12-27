@@ -614,6 +614,11 @@ def _team_para(sport, T, opp_name, ref=0):
     ld = T.get("leaders") or []
     if ld:
         ps, prev = [], None
+        if sport == "nfl":
+            qb = _nfl_qb_line(T, ld)
+            if qb:
+                paras.append(qb)
+                ld = [x for x in ld if "passing" not in (x.get("cat") or "").lower()] or ld
         for x in ld[:3]:
             if not x.get("player"):
                 continue
@@ -630,6 +635,30 @@ def _team_para(sport, T, opp_name, ref=0):
         paras.append(T["ats_text"])
     return paras
 
+
+
+def _nfl_qb_line(T, ld):
+    """'Will Howard starts at quarterback...' when today's starter isn't the man
+    who leads the team in passing. None when he is, or when it isn't known."""
+    try:
+        import nfl_qb
+        r = nfl_qb.for_team(T.get("team_id") or T.get("id"))
+        if not r or not r.get("starter"):
+            return None
+        top = next((x.get("player") for x in ld if "passing" in (x.get("cat") or "").lower()), None)
+        if not top or nfl_qb.norm(top) == nfl_qb.norm(r["starter"]):
+            return None
+        n = int(r.get("own_starts") or 0)
+        nth = "his first start" if n == 0 else f"start No. {n + 1}"
+        s = f"{r['starter']} is set to start at quarterback, {nth} for {T['short']} this season."
+        if r.get("main") and nfl_qb.norm(r["main"]) != nfl_qb.norm(r["starter"]):
+            k = r["starts"].get(r["main"])
+            s += f" {r['main']} started {k} of their {r['games']} games."
+        if r.get("cost"):
+            s += " The model takes points off for the change."
+        return s
+    except Exception:
+        return None
 
 
 # ------------------------------------------------------------ v2 helpers
@@ -1145,8 +1174,13 @@ def build(sport, ref, play, g, snap, rel, db_factory):
     if rest.get("home_days") is not None and rest.get("away_days") is not None:
         adj.append(f"rest: {H['short']} {rest['home_days']} days, {A['short']} {rest['away_days']}")
     inj = g.get("injuries") or {}
-    if inj.get("net_pts") and abs(inj["net_pts"]) >= 0.5:
-        adj.append(f"injuries move the line {abs(inj['net_pts']):.1f} points toward {H['short'] if inj['net_pts'] > 0 else A['short']}")
+    try:                                     # net_pts is in rating points; say it in game points
+        import injuries as _inj_u
+        _ip = abs(float(inj.get("net_pts") or 0)) * _inj_u._MARGIN_PER_ELO.get(sport, 0.04)
+    except Exception:
+        _ip = 0.0
+    if _ip >= 0.5:
+        adj.append(f"injuries and lineup changes move the line {_ip:.1f} points toward {H['short'] if inj['net_pts'] > 0 else A['short']}")
     if adj:
         mk.append("Adjustments applied: " + "; ".join(adj) + ".")
     # three short paragraphs: the market, our number, the other opinions + adjustments

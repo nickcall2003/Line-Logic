@@ -2220,6 +2220,8 @@ function injStatusShort(s){s=(s||"").toLowerCase();
   if(s==="suspension")return"SUSP";
   if(s==="other")return"OUT";
   if(s==="coach")return"GONE";
+  if(s==="1st start")return"1ST START";
+  if(s==="new starter")return"NEW QB";
   if(s.indexOf("doubt")>=0)return"DBT";
   if(s.indexOf("quest")>=0)return"QST";
   if(s.indexOf("game-time")>=0)return"GTD";

@@ -1272,6 +1272,30 @@ async def lifespan(app: FastAPI):
     # Building the DvP tables walks ~100 box scores, so warm the cache in the
     # background and refresh it periodically — every page request then hits a
     # ready table instead of triggering the heavy build inline.
+    if run_bg:
+        def _nfl_qb_loop():
+            """Who starts at QB for every NFL team: hourly, every 15 minutes on a
+            game morning (inactives come out 90 minutes before kickoff)."""
+            import time as _t
+            _t.sleep(45)
+            while True:
+                wait = 3600
+                try:
+                    import espn_elo, injuries, nfl_qb
+                    if espn_elo.in_season("nfl"):
+                        n = nfl_qb.refresh()
+                        injuries.reload("nfl")
+                        print(f"[nfl-qb] {n} starters")
+                        ct = dt.datetime.utcnow() - dt.timedelta(hours=6)
+                        if ct.weekday() in (0, 3, 5, 6) and 8 <= ct.hour <= 19:
+                            wait = 900
+                except Exception as e:
+                    print(f"[nfl-qb] refresh failed: {e}")
+                    wait = 600
+                _t.sleep(wait)
+        import threading as _thr_qb
+        _thr_qb.Thread(target=_nfl_qb_loop, daemon=True).start()
+
     if run_bg and os.environ.get("ELO_AUTO", "1").strip().lower() not in ("0", "false", "no"):
         def _elo_refresher():
             """Rebuild each Elo-driven sport's ratings once a day while it's in
@@ -1279,7 +1303,9 @@ async def lifespan(app: FastAPI):
             was being projected from last season's final ratings.)"""
             import time as _t
             _t.sleep(240)
-            sports_ = [s.strip() for s in os.environ.get("ELO_AUTO_SPORTS", "nba").split(",") if s.strip()]
+            sports_ = [s.strip() for s in os.environ.get("ELO_AUTO_SPORTS", "nba,nfl").split(",") if s.strip()]
+            if "nfl" not in sports_:         # the NFL file sat frozen from Oct 22 to Dec 27, 2026
+                sports_.append("nfl")
             max_age = float(os.environ.get("ELO_MAX_AGE_H", "20"))
             while True:
                 for sp in sports_:
@@ -3273,6 +3299,19 @@ def injuries_qb_build(sport: str = "nfl", confirm: str = ""):
         top = sorted((injuries._QB_SHARE.get(sport) or {}).items(), key=lambda kv: -kv[1])
         return JSONResponse({"sport": sport, "qbs": n, "season": yr,
                              "backups": [k for k, v in top if v < 0.5][:20]})
+    except Exception as e:
+        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=500)
+
+
+@app.get("/api/injuries/qb")
+def injuries_qb():
+    """Today's starting QB per NFL team and what the model charges for a new one."""
+    try:
+        import nfl_qb
+        d = nfl_qb.load() or {}
+        rows = sorted((d.get("teams") or {}).values(), key=lambda r: -(r.get("cost") or 0))
+        age = round((time.time() - d["updated"]) / 60) if d.get("updated") else None
+        return JSONResponse({"age_min": age, "teams": rows}, headers={"Cache-Control": "no-store"})
     except Exception as e:
         return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=500)
 

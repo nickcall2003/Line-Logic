@@ -306,6 +306,23 @@ def _age_weight(sport, name, upd, today=None, min_days=0.0):
     return max(_AGE_FLOOR, 0.5 ** (days / hl)), (today - start).days
 
 
+def _nfl_starter(sport, team_id):
+    """Today's starting QB and his cost from nfl_qb.py, or None (then QBs are
+    priced off the injury report alone, as before)."""
+    if sport != "nfl" or not team_id:
+        return None
+    try:
+        import nfl_qb
+        return nfl_qb.for_team(team_id)
+    except Exception:
+        return None
+
+
+def _same_qb(name, rec):
+    import nfl_qb
+    return nfl_qb.norm(name) == nfl_qb.norm(rec.get("starter"))
+
+
 def _prune_seen(today=None):
     import datetime as _dt
     today = today or _dt.date.today()
@@ -348,6 +365,7 @@ def _build(sport):
         other = 0.0
         notable = []
         uncertain = []
+        nqb = _nfl_starter(sport, tid)      # who really starts, from the depth chart
         for it in items:
             ath = it.get("athlete") or {}
             pos = ((ath.get("position") or {}).get("abbreviation")
@@ -371,6 +389,13 @@ def _build(sport):
                 md = _missed_games(sport, ath.get("displayName")) * _DAYS_PER_GAME.get(sport, 3.0)
             aw, days_out = _age_weight(sport, ath.get("displayName") or "", it.get("date"),
                                        min_days=md)
+            if nqb and pos.upper() == "QB" and not _same_qb(ath.get("displayName"), nqb):
+                # The new starter's cost (added below) already covers every QB
+                # who isn't playing; the name stays on the list at no charge.
+                if _status_factor(status, sport) >= 0.7 and full >= _KEY["nfl"]:
+                    notable.append({"name": ath.get("displayName", "?"), "pos": pos, "status": status,
+                                    "impact": 0, "days": days_out, "priced_in": 1.0})
+                continue
             val *= aw
             if sport in _OTHER_CAP and pos.upper() != "QB":
                 room = max(0.0, _OTHER_CAP[sport] - other)
@@ -381,6 +406,16 @@ def _build(sport):
                 notable.append({"name": ath.get("displayName", "?"), "pos": pos,
                                 "status": status, "impact": round(val),
                                 "days": days_out, "priced_in": round(1 - aw, 2)})
+        if nqb and nqb.get("cost"):
+            pen += nqb["cost"]
+            dup = next((x for x in notable if x["pos"] == "QB" and _same_qb(x["name"], nqb)), None)
+            if dup:                          # new starter who is also questionable: one line
+                dup["impact"] = round(dup["impact"] + nqb["cost"])
+            else:
+                notable.append({"name": nqb["starter"], "pos": "QB",
+                                "status": "1st start" if not nqb.get("own_starts") else "New starter",
+                                "impact": round(nqb["cost"]), "days": 0,
+                                "priced_in": nqb.get("seen") or 0.0, "replaces": nqb.get("main")})
         if pen <= 0 and not uncertain:
             continue
         notable.sort(key=lambda x: -x["impact"])
