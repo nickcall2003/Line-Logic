@@ -6052,6 +6052,13 @@ def _alert_new_plays(target, plays):
     edges first."""
     if os.environ.get("PLAY_ALERTS", "1") != "1":
         return
+    try:
+        import db_rescue
+        if db_rescue.posting_paused():
+            print(f"[plays] {len(plays)} new play(s) not posted: database restore in progress")
+            return
+    except Exception:
+        pass
     if _bot_feed_live():
         print(f"[plays] {len(plays)} new play(s): LineBot is posting them (webhook stands down)")
         return
@@ -8567,9 +8574,17 @@ def ledger_verify(token: str = "", authorization: str | None = Header(None)):
         return out
 
 
+def _posting_paused():
+    try:
+        import db_rescue
+        return db_rescue.posting_paused()
+    except Exception:
+        return False
+
+
 def _discord_post(text):
     hook = os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
-    if not hook or os.environ.get("PLAY_ALERTS", "1") != "1":
+    if not hook or os.environ.get("PLAY_ALERTS", "1") != "1" or _posting_paused():
         return False
     import httpx
     r = httpx.post(hook, json={"content": text[:1990]}, timeout=10.0)
@@ -8579,7 +8594,7 @@ def _discord_post(text):
 def _discord_post_image(text, png, name="linelogic-results.png"):
     """Webhook post with an attached image. Falls back to text only."""
     hook = os.environ.get("PLAY_ALERTS_WEBHOOK", "").strip() or os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
-    if not hook or os.environ.get("PLAY_ALERTS", "1") != "1":
+    if not hook or os.environ.get("PLAY_ALERTS", "1") != "1" or _posting_paused():
         return False
     import httpx
     try:
@@ -8706,6 +8721,9 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
     from models import PostedPlay
     if x_ll_bot == "plays":
         _BOT_FEED["last"] = time.time()
+        if _posting_paused():
+            # Database restore in progress: the bot would see today's plays as new.
+            return JSONResponse({"date": date, "count": 0, "plays": [], "paused": "database restore"})
     if date:
         target = dt.date.fromisoformat(date)
     else:

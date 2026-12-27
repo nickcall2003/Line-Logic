@@ -272,6 +272,28 @@ def describe(dest: str, db_path: str) -> dict:
     return info
 
 
+PAUSE_MAX_S = 4 * 3600
+
+
+def posting_paused() -> bool:
+    """True from a rescue until its rows are merged back (db_salvage writes
+    'merged' in the folder), at most PAUSE_MAX_S. While the database is fresh
+    the app thinks nothing was posted today and would post today's plays to
+    Discord a second time."""
+    import glob
+    import time
+    try:
+        parent = os.path.dirname(os.environ.get("DB_PATH", "/data/linelogic.db")) or "."
+        for d in glob.glob(os.path.join(parent, "rescue-*")):
+            if not os.path.isdir(d) or os.path.exists(os.path.join(d, "merged")):
+                continue
+            if time.time() - os.path.getmtime(d) < PAUSE_MAX_S:
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def status() -> dict:
     return {"rescued": _STATE.get("rescued"),
             "describe": {k: v for k, v in (_STATE.get("describe") or {}).items() if k != "volume"}
