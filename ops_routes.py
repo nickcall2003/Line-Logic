@@ -106,6 +106,23 @@ def _check_model_files():
             out.append(_ok("tennis_ratings", "tennis engine not started in this process"))
     except Exception as e:
         out.append(_warn("tennis_ratings", f"not inspectable: {e}"))
+    # Every model input on its refresh schedule (freshness.py)
+    try:
+        import freshness
+        rows = freshness.status()
+        bad = [r for r in rows if r["stale"] or r.get("missing")]
+        for r in bad:
+            hs = r.get("last_heal") or {}
+            out.append(_warn("stale_" + r["name"],
+                             f"{r['what']}: {('missing' if r['age_h'] is None else str(round(r['age_h'])) + 'h old')}"
+                             f" (limit {r['max_h']}h in season)"
+                             + (" - plays held" if (r["effect"] == "blocks" and r["stale"]) else "")
+                             + (f" - last rebuild failed: {hs.get('error')}" if hs.get("error") else "")))
+        if not bad:
+            live = sum(1 for r in rows if r["in_season"])
+            out.append(_ok("freshness", f"all {live} in-season model inputs inside their refresh limits"))
+    except Exception as e:
+        out.append(_warn("freshness", f"not inspectable: {e}"))
     # Match history behind the Match Lab, form and head-to-heads
     try:
         import tennis_lab

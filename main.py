@@ -5027,6 +5027,18 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                                   "edge_pts": round(abs(float(em) + curr), 1),
                                   "suspect": (abs(_rawm + curr) > ATS_MAX_EDGE.get(sport, 9.0)
                                               or _ats_fav_suspect(sport, ns, curr, abs(float(em) + curr)))}
+        if not result:
+            try:
+                import freshness as _fr
+                _bl = _fr.blocks(sport)
+            except Exception:
+                _bl = None
+            if _bl:
+                out["suspect"] = True
+                out["stale_what"] = ", ".join(_bl)
+                if out.get("now"):
+                    out["now"]["suspect"] = True
+                    out["now"]["stale_what"] = out["stale_what"]
         if sport in ATS_INJ_SUSPECT and not result:
             _inj = g.get("injuries") or {}
             try:
@@ -5384,6 +5396,12 @@ def _is_value_play(p):
             return False
         if p.get("sport") == "ncaab" and _ncaab_ratings_stale():
             return False
+        try:
+            import freshness as _fr
+            if _fr.blocks(p.get("sport")):
+                return False                 # a model input is out of date: no new plays
+        except Exception:
+            pass
         if p.get("injury_hold"):
             return False                     # a key player's status is still open: wait for it
         e = p.get("edge_pct")
@@ -14576,3 +14594,109 @@ def tennis_profiles_probe():
         except Exception as e:
             out[name] = {"ok": False, "err": repr(e)}
     return out
+
+
+# ---- freshness watchdog (freshness.py) --------------------------------------
+# Every model input, its refresh limit while in season, and what happens when
+# it goes stale: plays held for that sport, a rebuild attempt for inputs this
+# server builds, a line in /api/ops/health, a banner for admins. Built after
+# college basketball ran on June ratings until Dec 21 and the tennis Elo sat
+# frozen at Roland Garros until Dec 27 without anything saying so.
+def _heal_elo(sport):
+    def run():
+        if _ELO_BUILD["running"]:
+            raise RuntimeError("another ratings build is running")
+        _ELO_BUILD["running"] = True
+        _run_elo_build(sport, None, None, 2)
+        rep = _ELO_BUILD.get("report") or {}
+        if rep.get("fatal"):
+            raise RuntimeError(rep["fatal"])
+        try:
+            _plays_cache.clear()
+            import espn_provider as _epc
+            _epc._cache.clear()
+        except Exception:
+            pass
+        return f"{rep.get('games')} games"
+    return run
+
+
+def _heal_nhl_stats():
+    import nhl_provider, refresh_nhl_stats
+    teams = refresh_nhl_stats.build(refresh_nhl_stats.fetch(refresh_nhl_stats.STANDINGS_URL))
+    if len(teams) < 30:
+        raise RuntimeError(f"only {len(teams)} teams from the NHL API")
+    doc = {"_comment": "freshness heal " + dt.datetime.utcnow().isoformat() + "Z",
+           "updated": dt.datetime.utcnow().isoformat() + "Z", "teams": teams}
+    with open(nhl_provider.LIVE_PATH, "w", encoding="utf-8") as f:
+        json.dump(doc, f)
+    return f"{nhl_provider.reload()} teams"
+
+
+def _heal_nfl_qb():
+    import injuries as _injm
+    n, yr = _injm.build_qb("nfl")
+    _injm.reload("nfl")
+    if not n:
+        raise RuntimeError("no quarterbacks built")
+    return f"{n} QBs ({yr})"
+
+
+def _heal_nhl_profiles():
+    import build_nhl_profiles as _bh
+    out = "/data/nhl_profiles.json" if os.path.isdir("/data") else "nhl_profiles.json"
+    _bh.build(out_path=out)                     # raises on failure, unlike _run_nhl_build
+    try:
+        import nhl_edge as _nh
+        _nh._CACHE["data"] = None
+        _nh._CACHE["mtime"] = 0.0
+    except Exception:
+        pass
+    return out
+
+
+def _heal_ufc():
+    import ufc_model
+    r = ufc_model.refresh(force=True)
+    if not r.get("ok") or r.get("source") != "upstream":
+        raise RuntimeError(r.get("error") or str(r))
+    return r
+
+
+try:
+    import freshness as _fresh
+    _fresh.register_healer("nba_ratings", _heal_elo("nba"))
+    _fresh.register_healer("nfl_ratings", _heal_elo("nfl"))
+    _fresh.register_healer("wnba_ratings", _heal_elo("wnba"))
+    _fresh.register_healer("nhl_stats", _heal_nhl_stats)
+    _fresh.register_healer("nfl_qb", _heal_nfl_qb)
+    _fresh.register_healer("nhl_profiles", _heal_nhl_profiles)
+    _fresh.register_healer("ufc_fighters", _heal_ufc)
+    _fresh.register_healer("mlb_statcast", lambda: _run_statcast_build())
+    if os.environ.get("RUN_BACKGROUND", "1") == "1":
+        import threading as _th_fr
+        _th_fr.Thread(target=_fresh.loop, daemon=True).start()
+        print("[freshness] watchdog started")
+except Exception as _fr_err:
+    print(f"[freshness] watchdog not started: {_fr_err}")
+
+
+@app.get("/api/ops/freshness")
+def ops_freshness():
+    """Every model input: when it last refreshed, its limit while in season,
+    whether it is stale, what that holds, and the last rebuild attempt."""
+    import freshness
+    rows = freshness.status()
+    return JSONResponse({"checked": dt.datetime.utcnow().isoformat() + "Z",
+                         "stale": [r["name"] for r in rows if r["stale"]],
+                         "holding_plays": freshness.blocked(), "inputs": rows},
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/ops/freshness/heal")
+def ops_freshness_heal(request: Request, authorization: str | None = Header(None)):
+    """Admin: start a rebuild of every stale input the server can rebuild now."""
+    import paywall, freshness
+    if not paywall._admin(request, authorization):
+        return JSONResponse({"error": "admin only"}, status_code=403)
+    return {"started": freshness.heal()}

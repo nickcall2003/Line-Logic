@@ -3555,3 +3555,8 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .acc-badge .sb-note{margin-top:6px;padding-top:5px;border-top:1px solid var(--line);font-size:10px;line-height:1.35;color:var(--muted-2);max-width:260px}
 .acc-badge .sb-note b{color:var(--ink);font-weight:700}
 .acc-badge .sb-note b.pos{color:var(--win)}.acc-badge .sb-note b.neg{color:var(--loss)}
+
+/* admin: model inputs that stopped refreshing (freshness.py) */
+.ll-fresh{position:relative;z-index:50;background:rgba(238,106,84,.14);border-bottom:1px solid rgba(238,106,84,.45);color:var(--ink);font-size:12.5px;line-height:1.45;padding:8px 40px 8px max(16px,env(safe-area-inset-left,0px))}
+.ll-fresh b{color:var(--loss);margin-right:4px}.ll-fresh span{color:var(--muted)}.ll-fresh em{font-style:normal;font-weight:600;margin-left:6px}
+.ll-fresh button{position:absolute;right:10px;top:6px;background:none;border:0;color:var(--muted);font-size:14px;cursor:pointer}

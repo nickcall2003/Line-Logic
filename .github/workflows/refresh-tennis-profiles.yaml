@@ -55,6 +55,11 @@ jobs:
       - name: Build tennis_matches.json (archive + ESPN since)
         run: python build_tennis_history.py --arc /tmp/arc --out tennis_matches.json --prev tennis_matches.json
 
+      - name: Rebuild the tennis surface-Elo (archive + every ESPN result since)
+        run: |
+          pip install pandas
+          python build_tennis_ratings.py --arc /tmp/arc --history tennis_matches.json --out ratings.json
+
       - name: Build tennis_profiles.json (with the ESPN results folded in)
         env:
           LOCAL_DATA: ${{ github.workspace }}/sackmann
@@ -72,7 +77,10 @@ jobs:
           e = (h.get("counts") or {}).get("espn", 0)
           atp = len(p["tours"]["atp"]["players"]); wta = len(p["tours"]["wta"]["players"])
           print(f"history {n} matches (espn {e}) through {h.get('espn_through')}; profiles atp {atp} wta {wta}")
-          if n < 40000 or atp < 800 or wta < 800:
+          r = json.load(open("ratings.json"))
+          nr = len(r.get("overall") or {})
+          print(f"ratings {nr} players, trained {r.get('trained')}")
+          if n < 40000 or atp < 800 or wta < 800 or nr < 15000:
               sys.exit("REFUSING TO COMMIT: build looks short")
           PY
 
@@ -92,6 +100,8 @@ jobs:
               return json.loads(out) if out.strip() else {}
           strip = lambda d: {k: v for k, v in d.items() if k not in ("generated", "espn_through")}
           oh, nh = old("tennis_matches.json"), json.load(open("tennis_matches.json"))
+          if not old("ratings.json"):
+              sys.exit(0)                     # first ratings build: always commit
           op, np_ = old("tennis_profiles.json"), json.load(open("tennis_profiles.json"))
           same = strip(oh) == strip(nh) and strip(op) == strip(np_)
           try:
@@ -105,7 +115,8 @@ jobs:
           else
             echo "Only build stamps changed; nothing to commit"; exit 0
           fi
-          git add tennis_matches.json tennis_profiles.json
+          git rm -q --ignore-unmatch ratings_8.json
+          git add tennis_matches.json tennis_profiles.json ratings.json
           git commit -m "chore: refresh tennis history + profiles (archive + ESPN) [skip ci]"
           for i in 1 2 3; do
             if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then

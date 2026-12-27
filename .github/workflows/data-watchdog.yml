@@ -1,0 +1,69 @@
+name: Data watchdog
+
+# Every 2 hours: ask the live site which model inputs are past their refresh
+# limit (/api/ops/freshness, freshness.py). Re-run the workflow that builds any
+# stale file. If a play-holding input is still stale at twice its limit (its
+# builder keeps failing), fail this run so GitHub emails the repo owner.
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check freshness and re-run stale builders
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, time, urllib.request
+          url = "https://www.thelinelogic.com/api/ops/freshness"
+          d = None
+          for i in range(4):
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "LineLogic-watchdog"}), timeout=60) as r:
+                      d = json.load(r)
+                  break
+              except Exception as e:
+                  print(f"fetch failed ({e}), retrying"); time.sleep(30)
+          if d is None:
+              sys.exit("SITE UNREACHABLE: could not read /api/ops/freshness")
+          repo = os.environ["REPO"]
+          def recent_run(wf):
+              out = subprocess.run(["gh", "run", "list", "-R", repo, "--workflow", wf, "--limit", "1",
+                                    "--json", "status,createdAt"], capture_output=True, text=True).stdout
+              try:
+                  r = json.loads(out)[0]
+              except Exception:
+                  return False
+              if r["status"] in ("queued", "in_progress", "waiting", "pending"):
+                  return True
+              import datetime as dt
+              t = dt.datetime.fromisoformat(r["createdAt"].replace("Z", "+00:00"))
+              return (dt.datetime.now(dt.timezone.utc) - t).total_seconds() < 2 * 3600
+          failing = []
+          for x in d["inputs"]:
+              tag = "STALE" if x["stale"] else ("MISSING" if x.get("missing") else ("ok" if x["in_season"] else "off-season"))
+              print(f"{tag:10} {x['name']:18} age {x['age_h']}h / limit {x['max_h']}h  {x['what']}")
+              if not (x["stale"] or x.get("missing")):
+                  continue
+              wf = x.get("workflow")
+              if wf and not recent_run(wf):
+                  print(f"  -> re-running {wf}")
+                  subprocess.run(["gh", "workflow", "run", wf, "-R", repo, "--ref", "main"], check=False)
+              if x["effect"] == "blocks" and (x.get("missing") or (x["stale"] and x["age_h"] > 2 * x["max_h"])):
+                  hs = x.get("last_heal") or {}
+                  failing.append(f"{x['what']} ({x['age_h']}h old){': ' + hs['error'] if hs.get('error') else ''}")
+          if failing:
+              sys.exit("STILL STALE, plays held: " + "; ".join(failing))
+          print("holding plays:", d.get("holding_plays") or "none")
+          PY

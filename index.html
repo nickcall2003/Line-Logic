@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=109">
+<link rel="stylesheet" href="/app.css?v=110">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -1876,8 +1876,8 @@ function atsGameResult(g){var a=g&&g.ats_pick;if(!a)return null;
 function atsShown(g){var a=g&&g.ats_pick;if(!a)return null;
   if(a.posted)return {k:"posted",side:a.posted.side,nm:a.posted.abbr||a.posted.team||"",line:a.posted.line,line_str:a.posted.line_str,cp:a.posted.cover_prob,edge:a.posted.edge_pct,suspect:false};
   if(g.status!=="finished"&&g.status!=="live"&&a.now&&a.now.cover_prob!=null)
-    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect,stale:a.now.stale||0,fav:!!a.now.fav_damped,inj:a.now.inj_flag||null};
-  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect,stale:a.stale||0,fav:!!a.fav_damped,inj:a.inj_flag||null};}
+    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect,stale:a.now.stale||0,fav:!!a.now.fav_damped,inj:a.now.inj_flag||null,stw:a.now.stale_what||null};
+  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect,stale:a.stale||0,fav:!!a.fav_damped,inj:a.inj_flag||null,stw:a.stale_what||null};}
 function atsIsPlay(g){var a=g&&g.ats_pick;if(!a)return false;if(a.posted)return true;
   var s=atsShown(g);return !!(s&&s.k==="now"&&!s.suspect&&s.edge>=2);}
 function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return (g&&g.pro_locked&&typeof llLockLineHTML==="function")?llLockLineHTML(g):"";
@@ -1900,7 +1900,7 @@ function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return
     var tip="Graded at the closing number: the last line on the board before kickoff."+(og&&og.line_str?" Against the opener ("+(og.abbr||"")+" "+og.line_str+") it was "+(og.result==="cover"?"a cover":og.result==="no"?"no cover":"a push")+".":"");
     extra+=' <span class="ats-now" title="'+_attr(tip)+'">at the close</span>';}
   var tag=res==="cover"?'<span class="ats-res ok">\u2713 Covered</span>':res==="no"?'<span class="ats-res no">\u2717 No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
-  var flag=(s.stale&&!res)?' <span class="ats-now" title="College ratings are out of date: no college play posts until they refresh.">ratings updating</span>':(s.inj&&!res)?' <span class="ats-now" title="'+_attr((s.inj.team||"One team")+" is missing key players"+(s.inj.players&&s.inj.players.length?" ("+s.inj.players.join(", ")+")":"")+". The market has moved for absences like these and the model can\u2019t size them well, so this read is never a play.")+'">key absences</span>':(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
+  var flag=(s.stw&&!res)?' <span class="ats-now" title="'+_attr("Part of what this model reads ("+s.stw+") hasn\u2019t refreshed on schedule. No play posts until it does.")+'">data updating</span>':(s.stale&&!res)?' <span class="ats-now" title="College ratings are out of date: no college play posts until they refresh.">ratings updating</span>':(s.inj&&!res)?' <span class="ats-now" title="'+_attr((s.inj.team||"One team")+" is missing key players"+(s.inj.players&&s.inj.players.length?" ("+s.inj.players.join(", ")+")":"")+". The market has moved for absences like these and the model can\u2019t size them well, so this read is never a play.")+'">key absences</span>':(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
   var cpTxt=(noEdge&&!s.suspect)?'<span class="ats-cp" title="The model\u2019s number is on this side, but not by enough to beat the \u2212110 price ('+cp+'% to cover vs 52.4% needed).">no edge</span>':'<span class="ats-cp">'+cp+'% to cover</span>';
   return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b>'+cpTxt+extra+flag+tag+'</div>';}
 function fmtSpread(x){if(x==null)return "";x=Math.round(x*2)/2;return x===0?"PK":(x>0?"+"+x:String(x));}
@@ -2806,6 +2806,7 @@ function atsVerdict(g){
   if(res==="cover")return {label:"COVERED",cls:"v-edge",side:side,sub:(posted?"The posted play covered ":"The model\u2019s spread pick covered ")+num+"."};
   if(res==="no")return {label:"NO COVER",cls:"v-pass",side:side,sub:(posted?"The posted play missed ":"The model\u2019s spread pick missed ")+num+(posted?". It stays on the record.":".")};
   if(res==="push")return {label:"PUSH",cls:"v-read",side:side,sub:"Landed exactly on the number \u2014 a push, not counted either way."};
+  if(sh.stw)return {label:"NO PLAY",cls:"v-read",side:side,sub:"Part of what this model reads ("+sh.stw+") hasn\u2019t refreshed on schedule, so no play posts until it does. The read is shown for reference only."};
   if(sh.stale)return {label:"NO PLAY",cls:"v-read",side:side,sub:"The college ratings this model runs on haven\u2019t refreshed in "+Math.round(sh.stale/24)+" days, so no college play posts until they do. The read is shown for reference only."};
   if(sh.inj)return {label:"NO PLAY",cls:"v-read",side:side,sub:(sh.inj.team||"One team")+" is missing key players"+(sh.inj.players&&sh.inj.players.length?" ("+sh.inj.players.join(", ")+")":"")+". The line has already moved for absences like these, and the model\u2019s injury values are too rough to trust against it: NBA reads with a big absence gap covered 45% this season. Shown for reference, never a play."};
   if(sh.suspect)return {label:"CHECK LINE",cls:"v-lean",side:side,sub:"The model is "+(sh.k==="now"&&a.now?a.now.edge_pts:a.edge_pts)+" points off the line. Gaps that big have historically lost \u2014 usually injury or lineup news the model can\u2019t see, or a bad line. Not a recommended play."};
@@ -6872,6 +6873,8 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.9", date:"2026-12-21", items:[
+    "Dec 27: the tennis ratings were six months old. The surface Elo every tennis pick starts from had been trained once on a match archive that ends at Roland Garros 2026, so every player was rated on June form. It\u2019s now rebuilt twice a day from the archive plus every ATP/WTA result since. Tested on October\u2013December matches without hindsight: the frozen ratings picked 60.7% of winners, the updating ones 67.0%.",
+    "Dec 27: every model input now has a watchdog. Each rating, stats and injury file has a refresh limit while its sport is in season. If one goes past it with games played since, that sport\u2019s new plays are held (the board shows \u201cdata updating\u201d and NO PLAY), the server tries to rebuild what it can, a GitHub check re-runs the job that builds the file every two hours and raises an alarm if it\u2019s still stuck, and the admin sees a banner. Twice this season a model ran on data that had quietly stopped updating; this is so it can\u2019t happen silently again.",
     "Dec 27: NBA injuries now move the number by what the player is actually worth. Every rotation player is valued daily from his team\u2019s last 15 box scores (production per minute above what a bench replacement gives you, times his minutes), and a player ruled out moves the projected margin by 0.4 of that, less if he\u2019s already been out long enough for the ratings to see it. Before this, Shai Gilgeous-Alexander and four more Thunder rotation players being out moved the line about 1.4 points; it now moves about 3.4 more toward Houston. Walk-forward on every graded game since the Dec 5 rebuild: the model\u2019s miss on the final margin went from 11.53 to 11.44 points (the opening line\u2019s is 11.60), and its side against the opener from 71-63 to 77-57.",
     "Dec 27: college basketball ratings aren\u2019t called stale over a holiday. The check used to go by the file\u2019s age alone, and the file only changes when a rating does, so the Christmas break (almost no games) would have flagged every read NO PLAY on Dec 29. It now needs the file to be old AND 40+ games to have been played since.",
     "Dec 27: NBA reads with lopsided absences are never plays. Checked against who actually sat in every graded 2026-27 game: when one team was missing about a key starter\u2019s worth more than the other, the model\u2019s side covered 51 of 114 (45%), whichever team it backed; every other game went 150-128 (54%). The line moves for absences like these and the model\u2019s injury values are too rough to trust against it, so those games now show \u201ckey absences\u201d and a NO PLAY verdict. Board reads that don\u2019t clear the \u2212110 price are labeled \u201cModel side \u00b7 no edge\u201d instead of \u201cSpread pick\u201d. And each spread sport\u2019s record box now says what it counts: every game through Dec 4, posted plays only since (NBA: none yet, because no NBA read has had a measured edge since the Dec 5 rebuild). Nothing already graded changed.",
@@ -8978,9 +8981,20 @@ async function llProLoad(){
     if(!r.ok)return;var d=await r.json();
     var was=LLPRO.loaded?[LLPRO.pro,LLPRO.paywall,LLPRO.preview].join():null;
     Object.assign(LLPRO,d,{loaded:true});
-    llProMenu();llPreviewBar();
+    llProMenu();llPreviewBar();if(LLPRO.admin)llFreshBanner();
     if(was!==null&&was!==[LLPRO.pro,LLPRO.paywall,LLPRO.preview].join())llRefreshView();
   }catch(e){}}
+// Admins: a banner when any model input has stopped refreshing (freshness.py).
+async function llFreshBanner(){
+  var d;try{d=await getJSON("/api/ops/freshness");}catch(e){return;}
+  var st=((d&&d.inputs)||[]).filter(function(x){return x.stale||x.missing;});
+  var el=document.getElementById("ll-fresh");
+  if(!st.length){if(el)el.remove();return;}
+  if(!el){el=document.createElement("div");el.id="ll-fresh";el.className="ll-fresh";document.body.prepend(el);}
+  var hold=d.holding_plays||{};
+  el.innerHTML='<b>Model data out of date</b> '+st.map(function(x){return esc2(x.what)+' <span>('+(x.age_h==null?'missing':Math.round(x.age_h)+'h old, limit '+x.max_h+'h')+(x.last_heal&&x.last_heal.error?' \u00b7 rebuild failed: '+esc2(x.last_heal.error):'')+')</span>';}).join(' \u00b7 ')+
+    (Object.keys(hold).length?' <em>Plays held: '+Object.keys(hold).map(function(k){return k.toUpperCase();}).join(", ")+'</em>':'')+
+    ' <button onclick="this.parentNode.remove()" aria-label="Dismiss">\u2715</button>';}
 async function llHomeFreePlay(host){
   var d;try{d=await getJSON("/api/plays");}catch(e){host.innerHTML="";return;}
   if(!host.isConnected)return;

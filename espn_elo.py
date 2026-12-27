@@ -38,8 +38,8 @@ _REGRESS = {"nba": 0.50, "wnba": 0.28, "nfl": 0.33, "ncaaf": 0.35, "ncaab": 0.30
 _SEASON = {
     "nba":   ((10, 1), (6, 30)),
     "wnba":  ((5, 1), (10, 31)),
-    "nfl":   ((9, 1),  (2, 15)),
-    "ncaaf": ((8, 24), (1, 15)),
+    "nfl":   ((9, 1),  (2, 20)),     # covers a mid-February Super Bowl
+    "ncaaf": ((8, 24), (1, 25)),     # through the CFP title game
     "ncaab": ((11, 1), (4, 10)),
     "wncaab": ((11, 1), (4, 10)),
 }
