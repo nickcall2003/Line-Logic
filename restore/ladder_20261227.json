@@ -1,0 +1,183 @@
+{
+ "source": "the Discord bot's daily #ladder posts (each day's leg, and the next day's rung and bankroll for its result), read Dec 27, 2026",
+ "archived": {
+  "through": "2026-12-09",
+  "wins": 8,
+  "losses": 6,
+  "units": 1.67,
+  "source": "the Ladder page as published Dec 10, 2026 (record 8-6, +1.67u)"
+ },
+ "state": {
+  "attempt": 14,
+  "rung": 1,
+  "bankroll": 10.0,
+  "best_rung_ever": 5,
+  "best_bankroll_ever": 145.49
+ },
+ "today": {
+  "date": "2026-12-27",
+  "attempt": 14,
+  "rung": 1,
+  "sport": "nfl",
+  "team": "New England Patriots",
+  "odds": 117,
+  "edge": 8.0,
+  "stake": 10.0
+ },
+ "legs": [
+  {
+   "date": "2026-12-10",
+   "attempt": 7,
+   "rung": 1,
+   "sport": "ncaab",
+   "pick": "William & Mary Tribe",
+   "odds": -106,
+   "edge": 14.1,
+   "stake": 10.0,
+   "result": "loss"
+  },
+  {
+   "date": "2026-12-11",
+   "attempt": 8,
+   "rung": 1,
+   "sport": "nba",
+   "pick": "Boston Celtics",
+   "odds": 115,
+   "edge": 8.1,
+   "stake": 10.0,
+   "result": "win"
+  },
+  {
+   "date": "2026-12-12",
+   "attempt": 8,
+   "rung": 2,
+   "sport": "ncaab",
+   "pick": "Gonzaga Bulldogs",
+   "odds": -120,
+   "edge": 14.3,
+   "stake": 21.5,
+   "result": "loss"
+  },
+  {
+   "date": "2026-12-13",
+   "attempt": 9,
+   "rung": 1,
+   "sport": "ncaaf",
+   "pick": "Oklahoma State Cowboys",
+   "odds": 108,
+   "edge": 8.3,
+   "stake": 10.0,
+   "result": "void"
+  },
+  {
+   "date": "2026-12-15",
+   "attempt": 9,
+   "rung": 1,
+   "sport": "ncaab",
+   "pick": "Morehead State Eagles",
+   "odds": 101,
+   "edge": 12.2,
+   "stake": 10.0,
+   "result": "win"
+  },
+  {
+   "date": "2026-12-16",
+   "attempt": 9,
+   "rung": 2,
+   "sport": "nba",
+   "pick": "LA Clippers",
+   "odds": 119,
+   "edge": 10.6,
+   "stake": 20.1,
+   "result": "loss"
+  },
+  {
+   "date": "2026-12-18",
+   "attempt": 10,
+   "rung": 1,
+   "sport": "ncaab",
+   "pick": "Florida Atlantic Owls",
+   "odds": 115,
+   "edge": 13.6,
+   "stake": 10.0,
+   "result": "loss"
+  },
+  {
+   "date": "2026-12-19",
+   "attempt": 11,
+   "rung": 1,
+   "sport": "ncaab",
+   "pick": "South Alabama Jaguars",
+   "odds": -101,
+   "edge": 8.6,
+   "stake": 10.0,
+   "result": "loss"
+  },
+  {
+   "date": "2026-12-20",
+   "attempt": 12,
+   "rung": 1,
+   "sport": "ncaab",
+   "pick": "Robert Morris Colonials",
+   "odds": 105,
+   "edge": 11.9,
+   "stake": 10.0,
+   "result": "loss"
+  },
+  {
+   "date": "2026-12-21",
+   "attempt": 13,
+   "rung": 1,
+   "sport": "combo",
+   "pick": "North Alabama Lions (-185) + Hofstra Pride (-330)",
+   "odds": 101,
+   "edge": 18.1,
+   "stake": 10.0,
+   "result": "void"
+  },
+  {
+   "date": "2026-12-23",
+   "attempt": 13,
+   "rung": 1,
+   "sport": "nba",
+   "pick": "Oklahoma City Thunder",
+   "odds": -105,
+   "edge": 8.4,
+   "stake": 10.0,
+   "result": "win"
+  },
+  {
+   "date": "2026-12-24",
+   "attempt": 13,
+   "rung": 2,
+   "sport": "ncaaf",
+   "pick": "Wyoming Cowboys",
+   "odds": -120,
+   "edge": 9.1,
+   "stake": 19.52,
+   "result": "win"
+  },
+  {
+   "date": "2026-12-25",
+   "attempt": 13,
+   "rung": 3,
+   "sport": "combo",
+   "pick": "Boston Celtics (-225) + San Antonio Spurs (-190)",
+   "odds": 120,
+   "edge": 5.8,
+   "stake": 35.79,
+   "result": "win"
+  },
+  {
+   "date": "2026-12-26",
+   "attempt": 13,
+   "rung": 4,
+   "sport": "ncaaf",
+   "pick": "Virginia Cavaliers",
+   "odds": 114,
+   "edge": 6.7,
+   "stake": 78.74,
+   "result": "loss"
+  }
+ ]
+}

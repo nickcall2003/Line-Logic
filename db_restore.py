@@ -254,6 +254,111 @@ def clean_hindsight(db, since: dt.datetime) -> dict:
     return out
 
 
+# Dec 27, 2026 morning, as posted before the loss (Discord #plays and the
+# 9:21 AM CT NFL recheck in the server log): three NFL plays were pulled before
+# kickoff because they'd been posted on out-of-date ratings; Miami and
+# Cleveland were kept. The fresh database re-posted NFL plays at 11:57 AM CT
+# without that history.
+DEC27_PULLED = {"Las Vegas Raiders -3", "Pittsburgh Steelers +3", "Arizona Cardinals +7"}
+DEC27_KEPT = {
+    "Miami Dolphins +4.5": {"posted_at": dt.datetime(2026, 12, 27, 15, 21, 43), "stake_u": 0.5, "edge_pct": 3.4,
+                            "buy_line": 4.5, "buy_price": -110, "model_line": 1.0,
+                            "caution": "spread reads 4-7 points off the line have covered 52.2% (494 games), under "
+                                       "the 52.4% it takes to profit at -110"},
+}
+
+
+def fix_dec27(db) -> dict:
+    import ledger
+    import db_rescue
+    from models import PostedPlay
+    since = min((a for a, _b in db_rescue.quiet_windows()), default=None)
+    out = {"today": [], "pulled_again": [], "set_to_original": []}
+    day = dt.datetime(2026, 12, 27)
+    reasons = {}
+    for pp in db.query(PostedPlay).filter(PostedPlay.play_date == day).all():
+        out["today"].append({"id": pp.id, "sport": pp.sport, "kind": pp.kind, "pick": pp.pick, "price": pp.price,
+                             "stake": pp.stake_u, "edge": pp.edge_pct, "posted": pp.posted_at.isoformat()})
+        fresh = since is not None and pp.posted_at and pp.posted_at >= since
+        if not fresh:
+            continue
+        if pp.sport == "nfl" and pp.pick in DEC27_PULLED:
+            reasons[pp.id] = ("re-posted while the database was being restored (Dec 27, 2026); this play was "
+                              "pulled before kickoff that morning (posted on out-of-date NFL ratings)")
+            out["pulled_again"].append(pp.pick)
+            db.delete(pp)
+        elif pp.sport == "nfl" and pp.pick in DEC27_KEPT:
+            for k, v in DEC27_KEPT[pp.pick].items():
+                setattr(pp, k, v)
+            out["set_to_original"].append(pp.pick)
+            out.setdefault("quiet_ids", []).append(pp.id)      # already announced that morning
+    db.commit()
+    if reasons or out["set_to_original"]:
+        out["ledger"] = ledger.reconcile(db, reasons=reasons)
+    return out
+
+
+LADDER = os.path.join(RESTORE_DIR, "ladder_20261227.json")
+
+
+def _espn_ref(sport_path: str, day: str, team: str):
+    import httpx
+    j = httpx.get(f"https://site.api.espn.com/apis/site/v2/sports/{sport_path}/scoreboard",
+                  params={"dates": day.replace("-", "")}, timeout=15).json()
+    for ev in j.get("events") or []:
+        for comp in ev.get("competitions") or []:
+            for c in comp.get("competitors") or []:
+                if ((c.get("team") or {}).get("displayName") or "") == team:
+                    return str(ev.get("id"))
+    return None
+
+
+def fix_ladder(db) -> dict:
+    """The Ladder as the bot last posted it: state, the legs since Dec 10 and
+    today's leg (ladder.py adds the Dec 10 page's 8-6 record before that)."""
+    from ladder import _dec, _state
+    from models import LadderLeg
+    d = json.load(open(LADDER))
+    out = {"legs": 0}
+    s = _state(db)
+    if s.attempt < d["state"]["attempt"]:
+        for k, v in d["state"].items():
+            setattr(s, k, v)
+        s.start_bankroll = 10.0
+        s.updated = dt.datetime.utcnow()
+        out["state"] = "restored"
+    have = {(l.pick_date.date().isoformat(), l.pick) for l in db.query(LadderLeg).all()}
+    for l in d["legs"]:
+        if (l["date"], l["pick"]) in have:
+            continue
+        db.add(LadderLeg(pick_date=dt.datetime.combine(dt.date.fromisoformat(l["date"]), dt.time(12, 0)),
+                         attempt=l["attempt"], rung=l["rung"], sport=l["sport"], game_ref=f"restored:{l['date']}",
+                         pick=l["pick"], odds=l["odds"], edge_pct=l["edge"], stake=l["stake"],
+                         to_return=round(l["stake"] * _dec(l["odds"]), 2), result=l["result"], settled=True))
+        out["legs"] += 1
+    t = d["today"]
+    day = dt.date.fromisoformat(t["date"])
+    lo, hi = dt.datetime.combine(day, dt.time.min), dt.datetime.combine(day, dt.time.max)
+    today = db.query(LadderLeg).filter(LadderLeg.pick_date >= lo, LadderLeg.pick_date <= hi).all()
+    if not any(x.pick == t["team"] for x in today):
+        ref = None
+        try:
+            ref = _espn_ref("football/nfl", t["date"], t["team"])
+        except Exception as e:
+            out["today_error"] = str(e)[:120]
+        if ref:
+            for x in today:
+                if not x.settled:
+                    db.delete(x)                 # a leg the empty database picked after the post
+            db.add(LadderLeg(pick_date=dt.datetime.combine(day, dt.time(12, 0)), attempt=t["attempt"],
+                             rung=t["rung"], sport=t["sport"], game_ref=ref, pick=t["team"], odds=t["odds"],
+                             edge_pct=t["edge"], stake=t["stake"], to_return=round(t["stake"] * _dec(t["odds"]), 2),
+                             result=None, settled=False))
+            out["today"] = "restored"
+    db.commit()
+    return out
+
+
 # Rows db_salvage read out of the WAL, by table, with the columns that make a
 # row unique (insert only when no row with that key exists; ids are new).
 SALVAGE_TABLES = {
@@ -373,6 +478,28 @@ def boot(rescue_dir: str):
         print("[restore] official spread record: " + json.dumps(r), flush=True)
         with open(fix, "w") as f:
             json.dump(r, f)
+    d27 = os.path.join(rescue_dir, "dec27_fixed")
+    if not os.path.exists(d27):
+        from db import SessionLocal
+        with SessionLocal() as db:
+            r = fix_dec27(db)
+        print("[restore] Dec 27 plays: " + json.dumps(r, default=str), flush=True)
+        with open(os.path.join(rescue_dir, "quiet_ids.json"), "w") as f:
+            json.dump(r.get("quiet_ids") or [], f)
+        with open(d27, "w") as f:
+            json.dump(r, f, default=str)
+    lad = os.path.join(rescue_dir, "ladder_fixed")
+    if not os.path.exists(lad):
+        from db import SessionLocal
+        try:
+            with SessionLocal() as db:
+                r = fix_ladder(db)
+            print("[restore] ladder: " + json.dumps(r), flush=True)
+            if r.get("today") or r.get("legs"):
+                with open(lad, "w") as f:
+                    json.dump(r, f)
+        except Exception as e:
+            print(f"[restore] ladder failed: {type(e).__name__}: {e}", flush=True)
     hind = os.path.join(rescue_dir, "hindsight_cleaned")
     if not os.path.exists(hind):
         from db import SessionLocal

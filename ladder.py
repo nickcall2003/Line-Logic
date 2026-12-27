@@ -395,7 +395,20 @@ def ladder_record(db):
             units += (_dec(l.odds) - 1)
         elif l.result == "loss":
             units -= 1
+    # Legs before Dec 10, 2026 were lost with the database on Dec 27; the record
+    # they made (as the Ladder page showed it on Dec 10) is carried forward.
+    archived = None
+    try:
+        import json as _json
+        a = _json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "restore",
+                                         "ladder_20261227.json")))["archived"]
+        w += int(a["wins"]); losses += int(a["losses"]); units += float(a["units"])
+        graded = w + losses
+        archived = a
+    except Exception:
+        pass
     return {
+        "archived": archived,
         "graded": graded, "wins": w, "losses": losses,
         "win_pct": round(100 * w / graded, 1) if graded else None,
         "units": round(units, 2),

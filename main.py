@@ -8791,7 +8791,7 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
         if x_ll_bot == "plays":
             try:
                 import db_rescue
-                rows = [pp for pp in rows if not db_rescue.in_quiet_window(pp.posted_at)]
+                rows = [pp for pp in rows if not db_rescue.in_quiet_window(pp.posted_at, pp.id)]
             except Exception:
                 pass
         for pp in rows:

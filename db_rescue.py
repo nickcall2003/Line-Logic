@@ -317,7 +317,21 @@ def quiet_windows():
     return out
 
 
-def in_quiet_window(t) -> bool:
+def quiet_ids() -> set:
+    import glob
+    out = set()
+    try:
+        parent = os.path.dirname(os.environ.get("DB_PATH", "/data/linelogic.db")) or "."
+        for f in glob.glob(os.path.join(parent, "rescue-*", "quiet_ids.json")):
+            out |= set(json.load(open(f)))
+    except Exception:
+        pass
+    return out
+
+
+def in_quiet_window(t, play_id=None) -> bool:
+    if play_id is not None and play_id in quiet_ids():
+        return True
     if not t:
         return False
     return any(a <= t <= b for a, b in quiet_windows())
