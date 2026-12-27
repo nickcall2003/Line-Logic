@@ -177,6 +177,57 @@ def fix_official_ats(db) -> dict:
     return out
 
 
+def clean_hindsight(db, since: dt.datetime) -> dict:
+    """Results the fresh database recorded for games it never saw before they
+    started. On boot the app replays recent days to settle anything missed;
+    with every pre-game read lost, that settled past games with sides
+    recomputed AFTER the final (ratings that already contain the result).
+    Each one gets the original result back where the morning's export has
+    it, is kept when a pre-game read exists for it, and is removed otherwise."""
+    from models import ATSResult, PickResult, PregameLock
+    locks = {(s, str(r)) for s, r in db.query(PregameLock.sport, PregameLock.ref).all()}
+    ml = {}
+    for sport, blk in json.load(open(ML))["sports"].items():
+        for row in blk["rows"]:
+            d = dict(zip(blk["cols"], row))
+            ml[(sport, str(d["ref"]))] = d
+    at = {}
+    for sport, blk in json.load(open(ATS))["sports"].items():
+        for row in blk["rows"]:
+            d = dict(zip(blk["cols"], row))
+            at[(sport, str(d["ref"]))] = d
+    out = {"ml_original": 0, "ml_kept_locked": 0, "ml_removed": 0,
+           "ats_original": 0, "ats_kept_locked": 0, "ats_removed": 0}
+    for r in db.query(PickResult).filter(PickResult.settled_date >= since).all():
+        k = (r.sport, str(r.ref))
+        if k in ml and ml[k].get("pick") is not None:
+            d = ml[k]
+            r.settled_date, r.predicted, r.actual = _day(d["date"]), str(d["pick"]), str(d["actual"])
+            r.correct, r.prob, r.taken_odds, r.close_odds, r.subcat = (bool(d.get("correct")), d.get("prob"),
+                                                                      d.get("odds"), d.get("close"), d.get("sub"))
+            out["ml_original"] += 1
+        elif k in locks:
+            out["ml_kept_locked"] += 1
+        else:
+            db.delete(r)
+            out["ml_removed"] += 1
+    for r in db.query(ATSResult).filter(ATSResult.settled_date >= since).all():
+        k = (r.sport, str(r.ref))
+        if k in at and at[k].get("actual") is not None:
+            d = at[k]
+            r.settled_date, r.open_spread, r.model_margin = _day(d["date"]), float(d["open"]), float(d["model"])
+            r.actual_margin, r.pick_side, r.result = float(d["actual"]), d.get("side"), d.get("result")
+            r.covered = d.get("result") == "cover"
+            out["ats_original"] += 1
+        elif k in locks:
+            out["ats_kept_locked"] += 1
+        else:
+            db.delete(r)
+            out["ats_removed"] += 1
+    db.commit()
+    return out
+
+
 # Rows db_salvage read out of the WAL, by table, with the columns that make a
 # row unique (insert only when no row with that key exists; ids are new).
 SALVAGE_TABLES = {
@@ -296,6 +347,17 @@ def boot(rescue_dir: str):
         print("[restore] official spread record: " + json.dumps(r), flush=True)
         with open(fix, "w") as f:
             json.dump(r, f)
+    hind = os.path.join(rescue_dir, "hindsight_cleaned")
+    if not os.path.exists(hind):
+        from db import SessionLocal
+        import db_rescue
+        since = min((a for a, _b in db_rescue.quiet_windows()), default=None)
+        if since:
+            with SessionLocal() as db:
+                r = clean_hindsight(db, since)
+            print("[restore] results recorded without a pre-game read: " + json.dumps(r), flush=True)
+            with open(hind, "w") as f:
+                json.dump(r, f)
     if os.path.exists(mark):
         return
     res = run(rescue_dir)

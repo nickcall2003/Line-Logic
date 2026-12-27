@@ -473,8 +473,22 @@ def _backfill_results(days: int) -> None:
     except Exception as e:
         print(f"[backfill] stale-tennis sweep failed: {e}")
 
+    # Never replay a day from before a database rescue (Dec 27, 2026): its
+    # pre-game reads are gone, so a "settled" side would be recomputed after
+    # the final (look-ahead). The window reopens on its own as days pass.
+    floor = None
+    try:
+        import db_rescue
+        ws = db_rescue.quiet_windows()
+        if ws:
+            floor = max(b for _a, b in ws).date()
+    except Exception:
+        floor = None
     # Pass 1: team sports (cheap reads) — settles NCAA / MLB / NBA / NFL / UFC / soccer.
     for off in range(1, days + 1):
+        if floor and today - dt.timedelta(days=off) <= floor:
+            print(f"[results-backfill] stopping at {floor}: days before the database rescue have no pre-game reads")
+            break
         d = (today - dt.timedelta(days=off)).isoformat()
         for label in ("ncaabb", "mlb", "nba", "nfl", "ufc", "soccer"):
             try:
@@ -497,6 +511,8 @@ def _backfill_results(days: int) -> None:
     # Pass 2: tennis — builds each past day (heavier). Opt-in via env var.
     if os.environ.get("RESULTS_BACKFILL_TENNIS", "0") == "1":
         for off in range(1, days + 1):
+            if floor and today - dt.timedelta(days=off) <= floor:
+                break
             d = (today - dt.timedelta(days=off)).isoformat()
             try:
                 list_matches(date=d)   # builds (if needed) + settles tennis
