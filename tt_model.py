@@ -673,8 +673,26 @@ def record():
     from models import TTRead as R
     out = {n: {"w": 0, "l": 0, "p": 0, "hi": [0, 0], "bets": 0, "units": 0.0} for n in ("win", "tot", "spr")}
     first = None
+    # Reads graded before the Dec 27, 2026 database loss come from the record the
+    # site published that morning (restore/tt_record_20261227.json); the rows
+    # are counted from where it stops.
+    cut = None
+    try:
+        import os
+        a = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "restore",
+                                        "tt_record_20261227.json")))
+        for n, v in a["record"].items():
+            o = out[n]
+            o["w"], o["l"], o["p"] = v["w"], v["l"], v["p"]
+            o["hi"], o["bets"], o["units"] = list(v["hi"]), v["bets"], float(v["units"])
+        first, cut = a["since"], a["through_ts"]
+        out["archived_through"] = cut
+    except Exception:
+        pass
     with SessionLocal() as db:
         for ts, gr in db.query(R.ts, R.gr).filter(R.graded == 1, R.gr.isnot(None)).order_by(R.ts):
+            if cut is not None and ts is not None and ts <= cut:
+                continue
             first = first or ts
             for n, (p, hit, pr) in json.loads(gr).items():
                 o = out[n]

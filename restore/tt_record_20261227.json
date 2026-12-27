@@ -1,0 +1,40 @@
+{
+ "source": "/api/tt/accuracy as the site served it at 15:41 UTC Dec 27, 2026 (every graded table tennis read since launch), saved before the database loss",
+ "through_ts": 1798385400,
+ "since": 1798210500,
+ "record": {
+  "win": {
+   "w": 561,
+   "l": 394,
+   "p": 0,
+   "hi": [
+    307,
+    174
+   ],
+   "bets": 534,
+   "units": -37.793
+  },
+  "tot": {
+   "w": 526,
+   "l": 429,
+   "p": 0,
+   "hi": [
+    81,
+    57
+   ],
+   "bets": 476,
+   "units": -1.297
+  },
+  "spr": {
+   "w": 570,
+   "l": 385,
+   "p": 0,
+   "hi": [
+    384,
+    215
+   ],
+   "bets": 483,
+   "units": -30.25
+  }
+ }
+}
