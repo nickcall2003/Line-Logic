@@ -34,7 +34,7 @@ window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();win
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Hanken+Grotesque:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=108">
+<link rel="stylesheet" href="/app.css?v=109">
 
 <style id="tdeep-css">
 .tdeep{--a:#53D98A;--b:#5EA6F2;--a-soft:rgba(83,217,138,.14);--b-soft:rgba(94,166,242,.14)}
@@ -540,6 +540,7 @@ font-family:var(--body);color:var(--fg)}
           <span class="sb-clv" id="sb-clv"></span>
         </div>
         <div class="sb-grid" id="sb-grid"></div>
+        <div class="sb-note" id="sb-note" hidden></div>
       </div>
       <div class="menu-wrap">
         <button class="menu-btn" id="menu-btn" aria-label="Switch sport">&#9776;</button>
@@ -982,6 +983,16 @@ function renderAccuracy(){
         '<span class="sb-rowh">ROI</span>'+_rCell(stat.roi_at)+_rCell(stat.roi_30d);
     }
   }
+  // Spread sports: the record counted every game through Dec 4, then only
+  // posted plays. Say so, with the plays-only figure, so a stretch graded
+  // under the old rules isn't read as what the board is doing now.
+  var note=document.getElementById("sb-note");
+  if(note){var pc=(stat&&stat._ats&&view==="sport"&&_atsData&&_atsData.by_sport&&_atsData.by_sport[sport]&&_atsData.by_sport[sport].plays_since_cutover)||null;
+    if(pc){var n=(pc.covers||0)+(pc.no_covers||0);
+      note.innerHTML='Every game graded through Dec 4 \u00b7 posted plays since: <b class="'+(pc.covers>pc.no_covers?'pos':(pc.no_covers>pc.covers?'neg':''))+'">'+(n?pc.covers+'\u2013'+pc.no_covers:'none yet')+'</b>';
+      note.title=n?"Since Dec 5 the record only counts plays posted before the game.":"Since Dec 5 the record only counts plays posted before the game, and none has posted in this sport yet: the model only posts when its gap to the line has a measured edge.";
+      note.hidden=false;}
+    else note.hidden=true;}
   var badge=document.getElementById("acc-badge");
   if(badge&&stat){badge.title=sportLab+": all-time "+(stat.alltime_wins||0)+"–"+(stat.alltime_losses||0)+", last 30d "+((stat.wins_30d||0))+"–"+((stat.losses_30d||0))+". Tap for the full record.";
     var _bsp=(view==="sport"&&sportLab!=="Overall")?sport:null;
@@ -1865,13 +1876,16 @@ function atsGameResult(g){var a=g&&g.ats_pick;if(!a)return null;
 function atsShown(g){var a=g&&g.ats_pick;if(!a)return null;
   if(a.posted)return {k:"posted",side:a.posted.side,nm:a.posted.abbr||a.posted.team||"",line:a.posted.line,line_str:a.posted.line_str,cp:a.posted.cover_prob,edge:a.posted.edge_pct,suspect:false};
   if(g.status!=="finished"&&g.status!=="live"&&a.now&&a.now.cover_prob!=null)
-    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect,stale:a.now.stale||0,fav:!!a.now.fav_damped};
-  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect,stale:a.stale||0,fav:!!a.fav_damped};}
+    return {k:"now",side:a.now.side,nm:a.now.abbr||a.now.team||"",line:a.now.line,line_str:a.now.line_str,cp:a.now.cover_prob,edge:a.now.edge_pct,suspect:!!a.now.suspect,stale:a.now.stale||0,fav:!!a.now.fav_damped,inj:a.now.inj_flag||null};
+  return {k:"open",side:a.side,nm:a.abbr||a.team||"",line:a.line,line_str:a.line_str,cp:a.cover_prob,edge:a.edge_pct,suspect:!!a.suspect,stale:a.stale||0,fav:!!a.fav_damped,inj:a.inj_flag||null};}
 function atsIsPlay(g){var a=g&&g.ats_pick;if(!a)return false;if(a.posted)return true;
   var s=atsShown(g);return !!(s&&s.k==="now"&&!s.suspect&&s.edge>=2);}
 function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return (g&&g.pro_locked&&typeof llLockLineHTML==="function")?llLockLineHTML(g):"";
   var s=atsShown(g),cp=Math.round((s.cp||0)*100),res=atsGameResult(g),fin=g.status==="finished";
-  var lab=s.k==="posted"?"Posted play":(atsIsPlay(g)?"Spread play":"Spread pick");
+  // a read below break-even (-110) isn't called a pick: it's the side the
+  // model's number falls on, graded like every read, with no edge claimed
+  var noEdge=s.k!=="posted"&&!res&&(s.cp||0)<0.524;
+  var lab=s.k==="posted"?"Posted play":(atsIsPlay(g)?"Spread play":(noEdge?"Model side":"Spread pick"));
   var extra="";
   if(!fin&&a.cur_line!=null){
     // where the market is now, from this pick's side
@@ -1886,8 +1900,9 @@ function atsPickLineHTML(g){var a=g&&g.ats_pick;if(!a||a.cover_prob==null)return
     var tip="Graded at the closing number: the last line on the board before kickoff."+(og&&og.line_str?" Against the opener ("+(og.abbr||"")+" "+og.line_str+") it was "+(og.result==="cover"?"a cover":og.result==="no"?"no cover":"a push")+".":"");
     extra+=' <span class="ats-now" title="'+_attr(tip)+'">at the close</span>';}
   var tag=res==="cover"?'<span class="ats-res ok">\u2713 Covered</span>':res==="no"?'<span class="ats-res no">\u2717 No cover</span>':res==="push"?'<span class="ats-res">Push</span>':'';
-  var flag=(s.stale&&!res)?' <span class="ats-now" title="College ratings are out of date: no college play posts until they refresh.">ratings updating</span>':(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
-  return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b><span class="ats-cp">'+cp+'% to cover</span>'+extra+flag+tag+'</div>';}
+  var flag=(s.stale&&!res)?' <span class="ats-now" title="College ratings are out of date: no college play posts until they refresh.">ratings updating</span>':(s.inj&&!res)?' <span class="ats-now" title="'+_attr((s.inj.team||"One team")+" is missing key players"+(s.inj.players&&s.inj.players.length?" ("+s.inj.players.join(", ")+")":"")+". The market has moved for absences like these and the model can\u2019t size them well, so this read is never a play.")+'">key absences</span>':(s.suspect&&!res)?' <span class="ats-now" title="Model is far off this number; historically these lose. Not a recommended play.">check line</span>':'';
+  var cpTxt=(noEdge&&!s.suspect)?'<span class="ats-cp" title="The model\u2019s number is on this side, but not by enough to beat the \u2212110 price ('+cp+'% to cover vs 52.4% needed).">no edge</span>':'<span class="ats-cp">'+cp+'% to cover</span>';
+  return '<div class="ats-line"><span class="ats-k">'+lab+'</span><b>'+esc2(s.nm)+' '+s.line_str+'</b>'+cpTxt+extra+flag+tag+'</div>';}
 function fmtSpread(x){if(x==null)return "";x=Math.round(x*2)/2;return x===0?"PK":(x>0?"+"+x:String(x));}
 function teamDayStats(list){let p=0,c=0;
   if(isAtsSport(sport)){list.forEach(function(g){var r=atsGameResult(g);if(r==="cover"||r==="no"){p++;if(r==="cover")c++;}});return{p:p,c:c,acc:p?Math.round(c/p*100):0,ats:true};}
@@ -2790,6 +2805,7 @@ function atsVerdict(g){
   if(res==="no")return {label:"NO COVER",cls:"v-pass",side:side,sub:(posted?"The posted play missed ":"The model\u2019s spread pick missed ")+num+(posted?". It stays on the record.":".")};
   if(res==="push")return {label:"PUSH",cls:"v-read",side:side,sub:"Landed exactly on the number \u2014 a push, not counted either way."};
   if(sh.stale)return {label:"NO PLAY",cls:"v-read",side:side,sub:"The college ratings this model runs on haven\u2019t refreshed in "+Math.round(sh.stale/24)+" days, so no college play posts until they do. The read is shown for reference only."};
+  if(sh.inj)return {label:"NO PLAY",cls:"v-read",side:side,sub:(sh.inj.team||"One team")+" is missing key players"+(sh.inj.players&&sh.inj.players.length?" ("+sh.inj.players.join(", ")+")":"")+". The line has already moved for absences like these, and the model\u2019s injury values are too rough to trust against it: NBA reads with a big absence gap covered 45% this season. Shown for reference, never a play."};
   if(sh.suspect)return {label:"CHECK LINE",cls:"v-lean",side:side,sub:"The model is "+(sh.k==="now"&&a.now?a.now.edge_pts:a.edge_pts)+" points off the line. Gaps that big have historically lost \u2014 usually injury or lineup news the model can\u2019t see, or a bad line. Not a recommended play."};
   var edge=Math.round(((sh.cp||0)-0.5238)*1000)/10;
   var opened=(sh.k!=="open"&&a.line_str&&sh.side===a.side&&a.line_str!==sh.line_str)?" It opened at "+nm+" "+a.line_str+".":"";
@@ -6854,6 +6870,7 @@ function renderTransparency(){
 // actually move a number; a changelog padded with cosmetics stops being read.
 var CHANGELOG=[
   {v:"4.9", date:"2026-12-21", items:[
+    "Dec 27: NBA reads with lopsided absences are never plays. Checked against who actually sat in every graded 2026-27 game: when one team was missing about a key starter\u2019s worth more than the other, the model\u2019s side covered 51 of 114 (45%), whichever team it backed; every other game went 150-128 (54%). The line moves for absences like these and the model\u2019s injury values are too rough to trust against it, so those games now show \u201ckey absences\u201d and a NO PLAY verdict. Board reads that don\u2019t clear the \u2212110 price are labeled \u201cModel side \u00b7 no edge\u201d instead of \u201cSpread pick\u201d. And each spread sport\u2019s record box now says what it counts: every game through Dec 4, posted plays only since (NBA: none yet, because no NBA read has had a measured edge since the Dec 5 rebuild). Nothing already graded changed.",
     "Dec 24: tennis Match Lab. Every tennis match page has a Match Lab tab: the full head-to-head (every meeting since 2020 with the score, surface and round), both players\u2019 recent matches, and Sets and Games labs counted from them: straight-set and deciding-set rates, first-set conversion and comebacks, tiebreaks won, and how often each player\u2019s matches went over any total-games line or covered any game spread (drag the line; the market\u2019s is marked). While a match is on, Live shows whether the pre-match reads are holding. Free: the head-to-head record, the last 3 meetings and each player\u2019s last 5. Pro: everything else.",
     "Dec 24: tennis form was six months old. The match archive behind player form, streaks, last 5, this season\u2019s record, head-to-heads and the fatigue gauge stops at Roland Garros 2026, so all of those were frozen in June (a player\u2019s 2026 record read 12-10 in December). Every ATP/WTA tour-level and Slam result since then now comes in from ESPN twice a day, and the H2H line and form strips on match pages, empty since the switch to the ESPN feed, are back. Serve and return stats still come from the archive (ESPN has no per-match serve stats), so they run through June.",
     "Dec 24: game cards are graded at the closing number. All day a card shows the pick at the line on the board right now, but once the game ended it was graded at the opener, so a pick you saw as Jacksonville State +6.5 lost at +2.5. Cards (and the Day ATS count) now grade at the last line shown before kickoff; hover \u201cat the close\u201d to see the opener result too. Official posted plays are unchanged: always graded at the number they were posted at. The model\u2019s season record keeps its opening-line grades.",

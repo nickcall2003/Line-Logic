@@ -4709,6 +4709,16 @@ ATS_GAP_CURVE = {"nba": (5.0, 6.0, 0.10)}     # (no-edge gap, ramp width, max li
 # 21 of 49 (43%), while favorites with a 3-6 pt gap covered 53 of 91 (58%), the
 # same rate as underdogs at 3-6 (102 of 179, 57%).
 ATS_FAV_SUSPECT = {"ncaab": 6.0}
+# One team missing far more than the other (the injury feed's fresh, not yet
+# priced-in absence load, in rating points, home vs away): the read is shown but
+# never a play. NBA, Dec 27 2026, every graded 2026-27 game with an opener,
+# checked against who actually sat (box scores, bt_nba_box.py): when one side
+# was missing about a key starter's production more than the other, the
+# model's side covered 51 of 114 (44.7%) whichever team it backed; every other
+# game 150-128 (54.0%). The injury feed's player values are rough, so a big
+# absence gap is where the model's number is least trustworthy and the
+# market's most informed. 75 points of fresh load is about one key starter.
+ATS_INJ_SUSPECT = {"nba": 75.0}
 # Model on the market FAVORITE: no measured edge, so the cover % is pulled to 50%
 # (no play, no warning). NBA: 69 of 72 winning big gaps over three seasons were
 # the model on the underdog. College hoops used to be damped the same way (Dec 6
@@ -4843,6 +4853,21 @@ def _ats_pick_for(sport, g, open_spread=None, graded=None):
                                   "edge_pts": round(abs(float(em) + curr), 1),
                                   "suspect": (abs(_rawm + curr) > ATS_MAX_EDGE.get(sport, 9.0)
                                               or _ats_fav_suspect(sport, ns, curr, abs(float(em) + curr)))}
+        if sport in ATS_INJ_SUSPECT and not result:
+            _inj = g.get("injuries") or {}
+            try:
+                _ig = abs(float(_inj.get("away_pts") or 0) - float(_inj.get("home_pts") or 0))
+            except (TypeError, ValueError):
+                _ig = 0.0
+            if _ig >= ATS_INJ_SUSPECT[sport]:
+                _short = "away" if float(_inj.get("away_pts") or 0) > float(_inj.get("home_pts") or 0) else "home"
+                _who = [x.get("name") for x in (_inj.get(_short) or [])[:3] if x.get("name")]
+                _tm = (g.get(_short) or {}).get("abbr")
+                out["suspect"] = True
+                out["inj_flag"] = {"team": _tm, "players": _who}
+                if out.get("now"):
+                    out["now"]["suspect"] = True
+                    out["now"]["inj_flag"] = out["inj_flag"]
         if sport == "ncaab" and not result and _ncaab_ratings_stale():
             # ratings too old to trust: shown, never a play (see NCAAB_RATINGS_MAX_AGE_H)
             out["suspect"] = True
