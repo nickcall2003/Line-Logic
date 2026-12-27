@@ -365,6 +365,7 @@ def _build(sport):
         other = 0.0
         notable = []
         uncertain = []
+        outs = []                           # every player ruled out/doubtful (NBA box values)
         nqb = _nfl_starter(sport, tid)      # who really starts, from the depth chart
         for it in items:
             ath = it.get("athlete") or {}
@@ -373,6 +374,8 @@ def _build(sport):
             status = (it.get("status") or (it.get("type") or {}).get("description")
                       or (it.get("details") or {}).get("type") or "")
             val = _player_value(sport, pos, status, ath.get("displayName"))
+            if sport == "nba" and ath.get("displayName") and _status_factor(status, sport) >= 0.7:
+                outs.append([ath["displayName"], round(_status_factor(status, sport), 2)])
             full = _player_value(sport, pos, "out", ath.get("displayName"))
             if full >= _KEY.get(sport, 999) and ath.get("displayName"):
                 keys[ath["displayName"]] = {"status": status, "team": tabbr, "tid": tid, "pos": pos}
@@ -416,11 +419,13 @@ def _build(sport):
                                 "status": "1st start" if not nqb.get("own_starts") else "New starter",
                                 "impact": round(nqb["cost"]), "days": 0,
                                 "priced_in": nqb.get("seen") or 0.0, "replaces": nqb.get("main")})
-        if pen <= 0 and not uncertain:
+        if pen <= 0 and not uncertain and not outs:
             continue
         notable.sort(key=lambda x: -x["impact"])
         entry = {"penalty": round(min(pen, cap), 1), "players": notable[:6], "team": tname,
                  "uncertain": sorted(uncertain, key=lambda x: -x["full"])[:3]}
+        if outs:
+            entry["outs"] = outs
         if tid:
             by_id[tid] = entry
         if tname:
@@ -560,6 +565,64 @@ _MARGIN_PER_ELO = {
 INJ_SCALE = {"nba": 0.25}
 
 
+# --- NBA: what a player who sits is worth, from this season's box scores -----
+# nba_player_values.json (build_nba_player_values.py, daily): replacement-
+# adjusted production per game. Walk-forward on every graded game since the
+# Dec 5 rebuild (bt_nba_box.py, who actually sat): adding 0.4 x (away value
+# out - home value out), each side capped smoothly at 12, on top of the rating
+# move below, cut the margin error from 11.53 to 11.44 (opener 11.60) and took
+# the model's side vs the opener from 71-63 to 77-57.
+NBA_BOX_BETA = float(os.environ.get("NBA_BOX_BETA", "0.4"))
+NBA_BOX_CAP = 12.0
+NBA_BOX_DECAY_GAMES = 4.0
+_pv = {"path": None, "mtime": 0.0, "by_name": {}}
+
+
+def _pv_index():
+    try:
+        import freshest
+        path = freshest.pick("nba_player_values.json")
+    except Exception:
+        path = "nba_player_values.json"
+    try:
+        mt = os.path.getmtime(path)
+    except OSError:
+        return {}
+    if _pv["path"] != path or _pv["mtime"] != mt:
+        try:
+            import json as _json
+            with open(path) as f:
+                data = _json.load(f)
+            by = {}
+            for pid, p in (data.get("players") or {}).items():
+                by.setdefault(_norm(p.get("name") or ""), []).append(p)
+            _pv.update(path=path, mtime=mt, by_name=by)
+        except Exception:
+            return {}
+    return _pv["by_name"]
+
+
+def nba_box_value(outs, team_id=None):
+    """(points, [(name, value)]) for a team's ruled-out players."""
+    import math
+    idx = _pv_index()
+    if not idx or not outs:
+        return 0.0, []
+    tot, det = 0.0, []
+    for name, sf in outs:
+        cands = idx.get(_norm(name)) or []
+        if team_id and len(cands) > 1:
+            cands = [c for c in cands if str(c.get("team_id")) == str(team_id)] or cands
+        if not cands:
+            continue
+        p = cands[0]
+        v = float(p.get("value") or 0) * float(sf) * math.exp(-float(p.get("miss_streak") or 0) / NBA_BOX_DECAY_GAMES)
+        if v > 0.05:
+            tot += v
+            det.append((name, round(v, 1)))
+    return NBA_BOX_CAP * math.tanh(tot / NBA_BOX_CAP), det
+
+
 def apply_pred(sport, pred, home, away):
     """Shift pred['prob_home'] AND pred['exp_margin'] by the net injury Elo, and
     attach pred['injuries'] (with the net point swing). Matches teams by id, then
@@ -594,6 +657,25 @@ def apply_pred(sport, pred, home, away):
             "home_pts": ih.get("penalty", 0.0), "away_pts": ia.get("penalty", 0.0),
             "net_pts": round(net, 1),
         }
+    if sport == "nba" and NBA_BOX_BETA and pred.get("exp_margin") is not None:
+        try:
+            bh, dh = nba_box_value(ih.get("outs"), h.get("team_id"))
+            ba, da = nba_box_value(ia.get("outs"), a.get("team_id"))
+            mv = NBA_BOX_BETA * (ba - bh)
+            if abs(mv) >= 0.05:
+                from statistics import NormalDist
+                pred["exp_margin"] = round(pred["exp_margin"] + mv, 1)
+                if pred.get("prob_home") is not None:
+                    p0 = min(0.999, max(0.001, float(pred["prob_home"])))
+                    pred["prob_home"] = round(min(0.98, max(0.02, NormalDist().cdf(NormalDist().inv_cdf(p0) + mv / 11.5))), 4)
+                inj = pred.setdefault("injuries", {
+                    "home": ih.get("players", []), "away": ia.get("players", []),
+                    "home_pts": ih.get("penalty", 0.0), "away_pts": ia.get("penalty", 0.0),
+                    "net_pts": round(net, 1)})
+                inj["box"] = {"home": round(bh, 1), "away": round(ba, 1), "move": round(mv, 1),
+                              "home_players": dh[:5], "away_players": da[:5]}
+        except Exception:
+            pass
     return pred
 
 

@@ -1,0 +1,58 @@
+name: NBA player values
+
+# Daily: what each NBA player is worth when he sits, from this season's ESPN box
+# scores (build_nba_player_values.py). injuries.py moves the NBA margin by these
+# values for players ruled out. Commits nba_player_values.json and redeploys.
+
+on:
+  schedule:
+    - cron: "40 13 * * *"      # 7:40 AM CT, after the night's games are final
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: nba-player-values
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install httpx
+      - name: Build nba_player_values.json
+        run: python build_nba_player_values.py
+      - name: Sanity check
+        run: |
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("nba_player_values.json"))
+          n = len(d.get("players") or {})
+          print("players", n, "games", d.get("games"), "through", d.get("through"))
+          if n < 200:
+              sys.exit("REFUSING TO COMMIT: too few players")
+          PY
+      - name: Commit and redeploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add nba_player_values.json
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "chore: refresh NBA player values [skip ci]"
+          for i in 1 2 3; do
+            if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              gh workflow run deploy.yml --ref "${GITHUB_REF_NAME}"; exit 0
+            fi
+            sleep 5
+          done
+          exit 1
