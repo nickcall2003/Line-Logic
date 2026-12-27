@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-26T19:49:13.749548Z",
+ "updated": "2026-12-27T19:49:48.109079+00:00",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left, and head coaches / coordinators who won't coach the bowl). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -4628,6 +4628,69 @@
    "pos": "OC",
    "type": "coach",
    "source": "https://www.sportsbookreview.com/picks/college-football/opt-out-tracker-injuries-transfers-coaching-changes-bowl-games-2026-27/"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Anthony Addison",
+   "pos": "EDGE",
+   "type": "opt-out",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "South Carolina",
+   "team_id": "2579",
+   "abbr": "SC",
+   "player": "Mazeo Bennett",
+   "pos": "WR",
+   "type": "opt-out",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Kentucky",
+   "team_id": "96",
+   "abbr": "UK",
+   "player": "Tavion Gadson",
+   "pos": "DT",
+   "type": "opt-out",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Ty Benefield",
+   "pos": "S",
+   "type": "opt-out",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Yannick Smith",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Lance Guidry",
+   "pos": "DC",
+   "type": "coach",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Chip Lindsey",
+   "pos": "OC",
+   "type": "coach",
+   "source": "https://www.saturdaydownsouth.com/news/college-football/eli-drinkwitz-names-texas-bowl-play-caller-after-departure-of-mizzou-oc-chip-lindsey/"
   }
  ]
 }
