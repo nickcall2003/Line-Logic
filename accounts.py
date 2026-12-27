@@ -103,6 +103,9 @@ def _user_from_token(db, token):
     return u if u else None
 
 
+_RESTORED_MSG = ("This account came back after the Dec 27 outage without its password. Open Line Logic on a device you were signed in on to set a new one, or message Line Logic to have it reset.")
+
+
 @router.post("/api/auth/signup")
 def auth_signup(payload: dict, request: Request):
     import auth as _auth
@@ -118,7 +121,10 @@ def auth_signup(payload: dict, request: Request):
     if err:
         return JSONResponse({"error": err}, status_code=400)
     with SessionLocal() as db:
-        if db.query(User).filter(User.username == username).first():
+        _ex = db.query(User).filter(User.username == username).first()
+        if _ex is not None and _ex.pw_hash == "!restored":
+            return JSONResponse({"error": _RESTORED_MSG, "restored": True}, status_code=409)
+        if _ex is not None:
             return JSONResponse({"error": "That username is taken."}, status_code=409)
         u = User(username=username, email=email,
                  pw_hash=_auth.hash_password(password), pw_salt="")
@@ -146,6 +152,8 @@ def auth_login(payload: dict):
                             status_code=429)
     with SessionLocal() as db:
         u = db.query(User).filter(User.username == username).first()
+        if u is not None and u.pw_hash == "!restored":
+            return JSONResponse({"error": _RESTORED_MSG, "restored": True}, status_code=401)
         ok = bool(u) and _auth.verify_password(password, u.pw_hash, u.pw_salt)
         if not ok:
             _login_fail(username)
@@ -176,7 +184,9 @@ def auth_change_password(payload: dict, authorization: str | None = Header(None)
             return JSONResponse({"error": "Not signed in."}, status_code=401)
         cur = (payload or {}).get("current", "")
         new = (payload or {}).get("new", "")
-        if not _auth.verify_password(cur, u.pw_hash, u.pw_salt):
+        # an account restored after the Dec 27, 2026 loss has no password yet:
+        # being signed in on its old session is the proof
+        if u.pw_hash != "!restored" and not _auth.verify_password(cur, u.pw_hash, u.pw_salt):
             return JSONResponse({"error": "Current password is wrong."}, status_code=403)
         perr = _auth.password_error(new)
         if perr:
@@ -206,6 +216,8 @@ def auth_forgot(payload: dict):
         return JSONResponse({"error": perr}, status_code=400)
     with SessionLocal() as db:
         u = db.query(User).filter(User.username == username).first()
+        if u is not None and u.pw_hash == "!restored":
+            return JSONResponse({"error": _RESTORED_MSG, "restored": True}, status_code=401)
         rc = (db.query(RecoveryCode).filter(RecoveryCode.user_id == u.id).first()
               if u else None)
         ok = bool(rc) and code and _auth.verify_password(code, rc.code_hash)

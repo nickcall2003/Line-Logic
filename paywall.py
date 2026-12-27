@@ -112,7 +112,8 @@ def user_info(token):
                         "pro_until": getattr(u, "pro_until", None),
                         "plan_status": getattr(u, "plan_status", None),
                         "stripe_customer": getattr(u, "stripe_customer", None),
-                        "trial_used_at": getattr(u, "trial_used_at", None)}
+                        "trial_used_at": getattr(u, "trial_used_at", None),
+                        "needs_password": getattr(u, "pw_hash", None) == "!restored"}
     except Exception as e:
         print(f"[paywall] user lookup: {e}")
     if len(_UCACHE) > 5000:
@@ -1182,7 +1183,8 @@ def pro_status(request: Request, authorization: str | None = Header(None)):
             "manage": bool((info or {}).get("stripe_customer")),
             "trial_days": TRIAL_DAYS,
             "trial_eligible": trial_eligible(info, request, v),
-            "free_play_ids": sorted(set(by_day.values()))[-14:]}
+            "free_play_ids": sorted(set(by_day.values()))[-14:],
+            "needs_password": bool((info or {}).get("needs_password"))}
     r = JSONResponse(body, headers={"Cache-Control": "private, no-store"})
     if info and tok and request.cookies.get(COOKIE) != tok:
         set_session_cookie(r, tok)
@@ -1531,6 +1533,29 @@ def admin_link(payload: dict, request: Request, authorization: str | None = Head
     with SessionLocal() as db:
         u = db.query(User).filter(User.id == uid).first()
         return {"ok": True, "username": u.username, "pro_until": _iso(u.pro_until), "status": u.plan_status}
+
+
+@router.post("/api/admin/reset-password")
+def admin_reset_password(payload: dict, request: Request, authorization: str | None = Header(None)):
+    """Admin: give an account a one-time temporary password (for someone whose
+    account came back after the Dec 27, 2026 loss without its password and who
+    isn't signed in anywhere). Their other sessions are signed out."""
+    if not _admin(request, authorization):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    import secrets
+    import auth as _auth
+    from models import AuthSession, User
+    name = str((payload or {}).get("username") or "").strip()
+    with SessionLocal() as db:
+        u = db.query(User).filter(User.username == name).first()
+        if not u:
+            return JSONResponse({"error": "no such account"}, status_code=404)
+        temp = "-".join(secrets.token_hex(2) for _ in range(3))
+        u.pw_hash = _auth.hash_password(temp); u.pw_salt = ""
+        db.query(AuthSession).filter(AuthSession.user_id == u.id).delete()
+        db.commit()
+    _UCACHE.clear()
+    return {"ok": True, "username": name, "temp_password": temp}
 
 
 @router.get("/api/admin/members")

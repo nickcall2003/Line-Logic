@@ -6144,6 +6144,15 @@ function renderAuth(mode){
       '<div class="auth-priv">Changing your password signs out your other devices.</div>'+
       '</div></div>';
     return;}
+  if(authUser&&mode==="setpw"){
+    list.innerHTML='<div class="auth-wrap"><div class="auth-card">'+
+      '<div class="auth-h">Set a new password</div>'+
+      '<div class="auth-sub">Your account came back after the Dec 27 outage, but its password couldn\u2019t. You\u2019re still signed in on this device: pick a new password so you can sign in anywhere.</div>'+
+      '<input id="pw-new" class="bf-in bf-full" type="password" placeholder="New password (min 8)" autocomplete="new-password">'+
+      '<div id="au-err" class="auth-err"></div>'+
+      '<button class="auth-btn" onclick="doSetPw()">Save password</button>'+
+      '</div></div>';
+    return;}
   if(mode==="recovery"&&_recoveryShown){
     list.innerHTML='<div class="auth-wrap"><div class="auth-card">'+
       '<div class="auth-h">Save your recovery code</div>'+
@@ -6222,6 +6231,18 @@ async function doChangePw(){
   try{await apiSend("POST","/api/auth/password",{current:cur,new:nw});}
   catch(e){if(err)err.textContent=(typeof e==="string"?e:"Could not update.");return;}
   alert("Password updated.");renderAuth("account");}
+async function doSetPw(){
+  const err=document.getElementById("au-err"),nw=document.getElementById("pw-new").value;
+  if(!nw){if(err)err.textContent="Pick a password.";return;}
+  try{await apiSend("POST","/api/auth/password",{current:"",new:nw});}
+  catch(e){if(err)err.textContent=(typeof e==="string"?e:"Could not save.");return;}
+  LLPRO.needs_password=false;var b=document.getElementById("ll-needpw");if(b)b.remove();
+  llToast("Password saved. Your account is all set.");renderAuth("account");}
+function llNeedPwBar(){if(!LLPRO.needs_password||!authToken||document.getElementById("ll-needpw"))return;
+  var b=document.createElement("div");b.id="ll-needpw";
+  b.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#14324a;color:#fff;padding:12px max(16px,env(safe-area-inset-left,0px)) calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:14px";
+  b.innerHTML='<span>Your account is back after the Dec 27 outage. Set a new password to keep it.</span><button class="pro-btn" style="padding:6px 12px" onclick="openAuth(\'setpw\')">Set password</button>';
+  document.body.appendChild(b);}
 async function maybeMigrateLocalBets(){
   const local=betsLoadLocal();
   if(!local.length)return;
@@ -8982,7 +9003,7 @@ async function llProLoad(){
     if(!r.ok)return;var d=await r.json();
     var was=LLPRO.loaded?[LLPRO.pro,LLPRO.paywall,LLPRO.preview].join():null;
     Object.assign(LLPRO,d,{loaded:true});
-    llProMenu();llPreviewBar();if(LLPRO.admin)llFreshBanner();
+    llProMenu();llPreviewBar();if(LLPRO.admin)llFreshBanner();try{llNeedPwBar();}catch(e){}
     if(was!==null&&was!==[LLPRO.pro,LLPRO.paywall,LLPRO.preview].join())llRefreshView();
   }catch(e){}}
 // Admins: a banner when any model input has stopped refreshing (freshness.py).
@@ -9226,7 +9247,12 @@ function llAdminHTML(){return '<div class="pro-admin"><div class="pro-admin-h">A
   '<div class="pro-admin-row"><span>Paywall is <b>'+(LLPRO.paywall?"ON":"OFF")+'</b>'+(LLPRO.billing?' · Stripe connected':' · Stripe not set up yet')+((LLPRO.tips||[]).length?' · tips: '+LLPRO.tips.map(function(t){return t.label;}).join(', '):' · no tip handles set')+'</span></div>'+
   '<div class="pro-admin-row"><a class="pro-btn ghost" href="/api/pro/view?mode=free">Preview the site as a free visitor</a></div>'+
   '<div class="pro-admin-row"><input id="pa-user" class="bf-in" placeholder="username"><input id="pa-days" class="bf-in" type="number" value="30" min="0" style="width:80px"><button class="pro-btn ghost" onclick="llAdminComp()">Give Pro (days)</button></div>'+
+  '<div class="pro-admin-row"><input id="pa-rp" class="bf-in" placeholder="username"><button class="pro-btn ghost" onclick="llAdminResetPw()">Reset password</button><span id="pa-rp-out" style="user-select:all;font-family:monospace"></span></div>'+
   '<div id="pa-members" class="pro-admin-list">Loading members…</div></div>';}
+async function llAdminResetPw(){var u=(document.getElementById("pa-rp").value||"").trim();if(!u)return;
+  try{var d=await apiSend("POST","/api/admin/reset-password",{username:u});
+    document.getElementById("pa-rp-out").textContent=d.username+": "+d.temp_password;llToast("Temporary password made for "+esc2(d.username)+". Send it to them; they can change it after signing in.");}
+  catch(e){llToast(esc2(typeof e==="string"?e:"Couldn\u2019t reset."));}}
 async function llAdminLoad(){var el=document.getElementById("pa-members");if(!el)return;
   try{var d=await apiSend("GET","/api/admin/members");
     var bs=d.by_status||{},lab={paying:"paying",comped:"comped",past_due:"payment failed",ended:"ended"};

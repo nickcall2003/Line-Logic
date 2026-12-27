@@ -546,6 +546,12 @@ def boot():
             if not os.path.exists(os.path.join(d, "salvage.json")):
                 run(d)
             try:
+                import db_accounts
+                db_accounts.boot(d)
+            except Exception as e:
+                import traceback
+                print(f"[accounts] failed: {type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}", flush=True)
+            try:
                 import db_restore
                 db_restore.boot(d)
             except Exception as e:
