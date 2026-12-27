@@ -12296,6 +12296,28 @@ def ats_rows(sport: str = "nba", days: int = 0):
         return {"error": str(e)}
 
 
+@app.get("/api/ml/rows")
+def ml_rows(sport: str = "nhl", days: int = 0):
+    """Raw settled moneyline reads for model diagnostics (the straight-up twin of
+    /api/ats/rows): date, ref, picked side, winner, model probability for the
+    pick, the price taken and the closing price. Settled games only."""
+    from models import PickResult
+    try:
+        with SessionLocal() as db:
+            q = db.query(PickResult).filter(PickResult.sport == sport)
+            if days:
+                q = q.filter(PickResult.settled_date >= dt.datetime.utcnow() - dt.timedelta(days=days))
+            rows = q.order_by(PickResult.settled_date).all()
+            return {"sport": sport, "n": len(rows),
+                    "cols": ["date", "ref", "pick", "actual", "correct", "prob", "odds", "close", "sub"],
+                    "rows": [[r.settled_date.strftime("%Y-%m-%d") if r.settled_date else None, r.ref,
+                              r.predicted, r.actual, bool(r.correct),
+                              (round(r.prob, 4) if r.prob is not None else None),
+                              r.taken_odds, r.close_odds, r.subcat] for r in rows]}
+    except Exception as e:
+        return {"error": str(e)}
+
+
 @app.get("/api/ats/calibration")
 def ats_calibration(days: int = 0):
     """How the ATS cover rate actually moves with the model's edge vs the opener,
