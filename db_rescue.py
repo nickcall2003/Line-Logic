@@ -294,6 +294,35 @@ def posting_paused() -> bool:
     return False
 
 
+def quiet_windows():
+    """[(start, end)] UTC: from each rescue until its rows were merged back.
+    Plays the fresh database posted inside one are re-posts of a slate whose
+    plays had mostly gone out already that morning: the Discord bot never
+    announces them."""
+    import glob
+    out = []
+    try:
+        parent = os.path.dirname(os.environ.get("DB_PATH", "/data/linelogic.db")) or "."
+        for d in glob.glob(os.path.join(parent, "rescue-*")):
+            try:
+                start = dt.datetime.strptime(os.path.basename(d)[7:], "%Y%m%d-%H%M%S")
+            except ValueError:
+                continue
+            mk = os.path.join(d, "merged")
+            end = (dt.datetime.utcfromtimestamp(os.path.getmtime(mk)) if os.path.exists(mk)
+                   else dt.datetime.utcnow() + dt.timedelta(minutes=5))
+            out.append((start - dt.timedelta(minutes=2), end))
+    except Exception:
+        pass
+    return out
+
+
+def in_quiet_window(t) -> bool:
+    if not t:
+        return False
+    return any(a <= t <= b for a, b in quiet_windows())
+
+
 def status() -> dict:
     return {"rescued": _STATE.get("rescued"),
             "describe": {k: v for k, v in (_STATE.get("describe") or {}).items() if k != "volume"}

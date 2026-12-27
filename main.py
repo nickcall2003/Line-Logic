@@ -6157,7 +6157,20 @@ def _prop_row(db, pp):
 
 
 def _posted_result(db, pp):
-    """'win'/'loss'/'push'/None for a posted play, graded at what was posted."""
+    """'win'/'loss'/'push'/None for a posted play, graded at what was posted.
+    A play re-entered after the Dec 27, 2026 database loss falls back to the
+    grade the site published for it when its game isn't in the tables."""
+    r = _posted_result_live(db, pp)
+    if r is None:
+        try:
+            import restored
+            r = restored.result(pp)
+        except Exception:
+            r = None
+    return r
+
+
+def _posted_result_live(db, pp):
     from models import ATSResult, PickResult
     if pp.kind == "prop":
         r = _prop_row(db, pp)
@@ -6205,7 +6218,19 @@ def _posted_result(db, pp):
 
 def _posted_clv(db, pp):
     """Did the posted price/line beat the closing (last pre-game) number?
-    Returns (close_str, beat: True/False/None)."""
+    Returns (close_str, beat: True/False/None). Restored plays (Dec 27, 2026)
+    fall back to the closing number the site published for them."""
+    cl, beat = _posted_clv_live(db, pp)
+    if cl is None:
+        try:
+            import restored
+            cl, beat = restored.clv(pp)
+        except Exception:
+            pass
+    return cl, beat
+
+
+def _posted_clv_live(db, pp):
     from models import OddsSnapshot
     if pp.kind == "prop":
         r = _prop_row(db, pp)
@@ -8747,6 +8772,12 @@ def todays_plays(date: str | None = None, x_ll_bot: str | None = Header(None)):
     out = []
     with SessionLocal() as db:
         rows = db.query(PostedPlay).filter(PostedPlay.play_date == day).order_by(PostedPlay.posted_at).all()
+        if x_ll_bot == "plays":
+            try:
+                import db_rescue
+                rows = [pp for pp in rows if not db_rescue.in_quiet_window(pp.posted_at)]
+            except Exception:
+                pass
         for pp in rows:
             res = _posted_result(db, pp)
             cl, beat = _posted_clv(db, pp)

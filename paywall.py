@@ -1083,17 +1083,26 @@ def _stripe(method, path, data=None):
     return j
 
 
-def _set_user(user_id=None, customer=None, **cols):
+def _set_user(user_id=None, customer=None, created_before=None, **cols):
+    """Find the account a Stripe event is about and update it. The Stripe
+    customer wins; the user id in Stripe's metadata only counts if that
+    account already existed when the subscription started (created_before):
+    after the Dec 27, 2026 database loss, ids restarted from 1, so an old
+    subscriber's id can belong to someone else now."""
     from models import User
     with SessionLocal() as db:
         u = None
-        if user_id:
+        if customer:
+            u = db.query(User).filter(User.stripe_customer == customer).first()
+        if u is None and user_id:
             try:
                 u = db.query(User).filter(User.id == int(user_id)).first()
             except Exception:
                 u = None
-        if u is None and customer:
-            u = db.query(User).filter(User.stripe_customer == customer).first()
+            if u is not None and created_before is not None and u.created_at \
+                    and u.created_at > created_before + dt.timedelta(minutes=10):
+                print(f"[paywall] Stripe metadata user {user_id} was created after the subscription: not linked")
+                u = None
         if u is None:
             return None
         for k, v in cols.items():
@@ -1116,8 +1125,10 @@ def _apply_subscription(sub: dict, user_id=None):
     elif st in ("canceled", "unpaid", "incomplete_expired", "incomplete", "paused"):
         until = min(until, dt.datetime.utcnow()) if until else dt.datetime.utcnow()
     uid = user_id or (sub.get("metadata") or {}).get("user_id")
-    return _set_user(uid, sub.get("customer"), stripe_customer=sub.get("customer"), stripe_sub=sub.get("id"),
-                     plan_status=st, pro_until=until)
+    started = sub.get("start_date") or sub.get("created")
+    before = None if user_id else (dt.datetime.utcfromtimestamp(int(started)) if started else None)
+    return _set_user(uid, sub.get("customer"), created_before=before, stripe_customer=sub.get("customer"),
+                     stripe_sub=sub.get("id"), plan_status=st, pro_until=until)
 
 
 def _iso(x):
@@ -1462,6 +1473,66 @@ def admin_comp(payload: dict, request: Request, authorization: str | None = Head
         return {"ok": True, "username": u.username, "pro_until": _iso(u.pro_until), "status": u.plan_status}
 
 
+def _unlinked_subs(linked: set) -> list:
+    """Live Stripe subscriptions no account here points at (after the Dec 27,
+    2026 database loss, every subscriber until they're linked again)."""
+    if not os.environ.get("STRIPE_SECRET_KEY", "").strip():
+        return []
+    out = []
+    try:
+        for st in ("active", "trialing", "past_due"):
+            j = _stripe("GET", f"/subscriptions?status={st}&limit=100&expand[]=data.customer")
+            for sb in j.get("data") or []:
+                c = sb.get("customer") or {}
+                cid = c.get("id") if isinstance(c, dict) else c
+                if cid in linked:
+                    continue
+                end = sb.get("current_period_end") or (((sb.get("items") or {}).get("data") or [{}])[0]
+                                                        .get("current_period_end"))
+                out.append({"customer": cid, "email": (c.get("email") if isinstance(c, dict) else None),
+                            "name": (c.get("name") if isinstance(c, dict) else None), "status": st,
+                            "until": _iso(dt.datetime.utcfromtimestamp(int(end))) if end else None})
+    except Exception as e:
+        out.append({"error": str(e)[:200]})
+    return out
+
+
+@router.post("/api/admin/link")
+def admin_link(payload: dict, request: Request, authorization: str | None = Header(None)):
+    """Admin: attach a Stripe customer's subscription to an account (after the
+    database loss, subscribers who signed up again)."""
+    if not _admin(request, authorization):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    name = str((payload or {}).get("username") or "").strip()
+    cust = str((payload or {}).get("customer") or "").strip()
+    if not re.match(r"^cus_[A-Za-z0-9]{6,}$", cust):
+        return JSONResponse({"error": "customer id should look like cus_..."}, status_code=400)
+    from models import User
+    with SessionLocal() as db:
+        u = db.query(User).filter(User.username == name).first()
+        if not u:
+            return JSONResponse({"error": "no such account"}, status_code=404)
+        other = db.query(User).filter(User.stripe_customer == cust, User.id != u.id).first()
+        if other:
+            return JSONResponse({"error": f"already linked to {other.username}"}, status_code=409)
+        uid = u.id
+        u.stripe_customer = cust
+        db.commit()
+    try:
+        j = _stripe("GET", f"/subscriptions?customer={cust}&status=all&limit=10")
+        subs = j.get("data") or []
+        rank = {"active": 0, "trialing": 1, "past_due": 2}
+        subs.sort(key=lambda s: (rank.get(s.get("status"), 9), -(s.get("current_period_end") or 0)))
+        if subs:
+            _apply_subscription(subs[0], user_id=uid)
+    except Exception as e:
+        return JSONResponse({"error": str(e)[:200]}, status_code=502)
+    _UCACHE.clear()
+    with SessionLocal() as db:
+        u = db.query(User).filter(User.id == uid).first()
+        return {"ok": True, "username": u.username, "pro_until": _iso(u.pro_until), "status": u.plan_status}
+
+
 @router.get("/api/admin/members")
 def admin_members(request: Request, authorization: str | None = Header(None)):
     """Admin: accounts, Pro members (paid or comped) and when each runs out."""
@@ -1484,7 +1555,8 @@ def admin_members(request: Request, authorization: str | None = Header(None)):
                  "ended" if not m["active"] else (m["status"] or "other"))
             by[k] = by.get(k, 0) + 1
         mode = ("test" if "_test_" in os.environ.get("STRIPE_SECRET_KEY", "")[:9] else "live")
-        return {"accounts": total, "active": sum(1 for m in members if m["active"]), "by_status": by,
+        linked = {u.stripe_customer for u in rows if u.stripe_customer}
+        return {"accounts": total, "unlinked": _unlinked_subs(linked), "active": sum(1 for m in members if m["active"]), "by_status": by,
                 "stripe_dash": "https://dashboard.stripe.com/" + ("test/" if mode == "test" else "") + "customers/",
                 "paying": sum(1 for m in members if m["active"] and m["paid"]),
                 "mrr_usd": 10 * sum(1 for m in members if m["active"] and m["paid"] and m["status"] in ("active", "past_due")),

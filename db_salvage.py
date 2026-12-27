@@ -546,10 +546,9 @@ def boot():
             if not os.path.exists(os.path.join(d, "salvage.json")):
                 run(d)
             try:
-                import db_merge
-                db_merge.boot(d)
-            except ImportError:
-                pass
+                import db_restore
+                db_restore.boot(d)
             except Exception as e:
-                print(f"[merge] failed: {type(e).__name__}: {e}", flush=True)
+                import traceback
+                print(f"[restore] failed: {type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}", flush=True)
     threading.Thread(target=_go, daemon=True, name="db-salvage").start()
