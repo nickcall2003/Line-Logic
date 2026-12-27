@@ -158,8 +158,15 @@ def fix_official_ats(db) -> dict:
                                           ATSResult.away_name == r.get("away"),
                                           ATSResult.settled_date >= day - dt.timedelta(days=1),
                                           ATSResult.settled_date <= day + dt.timedelta(days=1, hours=12)).all()
+        side0 = r.get("pick_side")
+        op0 = float(r.get("line")) if side0 == "home" else -float(r.get("line"))
+        if len(cand) > 1:
+            # the same matchup twice in the window: the game whose opener is the posted number
+            cand = [c for c in cand if c.open_spread is not None and abs(c.open_spread - op0) < 0.01] or cand
         if len(cand) != 1:
             out["ats_plays_unmatched"] += 1
+            out.setdefault("unmatched", []).append({"date": r.get("date"), "candidates": len(cand),
+                                                     "refs": [c.ref for c in cand][:4]})
             continue
         res = cand[0]
         if (sport, res.ref) in have:
@@ -339,7 +346,7 @@ def stripe_summary() -> dict:
 def boot(rescue_dir: str):
     """Called by db_salvage.boot() after salvage, once per rescue folder."""
     mark = os.path.join(rescue_dir, "merged")
-    fix = os.path.join(rescue_dir, "ats_fixed")
+    fix = os.path.join(rescue_dir, "ats_fixed2")
     if os.path.exists(mark) and not os.path.exists(fix):
         from db import SessionLocal
         with SessionLocal() as db:
