@@ -44,6 +44,14 @@ if not DATABASE_URL:
     parent = os.path.dirname(db_path)
     if parent:
         os.makedirs(parent, exist_ok=True)
+    # A file at DB_PATH that isn't SQLite (Dec 27: a ratings export wrote JSON
+    # over it) takes the whole site down. Move it aside and start fresh;
+    # db_rescue keeps it and its write-ahead log for db_salvage.
+    try:
+        import db_rescue
+        db_rescue.rescue_on_boot(db_path)
+    except Exception as _e:
+        print(f"[db] rescue check failed: {_e}")
     DATABASE_URL = f"sqlite:///{db_path}"
     print(f"[db] using SQLite at {db_path}")
 else:
