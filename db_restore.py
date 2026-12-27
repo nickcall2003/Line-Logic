@@ -340,6 +340,14 @@ def fix_ladder(db) -> dict:
     day = dt.date.fromisoformat(t["date"])
     lo, hi = dt.datetime.combine(day, dt.time.min), dt.datetime.combine(day, dt.time.max)
     today = db.query(LadderLeg).filter(LadderLeg.pick_date >= lo, LadderLeg.pick_date <= hi).all()
+    for x in today:
+        if x.pick == t["team"] and not x.settled and x.odds != t["odds"]:
+            # the empty database picked the same team later at a different price:
+            # the leg is the one posted to Discord at 9:10 AM CT
+            x.odds, x.edge_pct = t["odds"], t["edge"]
+            x.attempt, x.rung, x.stake = t["attempt"], t["rung"], t["stake"]
+            x.to_return = round(t["stake"] * _dec(t["odds"]), 2)
+            out["today"] = "set to the posted price"
     if not any(x.pick == t["team"] for x in today):
         ref = None
         try:
@@ -488,7 +496,7 @@ def boot(rescue_dir: str):
             json.dump(r.get("quiet_ids") or [], f)
         with open(d27, "w") as f:
             json.dump(r, f, default=str)
-    lad = os.path.join(rescue_dir, "ladder_fixed")
+    lad = os.path.join(rescue_dir, "ladder_fixed2")
     if not os.path.exists(lad):
         from db import SessionLocal
         try:
