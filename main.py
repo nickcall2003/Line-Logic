@@ -4761,6 +4761,10 @@ def _snapshot_odds(sport, ref, side, odds, prob=None, subcat=None, gate=None,
                 return                        # gated: never becomes a tracked wager
             _mh = None if ml_home is None else int(round(float(ml_home)))
             _ma = None if ml_away is None else int(round(float(ml_away)))
+            # an American price is never inside (-100, +100): anything there is a
+            # puck line or a decimal leaking in (an NHL close was stored as -1)
+            _mh = _mh if (_mh is not None and abs(_mh) >= 100) else None
+            _ma = _ma if (_ma is not None and abs(_ma) >= 100) else None
             if row is None:
                 _ok = _ORIENT_NOW.get((sport, str(ref))) or (None, None)
                 db.add(OddsSnapshot(sport=sport, ref=ref, side=side, home_key=_ok[0], away_key=_ok[1],
@@ -5299,9 +5303,41 @@ def _ncaab_ratings_age():
     return _NR_AGE["age"]
 
 
+_NR_GAMES = {"t": 0.0, "upd": None, "n": None}
+
+
+def _ncaab_games_since_ratings():
+    """College games graded since the ratings file was built (cached 10 min).
+    The file's stamp only moves when a rating changes, so over the Christmas
+    break (almost no games) it ages without being out of date."""
+    now = time.time()
+    if now - _NR_GAMES["t"] > 600:
+        _NR_GAMES["t"] = now
+        try:
+            import ncaab_provider as _NP
+            upd = _NP.status().get("updated")
+            since = dt.datetime.fromisoformat(str(upd).replace("Z", "+00:00")).replace(tzinfo=None)
+            from models import ATSResult
+            with SessionLocal() as db:
+                _NR_GAMES["n"] = db.query(ATSResult).filter(ATSResult.sport == "ncaab",
+                                                            ATSResult.settled_date > since).count()
+            _NR_GAMES["upd"] = upd
+        except Exception:
+            _NR_GAMES["n"] = None
+    return _NR_GAMES["n"]
+
+
 def _ncaab_ratings_stale():
+    """Old AND behind: past NCAAB_RATINGS_MAX_AGE_H with at least a normal
+    day's worth of games (40) played since. Age alone flagged the whole board
+    after a holiday break when nothing had happened to change a rating."""
     a = _ncaab_ratings_age()
-    return a is None or a > NCAAB_RATINGS_MAX_AGE_H
+    if a is None:
+        return True
+    if a <= NCAAB_RATINGS_MAX_AGE_H:
+        return False
+    n = _ncaab_games_since_ratings()
+    return n is None or n >= 40
 
 
 def _is_value_play(p):
@@ -6127,11 +6163,19 @@ def _posted_clv(db, pp):
         last = s.last_odds
     if last is None:
         return None, None
+    if abs(last) < 100:
+        return None, None                      # not a moneyline price (see _snapshot_odds)
     from clv import american_to_prob
     a, b = american_to_prob(pp.price), american_to_prob(last)
     txt = f"+{last}" if last > 0 else str(last)
     if a is None or b is None or a == b:
         return txt, None
+    # A favorite that "closed" as a clear underdog (or the reverse) is almost
+    # always the other team's price stored on this side: NHL plays posted at
+    # -124 to -153 showed closes of +110 to +115, the opponents' numbers. Not
+    # counted either way rather than scored as a lost close.
+    if (pp.price < 0) != (last < 0) and abs(a - b) > 0.10:
+        return None, None
     return txt, a < b
 
 
