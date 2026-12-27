@@ -152,6 +152,11 @@ def fix_official_ats(db) -> dict:
             out["dec5_after"] += 1
     db.commit()
     have = {(s, r) for s, r in db.query(ATSPlay.sport, ATSPlay.ref).all()}
+    exp_ref = {}
+    for sp, blk in json.load(open(ATS))["sports"].items():
+        for row in blk["rows"]:
+            d = dict(zip(blk["cols"], row))
+            exp_ref[(sp, d["date"], d["home"], d["away"])] = str(d["ref"])
     for sport, r in plays:
         day = _day(r["date"])
         cand = db.query(ATSResult).filter(ATSResult.sport == sport, ATSResult.home_name == r.get("home"),
@@ -163,17 +168,31 @@ def fix_official_ats(db) -> dict:
         if len(cand) > 1:
             # the same matchup twice in the window: the game whose opener is the posted number
             cand = [c for c in cand if c.open_spread is not None and abs(c.open_spread - op0) < 0.01] or cand
+        if not cand:
+            # the export knows the game's id: find the row by it (its home/away may
+            # have been re-oriented since, e.g. a neutral-site game)
+            ref = exp_ref.get((sport, r.get("date"), r.get("home"), r.get("away")))
+            row = db.query(ATSResult).filter_by(sport=sport, ref=ref).first() if ref else None
+            if row is not None and row.home_name == r.get("away") and row.away_name == r.get("home"):
+                side0 = "home" if side0 == "away" else "away"
+                op0 = -op0
+                r = dict(r, pick_side=side0, line=(op0 if side0 == "home" else -op0),
+                         home=row.home_name, away=row.away_name)
+            if row is not None:
+                cand = [row]
+            else:
+                out.setdefault("missing_refs", []).append(ref)
         if len(cand) != 1:
             out["ats_plays_unmatched"] += 1
             out.setdefault("unmatched", []).append({"date": r.get("date"), "candidates": len(cand),
-                                                     "refs": [c.ref for c in cand][:4]})
+                                                     "refs": [c.ref for c in cand][:4],
+                                                     "names": [(c.home_name, c.away_name) for c in cand][:4]})
             continue
         res = cand[0]
         if (sport, res.ref) in have:
             continue
-        side = r.get("pick_side")
-        line = float(r.get("line"))
-        op = line if side == "home" else -line
+        side = side0
+        op = op0
         pp = db.query(PostedPlay).filter_by(sport=sport, ref=res.ref, kind="spread").first()
         db.add(ATSPlay(sport=sport, ref=res.ref, side=side, open_spread=op,
                        cover_prob=float(pp.prob) if pp else -1.0, edge_pct=float(pp.edge_pct) if pp else -1.0,
@@ -346,7 +365,7 @@ def stripe_summary() -> dict:
 def boot(rescue_dir: str):
     """Called by db_salvage.boot() after salvage, once per rescue folder."""
     mark = os.path.join(rescue_dir, "merged")
-    fix = os.path.join(rescue_dir, "ats_fixed2")
+    fix = os.path.join(rescue_dir, "ats_fixed3")
     if os.path.exists(mark) and not os.path.exists(fix):
         from db import SessionLocal
         with SessionLocal() as db:
