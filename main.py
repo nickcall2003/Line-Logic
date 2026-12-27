@@ -14757,3 +14757,11 @@ try:
         print("[db-backup] rolling backups every 6h -> " + _dbb.DIR)
 except Exception as _dbb_err:
     print(f"[db-backup] not started: {_dbb_err}")
+
+
+# ---- getting rows back from a rescued database (db_salvage.py) --------------
+try:
+    import db_salvage as _dbs
+    _dbs.boot()
+except Exception as _dbs_err:
+    print(f"[salvage] not started: {_dbs_err}")
