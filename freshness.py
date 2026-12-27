@@ -114,7 +114,7 @@ def _nhl_live():
 
 
 def _tennis_ratings():
-    for p in ("/data/ratings.json", os.environ.get("RATINGS_FILE", "ratings.json")):
+    for p in ("tennis_elo.json", "/data/ratings.json", "ratings.json"):
         try:
             with open(p) as f:
                 head = f.read(300)

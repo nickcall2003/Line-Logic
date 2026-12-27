@@ -59,6 +59,13 @@ def main():
 
     n = engine.train_from_sackmann(years, include_challengers=not args.no_challengers,
                                    include_futures=args.futures)
+    # The Sackmann URLs this trains from have returned 404 since 2026: a run
+    # here finds nothing, and writing that over a good file left the live
+    # server with no ratings (Dec 27, 2026). Write only a real training run.
+    if len(engine.model.overall) < 1000:
+        print(f"[build] only {len(engine.model.overall)} players trained: NOT writing {args.out}. "
+              "The live ratings come from tennis_elo.json (build_tennis_ratings.py, GitHub workflow).")
+        return
     count = engine.export_ratings(args.out)
 
     print(f"[build] trained on {n:,} matches; exported {count:,} players -> {args.out}")

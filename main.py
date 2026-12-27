@@ -138,7 +138,13 @@ if USE_REAL:
             return "ratings.json"
         return p
     _rfile = _safe_ratings_path(_rfile)
-    loaded = engine.load_ratings("/data/ratings.json") or engine.load_ratings(_rfile)
+    # tennis_elo.json is the ratings the GitHub workflow rebuilds twice a day
+    # (build_tennis_ratings.py); a build-time step may write an empty
+    # ratings.json, so the workflow's file is read first.
+    loaded = (engine.load_ratings("tennis_elo.json") or engine.load_ratings("/data/ratings.json")
+              or engine.load_ratings(_rfile))
+    if loaded:
+        print("[predictions] loaded ratings from tennis_elo.json or the configured file")
     if not loaded:
         # Phone-friendly fallback: a re-downloaded build is often saved as
         # ratings_8.json / ratings_9.json (the browser's de-dup suffix), and

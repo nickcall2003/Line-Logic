@@ -29,7 +29,7 @@ def main():
     ap.add_argument("--arc", required=True, help="clone of Aneeshers/tennis-sackmann-archive")
     ap.add_argument("--history", default="tennis_matches.json")
     ap.add_argument("--start", type=int, default=2015)
-    ap.add_argument("--out", default="ratings.json")
+    ap.add_argument("--out", default="tennis_elo.json")
     a = ap.parse_args()
 
     eng = PredictionEngine()
