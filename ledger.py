@@ -65,7 +65,7 @@ def _append(db, kind, play_id, body):
     return e
 
 
-def reconcile(db) -> dict:
+def reconcile(db, reasons=None) -> dict:
     """Bring the ledger level with posted_plays: new plays -> 'post', changed
     posted fields -> 'amend', removed plays -> 'void'. Append-only."""
     from models import LedgerEntry, PostedPlay
@@ -93,7 +93,8 @@ def reconcile(db) -> dict:
         for pid, (kind, f) in latest.items():
             if kind != "void" and pid not in live:
                 _append(db, "void", pid, {"play_id": pid, "play": f,
-                                         "reason": "removed after posting (pre-game drop or re-lock)"})
+                                         "reason": (reasons or {}).get(pid)
+                                         or "removed after posting (pre-game drop or re-lock)"})
                 added["void"] += 1
         if any(added.values()):
             db.commit()

@@ -4165,7 +4165,7 @@ function calHTML(d){
     '<div class="sx-note">'+esc2(d.calibration_how||"")+'</div></div>';}
 function gradeRulesHTML(){
   return '<div class="cl-wrap gr-wrap"><div class="cl-h">How we grade</div><ul class="gr-list">'+
-    '<li><b>Every posted play counts.</b> Nothing is removed. Plays lock when posted and can\u2019t be edited; the ledger is sealed daily (Locked Record).</li>'+
+    '<li><b>Every posted play counts.</b> Plays lock when posted and can\u2019t be edited, and the ledger is sealed daily (Locked Record). The only way one comes off is before its game starts, when the game or the data behind it was wrong, and every pull stays in the ledger with the reason.</li>'+
     '<li><b>Posted before the game.</b> Each play shows how long before start it went out, and a play can only lock while its game hasn\u2019t started. Before that guard existed, 9 plays from Dec 5\u20137 went out after their start; they stay in the record and their receipts are marked.</li>'+
     '<li><b>Graded at the posted price and stake.</b> A 1u play at \u2212110 wins 0.91u or loses 1u. Stakes are set by the model (usually 1u, up to 2u; half stake when reads like it have lost to the close).</li>'+
     '<li><b>Units and ROI.</b> Units = total profit in units. ROI = units won \u00f7 units risked. Pushes and voids return the stake and count as neither.</li>'+
@@ -7674,7 +7674,7 @@ async function renderVerify(){
   var since="";try{if(d.since)since=new Date(d.since+"T12:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});}catch(e){}
   var n=d.plays_locked||0;
   var status=d.intact
-    ?'<div class="vf-status ok">'+llIcon('lock')+'<div><b>Record intact</b> \u2014 '+n+' play'+(n===1?'':'s')+' locked'+(since?' since '+esc2(since):'')+'. Nothing has been edited or removed. Checked just now.</div></div>'
+    ?'<div class="vf-status ok">'+llIcon('lock')+'<div><b>Record intact</b> \u2014 '+n+' play'+(n===1?'':'s')+' locked'+(since?' since '+esc2(since):'')+'. Nothing has been edited or quietly removed. Checked just now.</div></div>'
     :'<div class="vf-status bad"><b>The record check failed.</b> We\u2019ve been alerted and will post an explanation.</div>';
   var notes=[];
   if(d.pulled)notes.push(d.pulled+' play'+(d.pulled===1?' was':'s were')+' pulled before game time \u2014 each one stays on the record with the reason.');
@@ -7684,7 +7684,7 @@ async function renderVerify(){
     '<p class="vf-lead">Anyone can claim a record. The moment we post a play, it\u2019s sealed: the pick, the line, the price, the stake and the time it posted. We can\u2019t change it afterwards, we can\u2019t back-date it, and we can\u2019t quietly delete a loss. Every play is graded at the exact number it posted at.</p>'+
     status+
     '<div class="vf-steps"><div><b>1</b><span><b>Posted, then sealed.</b> A play is locked the second it appears on Today\u2019s Plays.</span></div>'+
-      '<div><b>2</b><span><b>No edits, no deletes.</b> If a play is ever pulled before the game (a postponement, a scratch), that\u2019s added as its own note. The original is never written over.</span></div>'+
+      '<div><b>2</b><span><b>No edits, no deletes.</b> If a play is ever pulled before the game (a postponement, a scratch, bad data), that\u2019s added as its own note. The original is never written over.</span></div>'+
       '<div><b>3</b><span><b>Sealed every morning.</b> A seal of the full record goes out in our Discord each day, timestamped, so any change after the fact would show.</span></div></div>'+
     (notes.length?'<p class="vf-muted" style="margin-top:14px">'+notes.join(' ')+'</p>':'')+
     '<div class="vf-cta"><button onclick="openResults()">See every graded play \u203a</button><button class="ghost" onclick="openPlays()">Today\u2019s plays</button></div>'+

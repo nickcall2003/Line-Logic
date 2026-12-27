@@ -1273,6 +1273,36 @@ async def lifespan(app: FastAPI):
     # background and refresh it periodically — every page request then hits a
     # ready table instead of triggering the heavy build inline.
     if run_bg:
+        def _nfl_recheck_dec27():
+            """One time only, Dec 27, 2026 (Nick's call). That morning's NFL plays
+            went out on team ratings frozen since October and a Steelers number
+            that still counted Aaron Rodgers. Once the ratings are current, any of
+            them that no longer clears the bar is pulled before its kickoff, with
+            the reason written into the locked record."""
+            import time as _t
+            day = dt.date(2026, 12, 27)
+            flag = "/data/nfl_recheck_2026-12-27.json"
+            _t.sleep(75)
+            for _ in range(40):
+                try:
+                    if os.path.exists(flag) or (dt.datetime.utcnow() - dt.timedelta(hours=6)).date() != day:
+                        return
+                    import espn_elo, nfl_qb
+                    age = espn_elo.age_hours("nfl")
+                    if age is not None and age < 12 and (nfl_qb.load() or {}).get("teams"):
+                        res = _pull_bad_plays("nfl", day, "pulled before kickoff: posted on out-of-date team "
+                                              "ratings and quarterbacks; no longer a play on the corrected numbers")
+                        if res.get("ok"):
+                            with open(flag, "w") as f:
+                                json.dump(res, f)
+                            print(f"[plays] NFL recheck: {res}")
+                            return
+                except Exception as e:
+                    print(f"[plays] NFL recheck failed: {e}")
+                _t.sleep(45)
+        import threading as _thr_rc
+        _thr_rc.Thread(target=_nfl_recheck_dec27, daemon=True).start()
+
         def _nfl_qb_loop():
             """Who starts at QB for every NFL team: hourly, every 15 minutes on a
             game morning (inactives come out 90 minutes before kickoff)."""
@@ -3159,6 +3189,69 @@ def drop_suspect(date: str = "", confirm: str = ""):
             return JSONResponse({"applied": len(plan), "plan": plan,
                                  "undo": f"/api/admin/relock-spreads?undo={fn}"})
     return JSONResponse({"preview": confirm != "yes", "changes": len(plan), "plan": plan})
+
+
+def _pull_bad_plays(sport, target, reason):
+    """Pull posted spread plays that the CURRENT numbers no longer support, before
+    their games start. Used when the data behind a post turns out to be wrong, not
+    for ordinary line moves. Each one stays in the ledger as a 'void' entry with
+    the reason; a backup goes to /data (undo: /api/admin/relock-spreads?undo=).
+    Leaves a play alone when its game has no current line to judge it against."""
+    import ats
+    import espn_provider as _epc
+    import ledger
+    from models import ATSPlay, PostedPlay
+    _plays_cache.clear()
+    try:
+        _epc._cache.clear()
+    except Exception:
+        pass
+    games = {str(g.get("id")): g for g in (team_games(sport, target.isoformat()) or [])}
+    if not games:
+        return {"ok": False, "why": "no games came back"}
+    now = dt.datetime.utcnow()
+    pcols = ["id", "play_date", "sport", "ref", "kind", "side", "pick", "match", "event_time",
+             "league", "price", "line", "prob", "edge_pct", "stake_u", "posted_at"]
+    acols = ["id", "sport", "ref", "side", "open_spread", "cover_prob", "edge_pct", "logged_at",
+             "home_name", "away_name"]
+
+    def row(r, cols):
+        return {c: (getattr(r, c).isoformat() if isinstance(getattr(r, c), dt.datetime) else getattr(r, c))
+                for c in cols}
+    pulled, kept, skipped, backup = [], [], [], {"posted": [], "ats": []}
+    with SessionLocal() as db:
+        for pp in db.query(PostedPlay).filter(
+                PostedPlay.sport == sport, PostedPlay.kind == "spread",
+                PostedPlay.play_date == dt.datetime.combine(target, dt.time.min)).all():
+            g = games.get(str(pp.ref))
+            nw = ((g or {}).get("ats_pick") or {}).get("now")
+            st = _parse_iso_utc((g or {}).get("start_ts"))
+            if (not g or not nw or st is None or now >= st - dt.timedelta(minutes=10)
+                    or str(g.get("status") or "").lower() not in _PRE_STATES):
+                skipped.append(pp.pick)
+                continue
+            if (nw.get("side") == pp.side and not nw.get("suspect")
+                    and (nw.get("edge_pct") or 0) >= ats.PLAY_MIN_EDGE):
+                kept.append({"pick": pp.pick, "edge_now": nw.get("edge_pct")})
+                bl, fair = _spread_buy_to(sport, pp.side, nw.get("line"),
+                                          (g.get("ats_pick") or {}).get("model_margin"))
+                pp.buy_line, pp.model_line = bl, fair    # guidance only, not the locked play
+                continue
+            backup["posted"].append(row(pp, pcols))
+            ap = db.query(ATSPlay).filter_by(sport=sport, ref=str(pp.ref)).first()
+            if ap is not None:
+                backup["ats"].append(row(ap, acols))
+                db.delete(ap)
+            pulled.append({"id": pp.id, "pick": pp.pick, "side_now": nw.get("team"),
+                           "edge_now": nw.get("edge_pct"), "margin_now": (g.get("ats_pick") or {}).get("model_margin")})
+            db.delete(pp)
+        fn = f"pulled_{sport}_{now.strftime('%Y%m%dT%H%M%S')}.json"
+        with open(f"/data/{fn}", "w") as f:
+            json.dump(backup, f)
+        db.commit()
+        ledger.reconcile(db, reasons={p["id"]: reason for p in pulled})
+    _plays_cache.clear()
+    return {"ok": True, "pulled": pulled, "kept": kept, "skipped": skipped, "backup": fn}
 
 
 @app.get("/api/admin/relock-spreads")
