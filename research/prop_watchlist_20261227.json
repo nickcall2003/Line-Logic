@@ -1,0 +1,380 @@
+{
+ "made": "2026-12-27",
+ "why": "Candidates from the guide's 10-step test (How to Identify Sports Betting Edges With AI) on Kalshi NBA player props, Nov 7 - Dec 27, 2026. 15 survived every step, but fake fair seasons that keep real clumping produced 15 or more 10% of the time (independent fakes: 4%), so none is proven. Written down before any later game; graded only on games after fresh_games_after.",
+ "fresh_games_after": "2026-12-27",
+ "rule": "promote: >=100 fresh bets, ROI after costs > 0, one-sided 90% lower bound (bootstrap by night) > 0. keep: fresh ROI > 0. drop: fresh ROI <= 0.",
+ "prices": "Kalshi last 1-minute quote at or before tip; buy at the ask plus taker fee 0.07*P*(1-P); main line only (mid nearest 0.5, 0.2-0.8)",
+ "test": {
+  "real": {
+   "tried": 4212,
+   "looked_like_edge": 64,
+   "won_on_new_games": 22,
+   "survived_nudge": 15,
+   "survived_losing_best": 15
+  },
+  "fake_independent": {
+   "avg": {
+    "tried": 4212.0,
+    "looked_like_edge": 48.0,
+    "won_on_new_games": 12.4,
+    "survived_nudge": 8.0,
+    "survived_losing_best": 7.7
+   },
+   "survivor_pctiles": {
+    "50": 7.0,
+    "90": 13.0,
+    "95": 14.0,
+    "99": 18.00999999999999
+   },
+   "share_at_or_above_real": 0.04,
+   "n": 200
+  },
+  "fake_clustered": {
+   "avg": {
+    "tried": 4212.0,
+    "looked_like_edge": 55.1,
+    "won_on_new_games": 14.1,
+    "survived_nudge": 9.0,
+    "survived_losing_best": 8.7
+   },
+   "survivor_pctiles": {
+    "50": 8.0,
+    "90": 14.099999999999994,
+    "95": 18.0,
+    "99": 22.029999999999973
+   },
+   "share_at_or_above_real": 0.1,
+   "n": 200
+  },
+  "clumping": {
+   "real": {
+    "team_game": 0.025,
+    "player_game": 0.271
+   },
+   "fit": {
+    "team_shock": 0.02,
+    "player_shock": 0.4,
+    "fake_corr": {
+     "team_game": 0.05,
+     "player_game": 0.28
+    }
+   }
+  },
+  "all_overs_roi_pct": -4.36,
+  "all_unders_roi_pct": -8.57,
+  "by_stat": {
+   "3pm": {
+    "bets": 3901,
+    "overs_roi": -2.57,
+    "unders_roi": -9.29,
+    "over_hit_pct": 50.6,
+    "avg_over_price": 0.499
+   },
+   "ast": {
+    "bets": 3967,
+    "overs_roi": -2.07,
+    "unders_roi": -11.22,
+    "over_hit_pct": 52.2,
+    "avg_over_price": 0.513
+   },
+   "pra": {
+    "bets": 3977,
+    "overs_roi": -6.24,
+    "unders_roi": -10.04,
+    "over_hit_pct": 51.4,
+    "avg_over_price": 0.533
+   },
+   "pts": {
+    "bets": 4617,
+    "overs_roi": -4.04,
+    "unders_roi": -6.99,
+    "over_hit_pct": 50.2,
+    "avg_over_price": 0.506
+   },
+   "reb": {
+    "bets": 4488,
+    "overs_roi": -6.59,
+    "unders_roi": -5.92,
+    "over_hit_pct": 50.2,
+    "avg_over_price": 0.52
+   }
+  },
+  "date_range": [
+   "2026-11-07",
+   "2026-12-27"
+  ],
+  "split_date": "2026-12-11"
+ },
+ "candidates": [
+  {
+   "stat": "reb",
+   "side": "over",
+   "when": [
+    "dog_mid3+",
+    "over_px<40"
+   ],
+   "search": {
+    "bets": 150,
+    "roi_pct": 17.7,
+    "record": "66-84"
+   },
+   "hidden": {
+    "bets": 62,
+    "roi_pct": 17.0,
+    "record": "27-35"
+   }
+  },
+  {
+   "stat": "ast",
+   "side": "over",
+   "when": [
+    "dog_big7+",
+    "rest2+"
+   ],
+   "search": {
+    "bets": 163,
+    "roi_pct": 5.1,
+    "record": "93-70"
+   },
+   "hidden": {
+    "bets": 49,
+    "roi_pct": 13.4,
+    "record": "29-20"
+   }
+  },
+  {
+   "stat": "ast",
+   "side": "over",
+   "when": [
+    "pickem",
+    "line<85%avg"
+   ],
+   "search": {
+    "bets": 177,
+    "roi_pct": 6.7,
+    "record": "117-60"
+   },
+   "hidden": {
+    "bets": 160,
+    "roi_pct": 7.7,
+    "record": "107-53"
+   }
+  },
+  {
+   "stat": "3pm",
+   "side": "over",
+   "when": [
+    "b2b",
+    "starter"
+   ],
+   "search": {
+    "bets": 184,
+    "roi_pct": 6.3,
+    "record": "101-83"
+   },
+   "hidden": {
+    "bets": 80,
+    "roi_pct": 5.5,
+    "record": "42-38"
+   }
+  },
+  {
+   "stat": "ast",
+   "side": "over",
+   "when": [
+    "line<85%avg",
+    "cold_l5<85%"
+   ],
+   "search": {
+    "bets": 199,
+    "roi_pct": 8.3,
+    "record": "132-67"
+   },
+   "hidden": {
+    "bets": 108,
+    "roi_pct": 5.3,
+    "record": "68-40"
+   }
+  },
+  {
+   "stat": "3pm",
+   "side": "over",
+   "when": [
+    "away",
+    "b2b"
+   ],
+   "search": {
+    "bets": 186,
+    "roi_pct": 8.0,
+    "record": "102-84"
+   },
+   "hidden": {
+    "bets": 91,
+    "roi_pct": 4.5,
+    "record": "49-42"
+   }
+  },
+  {
+   "stat": "pts",
+   "side": "over",
+   "when": [
+    "dog_big7+",
+    "line~avg"
+   ],
+   "search": {
+    "bets": 206,
+    "roi_pct": 6.8,
+    "record": "110-96"
+   },
+   "hidden": {
+    "bets": 79,
+    "roi_pct": 4.4,
+    "record": "38-41"
+   }
+  },
+  {
+   "stat": "any",
+   "side": "over",
+   "when": [
+    "dog_big7+",
+    "min_down"
+   ],
+   "search": {
+    "bets": 290,
+    "roi_pct": 8.5,
+    "record": "167-123"
+   },
+   "hidden": {
+    "bets": 145,
+    "roi_pct": 4.2,
+    "record": "78-67"
+   }
+  },
+  {
+   "stat": "pra",
+   "side": "over",
+   "when": [
+    "dog_big7+",
+    "wide_mkt>=5c"
+   ],
+   "search": {
+    "bets": 178,
+    "roi_pct": 7.1,
+    "record": "114-64"
+   },
+   "hidden": {
+    "bets": 61,
+    "roi_pct": 3.0,
+    "record": "37-24"
+   }
+  },
+  {
+   "stat": "any",
+   "side": "over",
+   "when": [
+    "dog_big7+",
+    "wide_mkt>=5c"
+   ],
+   "search": {
+    "bets": 467,
+    "roi_pct": 5.2,
+    "record": "296-171"
+   },
+   "hidden": {
+    "bets": 200,
+    "roi_pct": 1.6,
+    "record": "118-82"
+   }
+  },
+  {
+   "stat": "reb",
+   "side": "over",
+   "when": [
+    "dog_mid3+",
+    "total_lo"
+   ],
+   "search": {
+    "bets": 446,
+    "roi_pct": 6.2,
+    "record": "253-193"
+   },
+   "hidden": {
+    "bets": 157,
+    "roi_pct": 1.4,
+    "record": "85-72"
+   }
+  },
+  {
+   "stat": "ast",
+   "side": "over",
+   "when": [
+    "cold_l5<85%",
+    "starter"
+   ],
+   "search": {
+    "bets": 302,
+    "roi_pct": 8.1,
+    "record": "173-129"
+   },
+   "hidden": {
+    "bets": 168,
+    "roi_pct": 0.5,
+    "record": "89-79"
+   }
+  },
+  {
+   "stat": "any",
+   "side": "over",
+   "when": [
+    "dog_big7+",
+    "rest2+"
+   ],
+   "search": {
+    "bets": 878,
+    "roi_pct": 8.6,
+    "record": "506-372"
+   },
+   "hidden": {
+    "bets": 260,
+    "roi_pct": 0.4,
+    "record": "136-124"
+   }
+  },
+  {
+   "stat": "any",
+   "side": "over",
+   "when": [
+    "b2b",
+    "min_down"
+   ],
+   "search": {
+    "bets": 157,
+    "roi_pct": 12.4,
+    "record": "92-65"
+   },
+   "hidden": {
+    "bets": 103,
+    "roi_pct": 0.3,
+    "record": "56-47"
+   }
+  },
+  {
+   "stat": "pts",
+   "side": "over",
+   "when": [
+    "dog_big7+",
+    "rest2+"
+   ],
+   "search": {
+    "bets": 198,
+    "roi_pct": 9.9,
+    "record": "112-86"
+   },
+   "hidden": {
+    "bets": 58,
+    "roi_pct": 0.1,
+    "record": "29-29"
+   }
+  }
+ ]
+}

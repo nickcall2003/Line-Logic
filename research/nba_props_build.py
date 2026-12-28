@@ -11,7 +11,8 @@ import httpx
 OUT = "shots"
 os.makedirs(OUT, exist_ok=True)
 SEASON_START = dt.date(2026, 10, 20)
-TODAY = dt.date(2026, 12, 27)
+# through yesterday by default; PROPS_TODAY=2026-12-27 rebuilds the original window
+TODAY = dt.date.fromisoformat(os.environ["PROPS_TODAY"]) if os.environ.get("PROPS_TODAY") else dt.date.today()
 K = "https://api.elections.kalshi.com/trade-api/v2"
 E = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
 SERIES = {"KXNBAPTS": "pts", "KXNBAREB": "reb", "KXNBAAST": "ast", "KXNBA3PT": "3pm", "KXNBAPRA": "pra"}
