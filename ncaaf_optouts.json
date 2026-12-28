@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-27T19:49:48.109079+00:00",
+ "updated": "2026-12-28T19:50:01.347241+00:00",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left, and head coaches / coordinators who won't coach the bowl). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -4691,6 +4691,69 @@
    "pos": "OC",
    "type": "coach",
    "source": "https://www.saturdaydownsouth.com/news/college-football/eli-drinkwitz-names-texas-bowl-play-caller-after-departure-of-mizzou-oc-chip-lindsey/"
+  },
+  {
+   "team": "Duke",
+   "team_id": "150",
+   "abbr": "DUKE",
+   "player": "Walker Eget",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://www.espn.com/college-football/story/_/id/50892953/sources-duke-qb-walker-eget-finger-holiday-bowl"
+  },
+  {
+   "team": "Houston",
+   "team_id": "248",
+   "abbr": "HOU",
+   "player": "Conner Weigman",
+   "pos": "QB",
+   "type": "injury",
+   "source": "https://sports.yahoo.com/college-football/articles/weigman-alamo-bowl-henderson-start-075828873.html"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Jadan Baugh",
+   "pos": "RB",
+   "type": "opt-out",
+   "source": "https://sports.yahoo.com/college-football/articles/four-florida-football-players-miss-223530185.html"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Bailey Stockton",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://sports.yahoo.com/college-football/articles/four-florida-football-players-miss-223530185.html"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Evan Chieca",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://sports.yahoo.com/college-football/articles/four-florida-football-players-miss-223530185.html"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "Jaden Robinson",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://sports.yahoo.com/college-football/articles/four-florida-football-players-miss-223530185.html"
+  },
+  {
+   "team": "Miami",
+   "team_id": "2390",
+   "abbr": "MIA",
+   "player": "Joshua Moore",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
   }
  ]
 }
