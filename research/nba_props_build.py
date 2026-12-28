@@ -22,8 +22,8 @@ _last = [0.0]
 def get(url, **q):
     for i in range(8):
         gap = time.time() - _last[0]
-        if gap < 0.12:
-            time.sleep(0.12 - gap)
+        if gap < 0.07:
+            time.sleep(0.07 - gap)
         _last[0] = time.time()
         try:
             r = c.get(url, params=q)
@@ -233,9 +233,31 @@ def main():
             ev_miss.add(ev)
     report["kalshi_events_matched"] = len(ev_game); report["kalshi_events_unmatched"] = len(ev_miss)
     report["unmatched_event_examples"] = sorted(ev_miss)[:15]
-    # quotes at tip-off
+    # quotes at tip-off: only the two strikes nearest the player's average before
+    # this game (the main line sits there), per player-stat-game
     if stage in ("all", "kalshi", "quotes"):
-        need = []
+        st = list(csv.DictReader(open(os.path.join(OUT, "stats.csv"))))
+        hist_by = {}
+        for r in sorted(st, key=lambda r: r["start_utc"]):
+            k = (norm(r["name"]), r["team"])
+            hist_by.setdefault(k, []).append(r)
+        def avg_before(name, team, start, stat):
+            rows = hist_by.get((norm(name), abbr_alias.get(team, team))) or hist_by.get((norm(name), team)) or []
+            vals = []
+            for r in rows:
+                if r["start_utc"] >= start:
+                    break
+                try:
+                    if stat == "pra":
+                        v = float(r["pts"]) + float(r["reb"]) + float(r["ast"])
+                    else:
+                        v = float(r[stat])
+                    if float(r["min"] or 0) > 0:
+                        vals.append(v)
+                except Exception:
+                    pass
+            return (sum(vals) / len(vals)) if len(vals) >= 3 else None
+        groups = {}
         for m in mk:
             g = ev_game.get(m["event"])
             if not g:
@@ -243,22 +265,53 @@ def main():
             tip = int(ts(g["start_utc"]).timestamp())
             if ts(m["open"]).timestamp() >= tip - 60:
                 continue                            # created in-game: never priced before tip
-            need.append((m, g, tip))
-        report["markets_open_before_tip"] = len(need)
-        print("markets open before tip", len(need), flush=True)
+            groups.setdefault((m["event"], m["player"], m["stat"]), []).append((m, g, tip))
+        need = []
+        inv_alias = {v: k for k, v in abbr_alias.items()}
+        for (ev, player, stat), lst in groups.items():
+            m0, g0, tip0 = lst[0]
+            tk = m0["team_k"]
+            a = avg_before(player, inv_alias.get(tk, tk), g0["start_utc"], stat)
+            if a is None:
+                a = avg_before(player, tk, g0["start_utc"], stat)
+            if a is None:
+                continue
+            lst.sort(key=lambda x: abs(float(x[0]["line"]) - a))
+            need += lst[:2]
+        report["markets_open_before_tip"] = sum(len(v) for v in groups.values())
+        report["markets_priced"] = len(need)
+        print("markets open before tip", report["markets_open_before_tip"], "to price", len(need), flush=True)
         quotes = {}
         live = [x for x in need if x[0]["hist"] == "0"]
         hist = [x for x in need if x[0]["hist"] == "1"]
-        # live: batch 100 tickers per call, grouped by tip so one window fits
-        for n, (m, g, tip) in enumerate(live):
-            ser = m["ticker"].split("-")[0]
-            j = get(K + f"/series/{ser}/markets/{m['ticker']}/candlesticks", start_ts=tip - 3600, end_ts=tip,
-                    period_interval=1) or {}
-            q = last_quote(j.get("candlesticks"), tip)
-            if q:
-                quotes[m["ticker"]] = q
-            if n % 2000 == 0:
-                print("live", n, len(live), len(quotes), flush=True)
+        from collections import defaultdict
+        by_tip = defaultdict(list)
+        for m, g, tip in live:
+            by_tip[tip].append(m)
+        nb = 0
+        for tip, ms in by_tip.items():
+            for i in range(0, len(ms), 100):
+                chunk = ms[i:i + 100]
+                j = get(K + "/markets/candlesticks", market_tickers=",".join(x["ticker"] for x in chunk),
+                        start_ts=tip - 3600, end_ts=tip, period_interval=1) or {}
+                got = 0
+                for blk in j.get("markets") or []:
+                    tk = blk.get("market_ticker") or blk.get("ticker")
+                    q = last_quote(blk.get("candlesticks"), tip)
+                    if tk and q:
+                        quotes[tk] = q; got += 1
+                if not got:
+                    for x in chunk:                 # batch shape not as expected: one by one
+                        ser = x["ticker"].split("-")[0]
+                        jj = get(K + f"/series/{ser}/markets/{x['ticker']}/candlesticks", start_ts=tip - 3600,
+                                 end_ts=tip, period_interval=1) or {}
+                        q = last_quote(jj.get("candlesticks"), tip)
+                        if q:
+                            quotes[x["ticker"]] = q
+                nb += 1
+                if nb % 50 == 0:
+                    print("live batches", nb, "quotes", len(quotes), flush=True)
+        print("live quotes", len(quotes), "of", len(live), flush=True)
         for n, (m, g, tip) in enumerate(hist):
             j = get(K + f"/historical/markets/{m['ticker']}/candlesticks", start_ts=tip - 3600, end_ts=tip,
                     period_interval=1) or {}
@@ -266,7 +319,7 @@ def main():
             if q:
                 quotes[m["ticker"]] = q
             if n % 2000 == 0:
-                print("hist", n, len(hist), flush=True)
+                print("hist", n, len(hist), len(quotes), flush=True)
         rows = []
         for m, g, tip in need:
             q = quotes.get(m["ticker"])
