@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-28T19:50:01.347241+00:00",
+ "updated": "2026-12-29T19:49:30.115799+00:00",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left, and head coaches / coordinators who won't coach the bowl). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -4747,13 +4747,85 @@
    "source": "https://sports.yahoo.com/college-football/articles/four-florida-football-players-miss-223530185.html"
   },
   {
-   "team": "Miami",
-   "team_id": "2390",
-   "abbr": "MIA",
-   "player": "Joshua Moore",
+   "team": "Houston",
+   "team_id": "248",
+   "abbr": "HOU",
+   "player": "Khalil Laufau",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Iverson Hooks",
    "pos": "WR",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Messiah Hampton",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Oregon",
+   "team_id": "2483",
+   "abbr": "ORE",
+   "player": "Brayden Platt",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.si.com/college/oregon/football/oregon-ducks-face-key-injury-questions-before-alamo-bowl"
+  },
+  {
+   "team": "Utah",
+   "team_id": "254",
+   "abbr": "UTAH",
+   "player": "Earl Parker",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Alex Woods",
+   "pos": "OL",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Baylor",
+   "team_id": "239",
+   "abbr": "BAY",
+   "player": "Caden Knighten",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "East Carolina",
+   "team_id": "151",
+   "abbr": "ECU",
+   "player": "DeMarius Hines",
+   "pos": "S",
    "type": "injury",
    "source": "https://www.theozarkedge.com/cfb/opt-outs/"
+  },
+  {
+   "team": "Nebraska",
+   "team_id": "158",
+   "abbr": "NEB",
+   "player": "Vincent Shavers Jr.",
+   "pos": "LB",
+   "type": "other",
+   "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
   }
  ]
 }
