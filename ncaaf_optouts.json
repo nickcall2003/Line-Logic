@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-29T19:49:30.115799+00:00",
+ "updated": "2026-12-30T19:55:03.198761+00:00",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left, and head coaches / coordinators who won't coach the bowl). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -4826,6 +4826,132 @@
    "pos": "LB",
    "type": "other",
    "source": "https://www.sportsbettingdime.com/news/college-football/2026-bowl-opt-out-tracker-players-injuries/"
+  },
+  {
+   "team": "Florida",
+   "team_id": "57",
+   "abbr": "FLA",
+   "player": "LJ McCray",
+   "pos": "EDGE",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Nebraska",
+   "team_id": "158",
+   "abbr": "NEB",
+   "player": "Jacory Barney Jr.",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Nebraska",
+   "team_id": "158",
+   "abbr": "NEB",
+   "player": "Riley Van Poppel",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Marcellus Barnes Jr.",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Randy Pittman Jr.",
+   "pos": "TE",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Desman Stephens II",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.si.com/college/usc/football/usc-trojans-injuries-opt-outs-las-vegas-bowl-ole-miss-rebels"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Jadyn Walker",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.si.com/college/usc/football/usc-trojans-injuries-opt-outs-las-vegas-bowl-ole-miss-rebels"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Luc Weaver",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.si.com/college/usc/football/usc-trojans-injuries-opt-outs-las-vegas-bowl-ole-miss-rebels"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Romero Ison",
+   "pos": "WR",
+   "type": "portal",
+   "source": "https://www.si.com/college/usc/football/usc-trojans-injuries-opt-outs-las-vegas-bowl-ole-miss-rebels"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Braeden Jones",
+   "pos": "DL",
+   "type": "portal",
+   "source": "https://www.si.com/college/usc/football/usc-trojans-injuries-opt-outs-las-vegas-bowl-ole-miss-rebels"
+  },
+  {
+   "team": "Baylor",
+   "team_id": "239",
+   "abbr": "BAY",
+   "player": "Devon Jordan",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Iowa",
+   "team_id": "2294",
+   "abbr": "IOWA",
+   "player": "Emmanuel Olagbaju",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Princewill Umanmielen",
+   "pos": "EDGE",
+   "type": "opt-out",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Corey Batoon",
+   "pos": "DC",
+   "type": "coach",
+   "source": "https://www.kctv5.com/2026/12/28/mizzou-taps-longtime-kentucky-coach-mark-stoops-defensive-coordinator-after-corey-batoons-exit/"
   }
  ]
 }
