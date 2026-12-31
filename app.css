@@ -3245,13 +3245,21 @@ body:has(#menu.open) #ll-chat-fab{opacity:0;pointer-events:none}
 .pro-mine{display:flex;flex-direction:column;gap:8px}
 .pro-mine-h{font:700 11px/1 "Space Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .pro-mine-g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.sport-grid.hm-sports{margin:8px 0 0;padding:0;max-width:none;gap:8px}
-.hm-sports .sport-tile{display:flex;align-items:center;gap:10px;padding:13px 12px;border-radius:12px}
-.hm-sports .sport-tile .emoji{display:inline;margin:0;font-size:20px;line-height:1}
-.hm-sports .sport-tile .nm{font-size:15px;line-height:1.15}
-.hm-sports .sport-tile .acc-mini{position:static;margin-left:auto;order:3;font-size:11px;text-align:right}
+.sport-grid.hm-sports{margin:8px 0 0;padding:0;max-width:none;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+/* home sport tiles: icon on the left, the name with its all-time record UNDER it,
+   so a long name (NCAA Basketball) and the record never push each other off a
+   phone-width tile; the label drops to its own line only if it has to */
+.hm-sports .sport-tile{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"em nm" "em acc";column-gap:10px;row-gap:0;align-items:center;align-content:center;padding:13px 12px;border-radius:12px;min-width:0}
+.hm-sports .sport-tile .emoji{grid-area:em;display:block;margin:0;font-size:20px;line-height:1}
+.hm-sports .sport-tile .nm{grid-area:nm;min-width:0;font-size:15px;line-height:1.15;overflow-wrap:break-word}
+.hm-sports .sport-tile .acc-mini{grid-area:acc;position:static;margin:3px 0 0;max-width:none;min-width:0;font-size:12px;line-height:1.25;text-align:left;white-space:normal}
 .hm-sports .sport-tile .acc-mini span{display:none}
-.hm-sports .sport-tile .acc-mini span:first-child{display:block}
+.hm-sports .sport-tile .acc-mini span:first-child{display:inline-block;margin:0 0 0 5px;font-size:9.5px;letter-spacing:.02em;white-space:nowrap;vertical-align:baseline;text-align:left}
+@media(max-width:360px){
+  .hm-sports .sport-tile{column-gap:8px;padding:12px 10px}
+  .hm-sports .sport-tile .nm{font-size:13.5px}
+  .hm-sports .sport-tile .acc-mini span:first-child{display:block;margin:1px 0 0;text-align:left}
+}
 .pro-top3{display:flex;flex-direction:column;gap:10px;border:1px solid rgba(201,168,106,.45);border-radius:14px;padding:14px 16px;background:rgba(201,168,106,.06)}
 .pro-top3-h{font:700 11px/1 "Space Mono",monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--gold,#c9a86a)}
 .pro-t3{display:flex;flex-direction:column;gap:3px;padding-left:22px;position:relative}
