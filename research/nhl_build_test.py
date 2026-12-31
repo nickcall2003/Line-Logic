@@ -1,6 +1,7 @@
 import sys, json, os, time
 sys.path.insert(0, ".")
 import build_nhl_profiles as B
+os.makedirs("shots", exist_ok=True)
 t=time.time()
 out = B.build(out_path="shots/nhl_profiles_test.json")
 pl = out["players"]; go = out["goalies"]
