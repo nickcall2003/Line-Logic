@@ -1,6 +1,6 @@
 {
   "season": 2026,
-  "updated": "2026-12-30T18:20:20.669981Z",
+  "updated": "2026-12-31T18:30:35.760305Z",
   "source": "nflverse pbp",
   "prior_plays": 400.0,
   "lg_off": 0.009,
@@ -66,7 +66,7 @@
       "def_epa": 0.0365,
       "net_epa": 0.0343,
       "plays": 906,
-      "raw_off_epa": 0.1,
+      "raw_off_epa": 0.0999,
       "raw_def_epa": 0.0258
     },
     "cle": {
@@ -108,7 +108,7 @@
     "gb": {
       "name": "GB",
       "off_epa": 0.0479,
-      "def_epa": -0.003,
+      "def_epa": -0.0029,
       "net_epa": 0.0509,
       "plays": 898,
       "raw_off_epa": 0.0426,
@@ -145,7 +145,7 @@
       "name": "KC",
       "off_epa": 0.0701,
       "def_epa": -0.0593,
-      "net_epa": 0.1295,
+      "net_epa": 0.1294,
       "plays": 921,
       "raw_off_epa": 0.0909,
       "raw_def_epa": -0.0858
