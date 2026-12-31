@@ -163,7 +163,14 @@ def _heat(sport, snap, lead, props):
     def add(heat, side, a, stat, value, text, ask, kind):
         if not a.get("name"):
             return
-        it = {"heat": round(heat, 2), "side": side, "player": a["name"], "short": a["short"], "headshot": a.get("headshot"),
+        hs = a.get("headshot")
+        if sport == "nhl":
+            try:
+                import nhl_headshots as NH        # ESPN's NHL photos are seasons old
+                hs = NH.fix(hs, a["name"], (snap.get(side) or {}).get("abbr"), a.get("pos"))
+            except Exception:
+                pass
+        it = {"heat": round(heat, 2), "side": side, "player": a["name"], "short": a["short"], "headshot": hs,
               "pid": a.get("id"), "stat": stat, "value": value, "text": text, "ask": ask, "kind": kind}
         pl = (props or {}).get(_norm(a["name"])) or {}
         ln = pl.get(stat)

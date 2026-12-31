@@ -1902,6 +1902,13 @@ def box_stats(sport, game_id):
                     s_["Reb+Ast"] = r_ + a_
     except Exception:
         pass
+    if sport == "nhl":
+        try:
+            import nhl_headshots as NH            # ESPN's NHL photos are seasons old
+            for rec in out["players"].values():
+                rec["headshot"] = NH.fix(rec.get("headshot"), rec.get("name"), rec.get("team"))
+        except Exception:
+            pass
     return out
 
 

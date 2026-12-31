@@ -28,12 +28,23 @@ def _tnorm(t):
     return _TEAM.get(t, t)
 
 
-def _mug(season, team, pid):
-    """NHL headshot CDN url, keyed by season/team tricode/playerId.
-    Falls back to initials client-side if it 404s (onerror)."""
+def _mug(season, team, pid, own=None):
+    """The player's current NHL photo: the live roster's (right team after a
+    trade, this season's picture), then the one stored with the profile, then
+    the CDN pattern for this season. Initials client-side if it 404s (onerror)."""
+    try:
+        import nhl_headshots as NH
+        hit = NH.by_id(pid)
+        if hit:
+            return hit
+        season = NH.season_id()                  # never an old season's picture
+    except Exception:
+        pass
+    if own:
+        return own
     if not (season and team and pid):
         return None
-    return f"https://assets.nhle.com/mugs/nhl/{season}/{str(team).upper()}/{pid}.png"
+    return f"https://assets.nhle.com/mugs/nhl/{season}/{_tnorm(team)}/{pid}.png"
 
 
 def _norm(s):
@@ -573,7 +584,7 @@ def register(app):
             for pl in roster:
                 c = score_skater(pl, opp_def, opp_goalie)
                 c["opp"] = opp
-                c["headshot"] = _mug(season, pl.get("team"), pl.get("id"))
+                c["headshot"] = _mug(season, pl.get("team"), pl.get("id"), pl.get("headshot"))
                 c["leaks"] = _skater_leaks(opp, defense, goalies, ranks)
                 c["tax"] = _nhl_tax(pl, opp, defense, goalies)
                 if pl.get("boosted_by"):
@@ -589,7 +600,7 @@ def register(app):
                 gc = score_goalie(g, defense.get(opp) or {})
                 gc["opp"] = opp
                 gc["id"] = str(gid2)
-                gc["headshot"] = _mug(season, g.get("team"), gid2)
+                gc["headshot"] = _mug(season, g.get("team"), gid2, g.get("headshot"))
                 gc["leaks"] = _goalie_leaks(opp, defense, ranks)
                 cards.append(gc)
         cards.sort(key=lambda c: c.get("logic_score") or 0, reverse=True)

@@ -14460,6 +14460,11 @@ def _nhl_refresh_loop():
 try:
     import threading as _th_nhl
     _th_nhl.Thread(target=_nhl_refresh_loop, daemon=True).start()
+    try:
+        import nhl_headshots as _nhl_hs
+        _th_nhl.Thread(target=_nhl_hs._load, daemon=True).start()   # current NHL photos, built in the background
+    except Exception as _e:
+        print(f"[nhl-hs] not started: {_e}")
     import nhl_edge as _nhl_edge
     _nhl_edge.register(app)
     print("[nhl] Player Edge endpoint registered")
