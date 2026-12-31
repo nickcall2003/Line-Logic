@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-30T19:55:03.198761+00:00",
+ "updated": "2026-12-31T19:53:46.539495+00:00",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left, and head coaches / coordinators who won't coach the bowl). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -4952,6 +4952,258 @@
    "pos": "DC",
    "type": "coach",
    "source": "https://www.kctv5.com/2026/12/28/mizzou-taps-longtime-kentucky-coach-mark-stoops-defensive-coordinator-after-corey-batoons-exit/"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Addison Nichols",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "SMU",
+   "team_id": "2567",
+   "abbr": "SMU",
+   "player": "Kevin Allen",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Jalen Woods",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Hall Schmidt",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Robert Stafford III",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "K.D. Arnold",
+   "pos": "OT",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "UCLA",
+   "team_id": "26",
+   "abbr": "UCLA",
+   "player": "Colton Gumino",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "USC",
+   "team_id": "30",
+   "abbr": "USC",
+   "player": "Rock Hill",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Ole Miss",
+   "team_id": "145",
+   "abbr": "MISS",
+   "player": "Patrick Kutas",
+   "pos": "OG",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Baylor",
+   "team_id": "239",
+   "abbr": "BAY",
+   "player": "Edward Griffin",
+   "pos": "QB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Missouri",
+   "team_id": "142",
+   "abbr": "MIZ",
+   "player": "Cameron Keys",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "BYU",
+   "team_id": "252",
+   "abbr": "BYU",
+   "player": "Reggie Frischknecht",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://sports.ksl.com/ncaa/byu-football/byu-georgia-availability-report-initial/579770"
+  },
+  {
+   "team": "BYU",
+   "team_id": "252",
+   "abbr": "BYU",
+   "player": "Bott Mulitalo",
+   "pos": "OL",
+   "type": "injury",
+   "source": "https://sports.ksl.com/ncaa/byu-football/byu-georgia-availability-report-initial/579770"
+  },
+  {
+   "team": "Georgia",
+   "team_id": "61",
+   "abbr": "UGA",
+   "player": "Nick Abrams II",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://sports.ksl.com/ncaa/byu-football/byu-georgia-availability-report-initial/579770"
+  },
+  {
+   "team": "Georgia",
+   "team_id": "61",
+   "abbr": "UGA",
+   "player": "Maurice Hayes",
+   "pos": "CB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Andre Cojoe",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Josiah Sharma",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Texas",
+   "team_id": "251",
+   "abbr": "TEX",
+   "player": "Jett Walker",
+   "pos": "RB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "E'Marion Harris",
+   "pos": "OT",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Reggie Powers III",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Wisconsin",
+   "team_id": "275",
+   "abbr": "WIS",
+   "player": "Javan Robinson",
+   "pos": "CB",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Memphis",
+   "team_id": "235",
+   "abbr": "MEM",
+   "player": "Hunter Tipton",
+   "pos": "TE",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Ohio",
+   "team_id": "195",
+   "abbr": "OHIO",
+   "player": "Michael Molnar",
+   "pos": "LB",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "North Dakota State",
+   "team_id": "2449",
+   "abbr": "NDSU",
+   "player": "Donovan Woolen",
+   "pos": "LB",
+   "type": "portal",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "North Dakota State",
+   "team_id": "2449",
+   "abbr": "NDSU",
+   "player": "DJ Scott",
+   "pos": "RB",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "North Dakota State",
+   "team_id": "2449",
+   "abbr": "NDSU",
+   "player": "Jaylin Crumby",
+   "pos": "S",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Jackson Harris",
+   "pos": "WR",
+   "type": "opt-out",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "LSU",
+   "team_id": "99",
+   "abbr": "LSU",
+   "player": "Winston Watkins",
+   "pos": "WR",
+   "type": "injury",
+   "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
   }
  ]
 }
