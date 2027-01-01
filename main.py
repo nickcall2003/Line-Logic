@@ -1052,7 +1052,7 @@ async def lifespan(app: FastAPI):
             twice). Counts only in the log."""
             import time as _t
             _t.sleep(45)
-            mark = "/data/tennis_dedup_v2.done" if os.path.isdir("/data") else "tennis_dedup_v2.done"
+            mark = "/data/tennis_dedup_v3.done" if os.path.isdir("/data") else "tennis_dedup_v3.done"
             if os.path.exists(mark):
                 return
             try:
@@ -1061,11 +1061,12 @@ async def lifespan(app: FastAPI):
                 with SessionLocal() as db:
                     days = sorted({r[1].date() for r in db.query(Match.provider_match_id, Match.scheduled).all()
                                    if str(r[0] or "").split(":", 1)[0] in ("atp", "wta") and r[1]})
-                tot = {"days": len(days), "removed": 0, "results_removed": 0, "retagged": 0,
-                       "plays_moved": 0, "unresolved": 0, "orphan_results_removed": 0}
+                tot = {"days": len(days), "removed": 0, "results_removed": 0, "retagged": 0, "redated": 0,
+                       "plays_moved": 0, "unresolved": 0, "failed": 0, "orphan_results_removed": 0}
                 for d in days:
                     st = purge_cross_tour_dupes(d, provider)
-                    for k in ("removed", "results_removed", "retagged", "plays_moved", "unresolved"):
+                    for k in ("removed", "results_removed", "retagged", "redated", "plays_moved",
+                              "unresolved", "failed"):
                         tot[k] += st.get(k, 0)
                 # graded tennis results whose match is gone (post-rescue only: every
                 # tennis result since Dec 27 points at a row in this database)
@@ -1079,8 +1080,8 @@ async def lifespan(app: FastAPI):
                         db.delete(p)
                     db.commit()
                     tot["orphan_results_removed"] = len(orph)
-                print(f"[tennis-dedup] sweep v2: {tot} first={days[0] if days else None} last={days[-1] if days else None}")
-                if not tot["unresolved"]:
+                print(f"[tennis-dedup] sweep v3: {tot} first={days[0] if days else None} last={days[-1] if days else None}")
+                if not tot["unresolved"] and not tot["failed"]:
                     open(mark, "w").write(json.dumps(tot))
             except Exception as e:
                 print(f"[tennis-dedup] sweep failed: {e}")

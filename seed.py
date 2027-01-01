@@ -86,36 +86,46 @@ def _drop_match_rows(db, ids):
 
 def purge_cross_tour_dupes(day_date, provider, log=print) -> dict:
     """ESPN lists a combined event (men's + women's draws: Brisbane, Auckland,
-    the Slams, Indian Wells, ...) in BOTH its ATP and WTA feeds, so each match
-    was stored twice, as 'atp:<id>' and 'wta:<id>', one of them under the wrong
-    tour. Keep the row whose tour matches the draw the match is in, delete the
-    other (with its duplicate graded result), and re-file any single row that
-    sits under the wrong tour. Posted plays are never deleted: one on a
-    duplicate is moved to the kept row."""
+    the Slams, Indian Wells, ...) in BOTH its ATP and WTA feeds, and each day's
+    scoreboard carries every match of every event running that day. Before the
+    Jan 1 2027 fix that meant each match was stored twice ('atp:<id>' and
+    'wta:<id>', one under the wrong tour) and filed under whichever day was
+    built last. For every ESPN match filed on this day: keep the copy in the
+    draw's tour (wherever it is filed), delete the other copy and its duplicate
+    graded result, and put the kept one on the match's real date. Posted plays
+    are never deleted: one on a dropped copy moves to the kept row."""
     from models import PostedPlay
-    stats = {"removed": 0, "results_removed": 0, "retagged": 0, "plays_moved": 0, "unresolved": 0}
-    if not hasattr(provider, "true_tours"):
+    stats = {"removed": 0, "results_removed": 0, "retagged": 0, "redated": 0,
+             "plays_moved": 0, "unresolved": 0}
+    if not hasattr(provider, "comp_info"):
         return stats
     start = _dt.datetime.combine(day_date, _dt.time.min)
     end = _dt.datetime.combine(day_date, _dt.time.max)
+
+    def cid_of(pmid):
+        p = str(pmid or "")
+        return p.split(":", 1)[1] if p.split(":", 1)[0] in ("atp", "wta") and ":" in p else None
     try:
         with SessionLocal() as db:
-            rows = [m for m in db.query(Match).filter(Match.scheduled >= start, Match.scheduled <= end).all()
-                    if str(m.provider_match_id or "").split(":", 1)[0] in ("atp", "wta")]
-            if not rows:
+            cids = {cid_of(r[0]) for r in db.query(Match.provider_match_id)
+                    .filter(Match.scheduled >= start, Match.scheduled <= end).all()} - {None}
+            if not cids:
                 return stats
-            by_cid = {}
+            info = provider.comp_info(day_date) or {}
+            ids = [f"{p}:{c}" for c in cids for p in ("atp", "wta")]
+            rows = db.query(Match).filter(Match.provider_match_id.in_(ids)).order_by(Match.id).all()
+            groups = {}
             for m in rows:
-                by_cid.setdefault(str(m.provider_match_id).split(":", 1)[1], []).append(m)
-            tt = provider.true_tours(day_date) or {}
-            drop = []
-            for cid, ms in by_cid.items():
-                tour = tt.get(cid)
+                groups.setdefault(cid_of(m.provider_match_id), []).append(m)
+            drop, fix = [], []
+            for cid, ms in groups.items():
+                tour, when = info.get(cid, (None, None))
                 if not tour:
                     if len(ms) > 1:
                         stats["unresolved"] += 1
                     continue
-                keep = next((m for m in ms if str(m.provider_match_id).startswith(tour.lower() + ":")), None) or ms[0]
+                want = f"{tour.lower()}:{cid}"
+                keep = next((m for m in ms if m.provider_match_id == want), None) or ms[0]
                 for m in ms:
                     if m.id == keep.id:
                         continue
@@ -128,16 +138,26 @@ def purge_cross_tour_dupes(day_date, provider, log=print) -> dict:
                         else:
                             log(f"[tennis-dedup] posted play {pp.id} is on duplicate match {m.id}; left as is")
                     drop.append(m.id)
-                if keep.tier != tour or not str(keep.provider_match_id).startswith(tour.lower() + ":"):
-                    keep.tier = tour
-                    keep.provider_match_id = f"{tour.lower()}:{cid}"
+                fix.append((keep, tour, want, when))
+            if drop:
+                stats["results_removed"] += _drop_match_rows(db, drop)
+                stats["removed"] += len(drop)
+                db.flush()                     # free the ids before renaming the kept rows
+            for keep, tour, want, when in fix:
+                if keep.tier != tour or keep.provider_match_id != want:
+                    keep.tier, keep.provider_match_id = tour, want
                     stats["retagged"] += 1
-            db.flush()
-            stats["results_removed"] += _drop_match_rows(db, drop)
-            stats["removed"] += len(drop)
+                if when is not None and (keep.scheduled is None or keep.scheduled.date() != when.date()):
+                    keep.scheduled = when
+                    try:
+                        keep.event_time = when.strftime("%H:%M")
+                    except Exception:
+                        pass
+                    stats["redated"] += 1
             db.commit()
     except Exception as e:
         log(f"[tennis-dedup] {day_date}: failed: {e}")
+        return {**stats, "failed": 1}
     return stats
 
 
@@ -262,7 +282,7 @@ def build_day(provider, engine: PredictionEngine, day) -> int:
     _day_date0 = day.date() if isinstance(day, _dt.datetime) else day
     _purge_placeholder_matches(_day_date0)
     _dd = purge_cross_tour_dupes(_day_date0, provider)
-    if _dd.get("removed") or _dd.get("retagged"):
+    if _dd.get("removed") or _dd.get("retagged") or _dd.get("redated") or _dd.get("failed"):
         print(f"[tennis-dedup] {_day_date0}: {_dd}")
     with SessionLocal() as db:
         # Pre-load which provider ids already exist, in one query, so we don't

@@ -208,11 +208,22 @@ def _iter_matches(data, tier: str, with_tour: bool = False):
                 yield (comp, ename, tour) if with_tour else (comp, ename)
 
 
-def true_tours_for_day(day):
-    """{competition id: 'ATP'|'WTA'} for every singles match ESPN has on a day,
-    from the draw it sits in (one scoreboard is enough: combined events list
-    both draws in each league's feed, and single-tour events only appear in
-    their own league's)."""
+def _comp_when(comp):
+    """A match's own start time in Central (naive), or None when ESPN gives none."""
+    when = _parse_dt(comp.get("date") or comp.get("startDate"))
+    if not when:
+        return None
+    if getattr(when, "tzinfo", None):
+        from espn_provider import to_ct
+        return to_ct(when).replace(tzinfo=None)
+    return when
+
+
+def comp_info_for_day(day):
+    """{competition id: (tour, Central start or None)} for every singles match
+    ESPN lists on a day. The tour comes from the draw the match is in; one feed
+    is enough for a combined event (it lists both draws in each league's feed)
+    and a single-tour event only appears in its own league's."""
     d = day.date() if isinstance(day, dt.datetime) else day
     out = {}
     for tier, lg in _LEAGUES.items():
@@ -223,8 +234,12 @@ def true_tours_for_day(day):
         for comp, _, tour in _iter_matches(data, tier, with_tour=True):
             cid = str(comp.get("id") or "")
             if cid and cid not in out:
-                out[cid] = tour
+                out[cid] = (tour, _comp_when(comp))
     return out
+
+
+def true_tours_for_day(day):
+    return {cid: v[0] for cid, v in comp_info_for_day(day).items()}
 
 
 class ESPNTennisProvider(TennisProvider):
@@ -288,6 +303,10 @@ class ESPNTennisProvider(TennisProvider):
         """{competition id: 'ATP'|'WTA'} from the draw each match is in."""
         return true_tours_for_day(day)
 
+    def comp_info(self, day):
+        """{competition id: (tour, Central start)} for a day's scoreboard."""
+        return comp_info_for_day(day)
+
     def _schedule_from_espn(self, d):
         out: list[MatchInfo] = []
         seen = set()                      # a combined event lists each match in both feeds
@@ -306,6 +325,13 @@ class ESPNTennisProvider(TennisProvider):
                 if not cid or cid in seen:
                     continue
                 seen.add(cid)
+                # A day's scoreboard carries EVERY match of each event running that
+                # day (earlier rounds and later ones too). Only take the ones that
+                # start on this Central day, or the match gets filed under whichever
+                # day was built last.
+                _own = _comp_when(comp)
+                if _own is not None and _own.date() != d:
+                    continue
                 when = _parse_dt(comp.get("date") or comp.get("startDate")) or dt.datetime.combine(d, dt.time(12, 0))
                 # store Central wall-clock to match the board's naive-date filter
                 if getattr(when, "tzinfo", None):
