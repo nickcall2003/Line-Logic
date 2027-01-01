@@ -1,6 +1,6 @@
 {
  "season": 2026,
- "updated": "2026-12-31T19:53:46.539495+00:00",
+ "updated": "2027-01-01T19:53:09.426860+00:00",
  "note": "Confirmed bowl-season absences (opt-outs, transfer portal, injuries, suspensions, players who left, and head coaches / coordinators who won't coach the bowl). Only 'out' reports; 'plans to play', 'undecided' and first-half suspensions are left off. Each entry links the tracker it came from.",
  "players": [
   {
@@ -5204,6 +5204,15 @@
    "pos": "WR",
    "type": "injury",
    "source": "https://www.covers.com/ncaaf/bowl-game-opt-out-tracker"
+  },
+  {
+   "team": "Oklahoma",
+   "team_id": "201",
+   "abbr": "OU",
+   "player": "Jacob Henry",
+   "pos": "DT",
+   "type": "portal",
+   "source": "https://roundtable.io/sports/ncaa/oklahoma/football/oklahoma-sooners-citrus-bowl-opt-outs-who-is-playing-against-wisconsin"
   }
  ]
 }
