@@ -61,6 +61,86 @@ def _purge_placeholder_matches(day_date) -> int:
         print(f"[build] placeholder purge failed: {e}")
     return removed
 
+def _pair_key(a, b):
+    import unicodedata
+    def n(x):
+        x = "".join(c for c in unicodedata.normalize("NFKD", str(x or "")) if not unicodedata.combining(c))
+        return " ".join("".join(ch if ch.isalnum() else " " for ch in x.lower()).split())
+    return frozenset((n(a), n(b)))
+
+
+def _drop_match_rows(db, ids):
+    """Delete matches and every child row keyed to them, plus their graded
+    tennis results (a duplicate's result is the same match counted twice)."""
+    from models import LiveState, StatSnapshot, PickResult
+    if not ids:
+        return 0
+    for mdl in (Prediction, LiveState, StatSnapshot, MatchAnalysis):
+        db.query(mdl).filter(mdl.match_id.in_(ids)).delete(synchronize_session=False)
+    n = (db.query(PickResult)
+           .filter(PickResult.sport == "tennis", PickResult.ref.in_([str(i) for i in ids]))
+           .delete(synchronize_session=False))
+    db.query(Match).filter(Match.id.in_(ids)).delete(synchronize_session=False)
+    return n
+
+
+def purge_cross_tour_dupes(day_date, provider, log=print) -> dict:
+    """ESPN lists a combined event (men's + women's draws: Brisbane, Auckland,
+    the Slams, Indian Wells, ...) in BOTH its ATP and WTA feeds, so each match
+    was stored twice, as 'atp:<id>' and 'wta:<id>', one of them under the wrong
+    tour. Keep the row whose tour matches the draw the match is in, delete the
+    other (with its duplicate graded result), and re-file any single row that
+    sits under the wrong tour. Posted plays are never deleted: one on a
+    duplicate is moved to the kept row."""
+    from models import PostedPlay
+    stats = {"removed": 0, "results_removed": 0, "retagged": 0, "plays_moved": 0, "unresolved": 0}
+    if not hasattr(provider, "true_tours"):
+        return stats
+    start = _dt.datetime.combine(day_date, _dt.time.min)
+    end = _dt.datetime.combine(day_date, _dt.time.max)
+    try:
+        with SessionLocal() as db:
+            rows = [m for m in db.query(Match).filter(Match.scheduled >= start, Match.scheduled <= end).all()
+                    if str(m.provider_match_id or "").split(":", 1)[0] in ("atp", "wta")]
+            if not rows:
+                return stats
+            by_cid = {}
+            for m in rows:
+                by_cid.setdefault(str(m.provider_match_id).split(":", 1)[1], []).append(m)
+            tt = provider.true_tours(day_date) or {}
+            drop = []
+            for cid, ms in by_cid.items():
+                tour = tt.get(cid)
+                if not tour:
+                    if len(ms) > 1:
+                        stats["unresolved"] += 1
+                    continue
+                keep = next((m for m in ms if str(m.provider_match_id).startswith(tour.lower() + ":")), None) or ms[0]
+                for m in ms:
+                    if m.id == keep.id:
+                        continue
+                    for pp in db.query(PostedPlay).filter(PostedPlay.sport == "tennis",
+                                                          PostedPlay.ref == str(m.id)).all():
+                        if not db.query(PostedPlay).filter(PostedPlay.sport == "tennis",
+                                                           PostedPlay.ref == str(keep.id)).first():
+                            pp.ref = str(keep.id)
+                            stats["plays_moved"] += 1
+                        else:
+                            log(f"[tennis-dedup] posted play {pp.id} is on duplicate match {m.id}; left as is")
+                    drop.append(m.id)
+                if keep.tier != tour or not str(keep.provider_match_id).startswith(tour.lower() + ":"):
+                    keep.tier = tour
+                    keep.provider_match_id = f"{tour.lower()}:{cid}"
+                    stats["retagged"] += 1
+            db.flush()
+            stats["results_removed"] += _drop_match_rows(db, drop)
+            stats["removed"] += len(drop)
+            db.commit()
+    except Exception as e:
+        log(f"[tennis-dedup] {day_date}: failed: {e}")
+    return stats
+
+
 # Optional: plug your LLM here to get natural-language writeups instead of the
 # deterministic template. Leave as None to use the template (no API key needed).
 #
@@ -181,10 +261,20 @@ def build_day(provider, engine: PredictionEngine, day) -> int:
     # before (re)building, so the board drops stale placeholder cards.
     _day_date0 = day.date() if isinstance(day, _dt.datetime) else day
     _purge_placeholder_matches(_day_date0)
+    _dd = purge_cross_tour_dupes(_day_date0, provider)
+    if _dd.get("removed") or _dd.get("retagged"):
+        print(f"[tennis-dedup] {_day_date0}: {_dd}")
     with SessionLocal() as db:
         # Pre-load which provider ids already exist, in one query, so we don't
         # re-run live scoring/weather for matches we already have.
         existing = {row[0] for row in db.query(Match.provider_match_id).all()}
+        # ...and which player pairings are already on this day under ANY id, so
+        # the same match from a second source or feed is never stored twice.
+        _d0 = _dt.datetime.combine(_day_date0, _dt.time.min)
+        _d1 = _dt.datetime.combine(_day_date0, _dt.time.max)
+        pairs_today = {_pair_key(r[0], r[1]): r[2] for r in
+                       db.query(Match.player_a, Match.player_b, Match.provider_match_id)
+                         .filter(Match.scheduled >= _d0, Match.scheduled <= _d1).all()}
         # The day we were asked to build IS the day these fixtures belong to, so
         # any scheduled date other than `day` is a timezone roll (an evening
         # European match parsed into the next calendar day). Realign to `day`,
@@ -208,6 +298,10 @@ def build_day(provider, engine: PredictionEngine, day) -> int:
                 except Exception:
                     db.rollback()
                 continue  # already stored (idempotent, no live calls)
+            _pk = _pair_key(info.player_a, info.player_b)
+            if _pk in pairs_today and pairs_today[_pk] != info.provider_match_id:
+                continue  # this match is already on the board under another id
+            pairs_today[_pk] = info.provider_match_id
             try:
                 meta = provider.fixture_meta(info.provider_match_id) if hasattr(provider, "fixture_meta") else {}
 

@@ -1044,6 +1044,40 @@ async def lifespan(app: FastAPI):
         import threading as _thr_tla
         _thr_tla.Thread(target=_tennis_lookahead, daemon=True).start()
 
+        def _tennis_dedup_once():
+            """One pass over every stored day for matches ESPN listed in both tour
+            feeds (combined events), before the Jan 1 2027 fix. Counts only in the
+            log; the per-day build keeps it clean from here."""
+            import time as _t
+            _t.sleep(45)
+            mark = "/data/tennis_dedup_v1.done" if os.path.isdir("/data") else "tennis_dedup_v1.done"
+            if os.path.exists(mark):
+                return
+            try:
+                from seed import purge_cross_tour_dupes
+                with SessionLocal() as db:
+                    ids = [(r[0], r[1]) for r in db.query(Match.provider_match_id, Match.scheduled).all()
+                           if str(r[0] or "").split(":", 1)[0] in ("atp", "wta") and r[1]]
+                by = {}
+                for pmid, when in ids:
+                    by.setdefault(str(pmid).split(":", 1)[1], set()).add(when.date())
+                cids = {}
+                for pmid, when in ids:
+                    cids.setdefault(str(pmid).split(":", 1)[1], []).append(pmid)
+                days = sorted({d for c, v in by.items() if len(cids[c]) > 1 for d in v})
+                tot = {"days": len(days), "removed": 0, "results_removed": 0, "retagged": 0,
+                       "plays_moved": 0, "unresolved": 0}
+                for d in days:
+                    st = purge_cross_tour_dupes(d, provider)
+                    for k in ("removed", "results_removed", "retagged", "plays_moved", "unresolved"):
+                        tot[k] += st.get(k, 0)
+                print(f"[tennis-dedup] sweep: {tot} first={days[0] if days else None} last={days[-1] if days else None}")
+                if not tot["unresolved"]:
+                    open(mark, "w").write(json.dumps(tot))
+            except Exception as e:
+                print(f"[tennis-dedup] sweep failed: {e}")
+        _thr_tla.Thread(target=_tennis_dedup_once, daemon=True).start()
+
     # Tennis odds warmer — snapshots today's tennis picks' market line from
     # api-tennis (included in the plan) every ~30 min, so units/ROI/CLV settle
     # even for matches no one opened. Independent of the Odds API; the provider

@@ -172,8 +172,22 @@ def _order_ab(competitors):
     return comps[0], comps[1]
 
 
-def _iter_matches(data, tier: str):
-    """Yield (comp, event_name) for every SINGLES match in a scoreboard payload."""
+def _grouping_tour(gname, default):
+    """ATP for a men's draw, WTA for a women's one. Combined events (Brisbane,
+    Auckland, the Slams, Indian Wells, ...) sit in BOTH the /atp and /wta
+    scoreboards with every draw, so the league a match was read from says
+    nothing about who is playing; the grouping does."""
+    g = (gname or "").lower()
+    if "women" in g or "ladies" in g or "girls" in g:
+        return "WTA"
+    if "men" in g or "gentlemen" in g or "boys" in g:
+        return "ATP"
+    return default
+
+
+def _iter_matches(data, tier: str, with_tour: bool = False):
+    """Yield (comp, event_name) — or (comp, event_name, tour) with with_tour — for
+    every SINGLES match in a scoreboard payload."""
     for ev in (data.get("events") or []):
         ename = ev.get("name") or ev.get("shortName") or "Tennis"
         groupings = ev.get("groupings")
@@ -186,12 +200,31 @@ def _iter_matches(data, tier: str):
                          or g.get("displayName") or (g.get("type") or {}).get("text") or "")
                 if "double" in gname.lower():
                     continue  # singles only
-                buckets.append(g.get("competitions") or [])
+                buckets.append((g.get("competitions") or [], _grouping_tour(gname, tier)))
         else:
-            buckets.append(ev.get("competitions") or [])
-        for comps in buckets:
+            buckets.append((ev.get("competitions") or [], tier))
+        for comps, tour in buckets:
             for comp in comps:
-                yield comp, ename
+                yield (comp, ename, tour) if with_tour else (comp, ename)
+
+
+def true_tours(day):
+    """{competition id: 'ATP'|'WTA'} for every singles match ESPN has on a day,
+    from the draw it sits in (one scoreboard is enough: combined events list
+    both draws in each league's feed, and single-tour events only appear in
+    their own league's)."""
+    d = day.date() if isinstance(day, dt.datetime) else day
+    out = {}
+    for tier, lg in _LEAGUES.items():
+        try:
+            data = _scoreboard(lg, d)
+        except Exception:
+            continue
+        for comp, _, tour in _iter_matches(data, tier, with_tour=True):
+            cid = str(comp.get("id") or "")
+            if cid and cid not in out:
+                out[cid] = tour
+    return out
 
 
 class ESPNTennisProvider(TennisProvider):
@@ -253,9 +286,11 @@ class ESPNTennisProvider(TennisProvider):
 
     def _schedule_from_espn(self, d):
         out: list[MatchInfo] = []
-        for tier, lg in _LEAGUES.items():
-            data = _scoreboard(lg, d)
-            for comp, ename in _iter_matches(data, tier):
+        seen = set()                      # a combined event lists each match in both feeds
+        for feed_tier, feed_lg in _LEAGUES.items():
+            data = _scoreboard(feed_lg, d)
+            for comp, ename, tier in _iter_matches(data, feed_tier, with_tour=True):
+                lg = tier.lower()         # the draw's tour, not the feed it came from
                 a, b = _order_ab(comp.get("competitors"))
                 if not a or not b:
                     continue
@@ -264,8 +299,9 @@ class ESPNTennisProvider(TennisProvider):
                 if not na or not nb or _is_ph(na) or _is_ph(nb):
                     continue
                 cid = str(comp.get("id") or "")
-                if not cid:
+                if not cid or cid in seen:
                     continue
+                seen.add(cid)
                 when = _parse_dt(comp.get("date") or comp.get("startDate")) or dt.datetime.combine(d, dt.time(12, 0))
                 # store Central wall-clock to match the board's naive-date filter
                 if getattr(when, "tzinfo", None):
