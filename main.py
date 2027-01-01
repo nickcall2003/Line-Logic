@@ -1046,32 +1046,40 @@ async def lifespan(app: FastAPI):
 
         def _tennis_dedup_once():
             """One pass over every stored day for matches ESPN listed in both tour
-            feeds (combined events), before the Jan 1 2027 fix. Counts only in the
-            log; the per-day build keeps it clean from here."""
+            feeds (combined events) before the Jan 1 2027 fix: drop any second
+            copy, re-file rows under the draw's tour, and remove graded results
+            whose match row no longer exists (a duplicate's result, counted
+            twice). Counts only in the log."""
             import time as _t
             _t.sleep(45)
-            mark = "/data/tennis_dedup_v1.done" if os.path.isdir("/data") else "tennis_dedup_v1.done"
+            mark = "/data/tennis_dedup_v2.done" if os.path.isdir("/data") else "tennis_dedup_v2.done"
             if os.path.exists(mark):
                 return
             try:
                 from seed import purge_cross_tour_dupes
+                from models import PickResult
                 with SessionLocal() as db:
-                    ids = [(r[0], r[1]) for r in db.query(Match.provider_match_id, Match.scheduled).all()
-                           if str(r[0] or "").split(":", 1)[0] in ("atp", "wta") and r[1]]
-                by = {}
-                for pmid, when in ids:
-                    by.setdefault(str(pmid).split(":", 1)[1], set()).add(when.date())
-                cids = {}
-                for pmid, when in ids:
-                    cids.setdefault(str(pmid).split(":", 1)[1], []).append(pmid)
-                days = sorted({d for c, v in by.items() if len(cids[c]) > 1 for d in v})
+                    days = sorted({r[1].date() for r in db.query(Match.provider_match_id, Match.scheduled).all()
+                                   if str(r[0] or "").split(":", 1)[0] in ("atp", "wta") and r[1]})
                 tot = {"days": len(days), "removed": 0, "results_removed": 0, "retagged": 0,
-                       "plays_moved": 0, "unresolved": 0}
+                       "plays_moved": 0, "unresolved": 0, "orphan_results_removed": 0}
                 for d in days:
                     st = purge_cross_tour_dupes(d, provider)
                     for k in ("removed", "results_removed", "retagged", "plays_moved", "unresolved"):
                         tot[k] += st.get(k, 0)
-                print(f"[tennis-dedup] sweep: {tot} first={days[0] if days else None} last={days[-1] if days else None}")
+                # graded tennis results whose match is gone (post-rescue only: every
+                # tennis result since Dec 27 points at a row in this database)
+                since = dt.datetime(2026, 12, 27, 16, 5)
+                with SessionLocal() as db:
+                    live_ids = {str(r[0]) for r in db.query(Match.id).all()}
+                    orph = [p for p in db.query(PickResult).filter(PickResult.sport == "tennis",
+                                                                   PickResult.settled_date >= since).all()
+                            if str(p.ref) not in live_ids]
+                    for p in orph:
+                        db.delete(p)
+                    db.commit()
+                    tot["orphan_results_removed"] = len(orph)
+                print(f"[tennis-dedup] sweep v2: {tot} first={days[0] if days else None} last={days[-1] if days else None}")
                 if not tot["unresolved"]:
                     open(mark, "w").write(json.dumps(tot))
             except Exception as e:

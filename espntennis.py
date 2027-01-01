@@ -208,7 +208,7 @@ def _iter_matches(data, tier: str, with_tour: bool = False):
                 yield (comp, ename, tour) if with_tour else (comp, ename)
 
 
-def true_tours(day):
+def true_tours_for_day(day):
     """{competition id: 'ATP'|'WTA'} for every singles match ESPN has on a day,
     from the draw it sits in (one scoreboard is enough: combined events list
     both draws in each league's feed, and single-tour events only appear in
@@ -283,6 +283,10 @@ class ESPNTennisProvider(TennisProvider):
                 scheduled=sched, best_of=best_of, status="scheduled"))
             self._oa_odds[pid] = {"ml_a": e.get("ml_home"), "ml_b": e.get("ml_away")}
         return out
+
+    def true_tours(self, day):
+        """{competition id: 'ATP'|'WTA'} from the draw each match is in."""
+        return true_tours_for_day(day)
 
     def _schedule_from_espn(self, d):
         out: list[MatchInfo] = []
