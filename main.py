@@ -2396,6 +2396,21 @@ def _match_row(db, m):
     }
 
 
+@app.get("/api/tennis/rows")
+def tennis_rows(date: str | None = None):
+    """Read-only: every stored tennis match for a day with its feed id and tour
+    (the board's own data plus the provider id), for checking duplicates."""
+    target = dt.date.fromisoformat(date) if date else dt.date.today()
+    with SessionLocal() as db:
+        rows = (db.query(Match)
+                  .filter(Match.scheduled >= dt.datetime.combine(target, dt.time.min),
+                          Match.scheduled <= dt.datetime.combine(target, dt.time.max))
+                  .order_by(Match.id).all())
+        return {"date": target.isoformat(), "n": len(rows),
+                "rows": [{"id": m.id, "pmid": m.provider_match_id, "tier": m.tier,
+                          "a": m.player_a, "b": m.player_b, "status": m.status} for m in rows]}
+
+
 @app.get("/api/tennis/debug")
 def tennis_debug(date: str | None = None):
     """Read-only diagnostic: what does the tennis API actually return for a date?
