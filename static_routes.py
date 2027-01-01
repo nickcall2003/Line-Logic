@@ -147,7 +147,7 @@ def _service_worker():
     so every client fetches the new shell once and the redesign finally appears.
     """
     js = """
-const CACHE = "ll-shell-v250";   // bumped: home tiles fit on phones (record under the name)
+const CACHE = "ll-shell-v251";   // bumped: changelog (tennis duplicates)
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(["/"])).catch(()=>{}));
