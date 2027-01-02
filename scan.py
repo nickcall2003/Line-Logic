@@ -12,12 +12,15 @@ matches.json: [{"id","start_utc":"2027-01-02T03:00","event","a","b","url",
 results.json: [{"id","winner":"a"|"b"|"void","close":{"DraftKings":[..,..],...}}]
               use "void" for a walkover or retirement; "close" is optional
 
-A side is a play only when its best price beats the fair price (the median of
-the OTHER books with the vig removed) by 2-10%, at least 3 other books price the
-match, the odds are between 1.25 and 4.00, and it starts 10+ minutes from now.
+Nick bets at FanDuel only (MY_BOOK). A side is a play only when FANDUEL'S price
+beats the fair price (the median of the OTHER books with the vig removed) by
+2-10%, at least 3 other books price the match, the odds are between 1.25 and
+4.00, and it starts 10+ minutes from now. Another book's better price is never a
+play. The record counts FanDuel plays only.
 Line Logic's number is recorded for comparison; it does not create or block a play.
 """
 import json, os, statistics, sys, datetime as dt
+MY_BOOK = "FanDuel"
 LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.json")
 MIN_EV, MAX_EV, MIN_ODDS, MAX_ODDS, MIN_OTHERS, MAX_PLAYS = .02, .10, 1.25, 4.0, 3, 3
 
@@ -32,6 +35,7 @@ def fair(a, b):
 
 
 def am(d): return f"+{round((d - 1) * 100)}" if d >= 2 else f"{round(-100 / (d - 1))}"
+def mine(k): return k.lower().replace(" ", "") == MY_BOOK.lower()
 def load(): return json.load(open(LOG)) if os.path.exists(LOG) else []
 def save(x): json.dump(x, open(LOG, "w"), indent=1, ensure_ascii=False)
 
@@ -43,8 +47,9 @@ def price(ms, now=None):
         bk = {k: v for k, v in m["books"].items() if v and v[0] > 1 and v[1] > 1}
         start = dt.datetime.fromisoformat(m["start_utc"].replace("Z", ""))
         for i, s in enumerate("ab"):
-            if len(bk) < 2: continue
-            best = max(bk, key=lambda k: bk[k][i])
+            best = next((k for k in bk if mine(k)), None)
+            if best is None or len(bk) < 2:
+                print(f"{m[s]:24.24s} no {MY_BOOK} price, or no other book to compare"); continue
             oth = [fair(*v) for k, v in bk.items() if k != best]
             p = statistics.median(oth); p = p if i == 0 else 1 - p
             d = bk[best][i]; ev = p * d - 1
@@ -53,10 +58,10 @@ def price(ms, now=None):
                    "too few books" if len(oth) < MIN_OTHERS else
                    "odds range" if not MIN_ODDS <= d <= MAX_ODDS else
                    "no edge" if ev < MIN_EV else "edge too big, likely a bad price" if ev > MAX_EV else "PLAY")
-            print(f"{m[s]:24.24s} {am(d):>5s} {best:11.11s} fair {am(1/p):>5s} ({p:.1%}) edge {ev*100:+5.1f}%  LL {'-' if ll is None else f'{ll:.0%}'}  {why}")
+            print(f"{m[s]:24.24s} {am(d):>5s} {MY_BOOK} fair {am(1/p):>5s} ({p:.1%}) edge {ev*100:+5.1f}%  LL {'-' if ll is None else f'{ll:.0%}'}  {why}")
             if why == "PLAY":
                 plays.append({"id": m["id"], "side": s, "pick": m[s], "opp": m["b" if s == "a" else "a"], "event": m.get("event"),
-                              "url": m.get("url"), "start_utc": m["start_utc"], "book": best, "odds": d, "american": am(d), "fair": round(p, 4),
+                              "url": m.get("url"), "start_utc": m["start_utc"], "book": MY_BOOK, "odds": d, "american": am(d), "fair": round(p, 4),
                               "ev": round(ev, 4), "min_odds": round((1 + MIN_EV) / p, 3), "min_american": am((1 + MIN_EV) / p),
                               "ll": None if ll is None else round(ll, 3), "logged": now.isoformat(timespec="minutes"), "result": None, "close_fair": None})
     return sorted(plays, key=lambda x: -x["ev"])[:MAX_PLAYS]
@@ -83,7 +88,7 @@ def line(name, x):
 
 
 def record():
-    log = load(); line("All", log)
+    log = [p for p in load() if mine(p["book"])]; line("All", log)
     wk = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)).isoformat()[:16]
     line("Last 7 days", [p for p in log if p["start_utc"] >= wk])
     line("Line Logic agrees", [p for p in log if p["ll"] is not None and p["ll"] * p["odds"] > 1])
